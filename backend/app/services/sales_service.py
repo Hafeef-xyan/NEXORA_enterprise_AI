@@ -1,0 +1,420 @@
+
+from datetime import date
+from typing import Any
+
+from sqlalchemy import text
+
+# Connect this import to the engine already created by your
+# existing database service.
+from app.database.connection import engine
+from sqlalchemy import text, bindparam
+
+
+# Initial NEXORA sales-reporting rule:
+# completed and shipped orders count as sales.
+SALES_STATUSES = ("completed", "shipped")
+
+
+def get_branch_revenue(
+    branch_id: int,
+    start_date: date,
+    end_date: date,
+) -> dict[str, Any]:
+    """
+    Return revenue for a branch within an inclusive date range.
+    """
+
+    if start_date > end_date:
+        raise ValueError("start_date cannot be after end_date")
+
+    query = text("""
+        SELECT
+            b.id AS branch_id,
+            b.name AS branch_name,
+            COALESCE(SUM(so.total_amount), 0) AS revenue,
+            COUNT(so.id) AS order_count
+        FROM branches AS b
+        LEFT JOIN sales_orders AS so
+            ON so.branch_id = b.id
+            AND so.order_date >= :start_date
+            AND so.order_date <= :end_date
+            AND so.status IN ('completed', 'shipped')
+        WHERE b.id = :branch_id
+        GROUP BY b.id, b.name
+    """)
+
+    with engine.connect() as connection:
+        result = connection.execute(
+            query,
+            {
+                "branch_id": branch_id,
+                "start_date": start_date,
+                "end_date": end_date,
+            },
+        ).mappings().one_or_none()
+
+    if result is None:
+        raise ValueError(f"Branch with id {branch_id} not found")
+
+    return {
+        "branch_id": result["branch_id"],
+        "branch_name": result["branch_name"],
+        "revenue": float(result["revenue"]),
+        "order_count": int(result["order_count"]),
+        "start_date": start_date.isoformat(),
+        "end_date": end_date.isoformat(),
+        "included_statuses": list(SALES_STATUSES),
+    }
+
+
+def get_sales_summary(
+    start_date: date | None = None,
+    end_date: date | None = None,
+    branch_id: int | None = None,
+) -> dict[str, Any]:
+    """
+    Return sales metrics for an optional date range and branch.
+    """
+
+    if (start_date is None) != (end_date is None):
+        raise ValueError(
+            "Provide both start_date and end_date, or neither"
+        )
+
+    if start_date and end_date and start_date > end_date:
+        raise ValueError("start_date cannot be after end_date")
+
+    filters = [
+        "so.status IN ('completed', 'shipped')"
+    ]
+
+    params: dict[str, Any] = {}
+
+    if start_date is not None:
+        filters.append("so.order_date >= :start_date")
+        filters.append("so.order_date <= :end_date")
+
+        params["start_date"] = start_date
+        params["end_date"] = end_date
+
+    if branch_id is not None:
+        filters.append("so.branch_id = :branch_id")
+        params["branch_id"] = branch_id
+
+    where_clause = " AND ".join(filters)
+
+    query = text(f"""
+        SELECT
+            COUNT(*) AS order_count,
+            COALESCE(SUM(so.total_amount), 0) AS total_revenue,
+            COALESCE(AVG(so.total_amount), 0) AS average_order_value,
+            COUNT(*) FILTER (
+                WHERE so.status = 'completed'
+            ) AS completed_orders,
+            COUNT(*) FILTER (
+                WHERE so.status = 'shipped'
+            ) AS shipped_orders
+        FROM sales_orders AS so
+        WHERE {where_clause}
+    """)
+
+    with engine.connect() as connection:
+        result = connection.execute(
+            query,
+            params,
+        ).mappings().one()
+
+    return {
+        "order_count": int(result["order_count"]),
+        "total_revenue": float(result["total_revenue"]),
+        "average_order_value": float(
+            result["average_order_value"]
+        ),
+        "completed_orders": int(result["completed_orders"]),
+        "shipped_orders": int(result["shipped_orders"]),
+        "branch_id": branch_id,
+        "start_date": (
+            start_date.isoformat() if start_date else None
+        ),
+        "end_date": (
+            end_date.isoformat() if end_date else None
+        ),
+        "included_statuses": list(SALES_STATUSES),
+    }
+
+
+
+def get_order_details(
+    order_id: int,
+) -> dict[str, Any]:
+    """
+    Retrieve an order with its branch, customer and product details.
+    """
+
+    order_query = text("""
+        SELECT
+            so.id AS order_id,
+            so.order_date,
+            so.status,
+            so.total_amount,
+            b.id AS branch_id,
+            b.name AS branch_name,
+            c.id AS customer_id,
+            c.name AS customer_name,
+            c.email AS customer_email
+        FROM sales_orders AS so
+        JOIN branches AS b
+            ON b.id = so.branch_id
+        LEFT JOIN customers AS c
+            ON c.id = so.customer_id
+        WHERE so.id = :order_id
+    """)
+
+    items_query = text("""
+        SELECT
+            soi.product_id,
+            p.name AS product_name,
+            p.sku,
+            soi.quantity,
+            soi.unit_price,
+            soi.discount
+        FROM sales_order_items AS soi
+        JOIN products AS p
+            ON p.id = soi.product_id
+        WHERE soi.sales_order_id = :order_id
+        ORDER BY soi.product_id
+    """)
+
+    with engine.connect() as connection:
+
+        order = connection.execute(
+            order_query,
+            {"order_id": order_id},
+        ).mappings().one_or_none()
+
+        if order is None:
+            raise ValueError(
+                f"Order with id {order_id} not found"
+            )
+
+        items = connection.execute(
+            items_query,
+            {"order_id": order_id},
+        ).mappings().all()
+
+    return {
+        "order_id": order["order_id"],
+        "order_date": order["order_date"].isoformat(),
+        "status": order["status"],
+        "total_amount": float(order["total_amount"]),
+        "branch": {
+            "branch_id": order["branch_id"],
+            "branch_name": order["branch_name"],
+        },
+        "customer": {
+            "customer_id": order["customer_id"],
+            "customer_name": order["customer_name"],
+            "customer_email": order["customer_email"],
+        },
+        "items": [
+            {
+                "product_id": item["product_id"],
+                "product_name": item["product_name"],
+                "sku": item["sku"],
+                "quantity": float(item["quantity"]),
+                "unit_price": float(item["unit_price"]),
+                "discount": float(item["discount"]),
+            }
+            for item in items
+        ],
+        "item_count": len(items),
+    }
+
+
+def get_top_selling_products(
+    start_date: date | None = None,
+    end_date: date | None = None,
+    branch_id: int | None = None,
+    limit: int = 10,
+) -> dict[str, Any]:
+    """
+    Return products ranked by total units sold.
+
+    Optionally filter by date range and branch.
+    Gross sales are calculated before line-item discounts.
+    """
+
+    if (start_date is None) != (end_date is None):
+        raise ValueError(
+            "Provide both start_date and end_date, or neither"
+        )
+
+    if start_date and end_date and start_date > end_date:
+        raise ValueError("start_date cannot be after end_date")
+
+    if not 1 <= limit <= 100:
+        raise ValueError("limit must be between 1 and 100")
+
+    query = text("""
+        SELECT
+            p.id AS product_id,
+            p.name AS product_name,
+            p.sku,
+            pc.name AS category_name,
+            COALESCE(SUM(soi.quantity), 0) AS units_sold,
+            COALESCE(
+                SUM(soi.quantity * soi.unit_price),
+                0
+            ) AS gross_sales_before_discount,
+            COUNT(DISTINCT so.id) AS order_count
+
+        FROM sales_order_items AS soi
+
+        JOIN sales_orders AS so
+            ON so.id = soi.sales_order_id
+
+        JOIN products AS p
+            ON p.id = soi.product_id
+
+        LEFT JOIN product_categories AS pc
+            ON pc.id = p.category_id
+
+        WHERE so.status IN :statuses
+            AND (
+                :start_date IS NULL
+                OR so.order_date >= :start_date
+            )
+            AND (
+                :end_date IS NULL
+                OR so.order_date <= :end_date
+            )
+            AND (
+                :branch_id IS NULL
+                OR so.branch_id = :branch_id
+            )
+
+        GROUP BY
+            p.id,
+            p.name,
+            p.sku,
+            pc.name
+
+        ORDER BY units_sold DESC, p.id
+
+        LIMIT :limit
+    """).bindparams(
+        __import__("sqlalchemy").bindparam(
+            "statuses",
+            expanding=True,
+        )
+    )
+
+    with engine.connect() as connection:
+
+        results = connection.execute(
+            query,
+            {
+                "statuses": SALES_STATUSES,
+                "start_date": start_date,
+                "end_date": end_date,
+                "branch_id": branch_id,
+                "limit": limit,
+            },
+        ).mappings().all()
+
+    return {
+        "filters": {
+            "start_date": (
+                start_date.isoformat() if start_date else None
+            ),
+            "end_date": (
+                end_date.isoformat() if end_date else None
+            ),
+            "branch_id": branch_id,
+        },
+        "included_statuses": list(SALES_STATUSES),
+        "products": [
+            {
+                "product_id": row["product_id"],
+                "product_name": row["product_name"],
+                "sku": row["sku"],
+                "category_name": row["category_name"],
+                "units_sold": float(row["units_sold"]),
+                "gross_sales_before_discount": float(
+                    row["gross_sales_before_discount"]
+                ),
+                "order_count": int(row["order_count"]),
+            }
+            for row in results
+        ],
+        "result_count": len(results),
+    }
+
+
+def compare_branch_sales(
+    start_date: date,
+    end_date: date,
+) -> dict[str, Any]:
+    """
+    Compare revenue and order counts across all branches
+    within an inclusive date range.
+    """
+
+    if start_date > end_date:
+        raise ValueError("start_date cannot be after end_date")
+
+    query = text("""
+        SELECT
+            b.id AS branch_id,
+            b.name AS branch_name,
+
+            COALESCE(
+                SUM(so.total_amount),
+                0
+            ) AS revenue,
+
+            COUNT(so.id) AS order_count
+
+        FROM branches AS b
+
+        LEFT JOIN sales_orders AS so
+            ON so.branch_id = b.id
+            AND so.order_date >= :start_date
+            AND so.order_date <= :end_date
+            AND so.status IN :statuses
+
+        GROUP BY b.id, b.name
+
+        ORDER BY revenue DESC, b.id
+    """).bindparams(
+        bindparam("statuses", expanding=True)        
+    )
+
+    with engine.connect() as connection:
+
+        results = connection.execute(
+            query,
+            {
+                "start_date": start_date,
+                "end_date": end_date,
+                "statuses": SALES_STATUSES,
+            },
+        ).mappings().all()
+
+    branches = [
+        {
+            "branch_id": row["branch_id"],
+            "branch_name": row["branch_name"],
+            "revenue": float(row["revenue"]),
+            "order_count": int(row["order_count"]),
+        }
+        for row in results
+    ]
+
+    return {
+        "start_date": start_date.isoformat(),
+        "end_date": end_date.isoformat(),
+        "included_statuses": list(SALES_STATUSES),
+        "branches": branches,
+        "branch_count": len(branches),
+    }

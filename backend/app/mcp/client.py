@@ -1,0 +1,131 @@
+
+import logging
+import sys
+from contextlib import AsyncExitStack
+from typing import Any
+
+from mcp import Client, StdioServerParameters
+
+
+logger = logging.getLogger(__name__)
+
+    
+class MCPClient:
+    """
+    Manages the connection between NEXORA backend
+    and the NEXORA MCP server.
+    """
+
+    def __init__(self) -> None:
+
+        self.server_params = StdioServerParameters(
+            command=sys.executable,
+            args=["-m", "app.mcp.server"],
+        )
+
+        self._client: Client | None = None
+        self._exit_stack: AsyncExitStack | None = None
+
+    async def connect(self) -> None:
+        """
+        Establish the MCP server connection.
+        """
+
+        if self._client is not None:
+            logger.warning("MCP client is already connected")
+            return
+
+        self._exit_stack = AsyncExitStack()
+
+        try:
+            self._client = await self._exit_stack.enter_async_context(
+                Client(self.server_params)
+            )
+
+            logger.info("Connected to NEXORA MCP server")
+
+        except Exception:
+            logger.exception("Failed to connect to MCP server")
+
+            await self._exit_stack.aclose()
+
+            self._exit_stack = None
+            self._client = None
+
+            raise
+
+    async def disconnect(self) -> None:
+        """
+        Close the MCP connection and server subprocess.
+        """
+
+        if self._exit_stack is not None:
+            await self._exit_stack.aclose()
+
+        self._exit_stack = None
+        self._client = None
+
+        logger.info("Disconnected from NEXORA MCP server")
+
+    def _get_client(self) -> Client:
+        """
+        Return the active MCP client.
+        """
+
+        if self._client is None:
+            raise RuntimeError(
+                "MCP client is not connected. "
+                "Call connect() first."
+            )
+
+        return self._client
+
+    async def list_tools(self) -> list:
+        """
+        Discover tools exposed by the MCP server.
+        """
+
+        client = self._get_client()
+
+        result = await client.list_tools()
+
+        return result.tools
+
+    async def call_tool(
+        self,
+        tool_name: str,
+        arguments: dict[str, Any] | None = None,
+    ):
+        """
+        Execute an MCP tool by name.
+        """
+
+        client = self._get_client()
+
+        logger.info("Calling MCP tool: %s", tool_name)
+
+        result = await client.call_tool(
+            tool_name,
+            arguments or {},
+        )
+
+        if result.isError:
+            logger.error(
+                "MCP tool execution failed: %s",
+                tool_name,
+            )
+
+        return result
+
+    async def __aenter__(self):
+        await self.connect()
+        return self
+
+    async def __aexit__(
+        self,
+        exc_type,
+        exc_value,
+        traceback,
+    ):
+        await self.disconnect()
+

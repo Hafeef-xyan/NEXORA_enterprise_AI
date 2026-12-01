@@ -1,13 +1,34 @@
+
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 
 from app.core.config import settings
 from app.api.routes import health, data, rag
+from app.mcp.client import MCPClient
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+
+    # Startup
+    mcp_client = MCPClient()
+
+    await mcp_client.connect()
+
+    app.state.mcp_client = mcp_client
+
+    yield
+
+    # Shutdown
+    await mcp_client.disconnect()
 
 
 app = FastAPI(
     title=settings.APP_NAME,
     version=settings.APP_VERSION,
-    debug=settings.DEBUG
+    debug=settings.DEBUG,
+    lifespan=lifespan
 )
 
 
