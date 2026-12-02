@@ -1,0 +1,91 @@
+from collections.abc import Sequence
+from typing import Any
+
+import httpx
+from langchain_core.runnables import Runnable
+from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain_ollama import ChatOllama
+
+from app.core.config import settings
+
+
+_ROLE_SETTINGS = {
+    "supervisor": (
+        settings.SUPERVISOR_PRIMARY_MODEL,
+        settings.SUPERVISOR_FALLBACK_MODEL,
+    ),
+    "sales": (
+        settings.SALES_PRIMARY_MODEL,
+        settings.SALES_FALLBACK_MODEL,
+    ),
+    "finance": (
+        settings.FINANCE_PRIMARY_MODEL,
+        settings.FINANCE_FALLBACK_MODEL,
+    ),
+    "operations": (
+        settings.OPERATIONS_PRIMARY_MODEL,
+        settings.OPERATIONS_FALLBACK_MODEL,
+    ),
+    "inventory": (
+        settings.INVENTORY_PRIMARY_MODEL,
+        settings.INVENTORY_FALLBACK_MODEL,
+    ),
+}
+
+
+def _build_gemini(model_name: str):
+    if not settings.GEMINI_API_KEY:
+        raise ValueError("GEMINI_API_KEY is not configured.")
+
+    return ChatGoogleGenerativeAI(
+        model=model_name,
+        google_api_key=settings.GEMINI_API_KEY,
+    )
+
+
+def _build_ollama(model_name: str):
+    return ChatOllama(
+        model=model_name,
+        base_url=settings.OLLAMA_BASE_URL,
+    )
+
+
+# Only transient connection failures trigger fallback.
+_FALLBACK_ERRORS = (
+    TimeoutError,
+    ConnectionError,
+    httpx.TimeoutException,
+    httpx.ConnectError,
+    httpx.ReadError,
+    httpx.RemoteProtocolError,
+)
+
+
+def get_llm(
+    role: str,
+    tools: Sequence[Any] | None = None,
+) -> Runnable:
+    """Create a role's Gemini model with its Ollama fallback."""
+
+    role = role.strip().lower()
+
+    try:
+        primary_model, fallback_model = _ROLE_SETTINGS[role]
+    except KeyError as exc:
+        available_roles = ", ".join(sorted(_ROLE_SETTINGS))
+        raise ValueError(
+            f"Unknown LLM role {role!r}. Available roles: {available_roles}"
+        ) from exc
+
+    primary = _build_gemini(primary_model)
+    fallback = _build_ollama(fallback_model)
+
+    if tools:
+        tool_list = list(tools)
+        primary = primary.bind_tools(tool_list)
+        fallback = fallback.bind_tools(tool_list)
+
+    return primary.with_fallbacks(
+        [fallback],
+        exceptions_to_handle=_FALLBACK_ERRORS,
+    )
