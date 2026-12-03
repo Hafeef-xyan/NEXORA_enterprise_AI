@@ -15,6 +15,13 @@ SALES_TOOL_NAMES = {
     "compare_branch_sales",
 }
 
+FINANCE_TOOL_NAMES = {
+    "get_account_activity",
+    "get_invoice_summary",
+    "get_bill_summary",
+    "get_payment_summary",
+    "get_journal_entry_details",
+}
 
 def _python_type(json_type: str) -> type:
     """Convert the primitive JSON Schema types used by these tools."""
@@ -108,6 +115,50 @@ async def build_sales_tools(mcp_client: MCPClient) -> list[StructuredTool]:
     if missing:
         raise RuntimeError(
             f"Sales MCP tools were not discovered: {sorted(missing)}"
+        )
+
+    return langchain_tools
+
+async def build_finance_tools(
+    mcp_client: MCPClient,
+) -> list[StructuredTool]:
+    """Discover MCP tools and expose only approved Finance tools to LangChain."""
+    discovered_tools = await mcp_client.list_tools()
+    langchain_tools = []
+
+    for mcp_tool in discovered_tools:
+        if mcp_tool.name not in FINANCE_TOOL_NAMES:
+            continue
+
+        args_schema = _make_args_schema(
+            mcp_tool.name,
+            mcp_tool.input_schema,
+        )
+
+        # Bind the current tool name for this wrapper.
+        async def call_mcp_tool(
+            tool_name: str = mcp_tool.name,
+            **arguments: Any,
+        ) -> Any:
+            result = await mcp_client.call_tool(tool_name, arguments)
+            return _mcp_result_to_value(result)
+
+        langchain_tools.append(
+            StructuredTool.from_function(
+                name=mcp_tool.name,
+                description=mcp_tool.description or mcp_tool.name,
+                args_schema=args_schema,
+                coroutine=call_mcp_tool,
+            )
+        )
+
+    missing = FINANCE_TOOL_NAMES - {
+        tool.name for tool in langchain_tools
+    }
+
+    if missing:
+        raise RuntimeError(
+            f"Finance MCP tools were not discovered: {sorted(missing)}"
         )
 
     return langchain_tools
