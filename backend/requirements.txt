@@ -14,3 +14,4 @@ langchain-postgres
 psycopg[binary]   
 langchain-ollama
 langchain-google-genai
+langgraph

@@ -16,8 +16,8 @@ class Settings(BaseSettings):
     SUPERVISOR_PRIMARY_MODEL: str = "gemini-3.8-flash"
     SUPERVISOR_FALLBACK_MODEL: str = "qwen3:8b"
 
-    SALES_PRIMARY_MODEL: str = "gemini-3.5-flash"
-    SALES_FALLBACK_MODEL: str = "qwen3:8b"
+    SALES_PRIMARY_MODEL: str = "qwen3:8b"
+    SALES_FALLBACK_MODEL: str = "gemini-3.5-flash"
 
     FINANCE_PRIMARY_MODEL: str = "gemini-3.5-flash"
     FINANCE_FALLBACK_MODEL: str = "qwen3:8b"

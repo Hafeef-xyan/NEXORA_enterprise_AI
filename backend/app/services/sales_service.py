@@ -16,16 +16,28 @@ SALES_STATUSES = ("completed", "shipped")
 
 
 def get_branch_revenue(
-    branch_id: int,
     start_date: date,
     end_date: date,
+    branch_id: int | None = None,
+    branch_name: str | None = None,
 ) -> dict[str, Any]:
     """
-    Return revenue for a branch within an inclusive date range.
+    Return revenue for one branch over an inclusive date range.
+
+    Provide exactly one of branch_id or branch_name.
+    branch_name supports a full name or a unique partial name.
     """
 
     if start_date > end_date:
         raise ValueError("start_date cannot be after end_date")
+
+    if (branch_id is None) == (branch_name is None):
+        raise ValueError(
+            "Provide exactly one of branch_id or branch_name"
+        )
+
+    if branch_name is not None:
+        branch_id = _resolve_branch_id(branch_name)
 
     query = text("""
         SELECT
@@ -38,10 +50,12 @@ def get_branch_revenue(
             ON so.branch_id = b.id
             AND so.order_date >= :start_date
             AND so.order_date <= :end_date
-            AND so.status IN ('completed', 'shipped')
+            AND so.status IN :statuses
         WHERE b.id = :branch_id
         GROUP BY b.id, b.name
-    """)
+    """).bindparams(
+        bindparam("statuses", expanding=True)
+    )
 
     with engine.connect() as connection:
         result = connection.execute(
@@ -50,6 +64,7 @@ def get_branch_revenue(
                 "branch_id": branch_id,
                 "start_date": start_date,
                 "end_date": end_date,
+                "statuses": SALES_STATUSES,
             },
         ).mappings().one_or_none()
 
@@ -65,6 +80,7 @@ def get_branch_revenue(
         "end_date": end_date.isoformat(),
         "included_statuses": list(SALES_STATUSES),
     }
+
 
 
 def get_sales_summary(
@@ -84,16 +100,15 @@ def get_sales_summary(
     if start_date and end_date and start_date > end_date:
         raise ValueError("start_date cannot be after end_date")
 
-    filters = [
-        "so.status IN ('completed', 'shipped')"
-    ]
+    filters = ["so.status IN :statuses"]
 
-    params: dict[str, Any] = {}
+    params: dict[str, Any] = {
+        "statuses": SALES_STATUSES,
+    }
 
     if start_date is not None:
         filters.append("so.order_date >= :start_date")
         filters.append("so.order_date <= :end_date")
-
         params["start_date"] = start_date
         params["end_date"] = end_date
 
@@ -116,7 +131,9 @@ def get_sales_summary(
             ) AS shipped_orders
         FROM sales_orders AS so
         WHERE {where_clause}
-    """)
+    """).bindparams(
+        bindparam("statuses", expanding=True)
+    )
 
     with engine.connect() as connection:
         result = connection.execute(
@@ -255,72 +272,54 @@ def get_top_selling_products(
     if not 1 <= limit <= 100:
         raise ValueError("limit must be between 1 and 100")
 
-    query = text("""
+    sql = """
         SELECT
             p.id AS product_id,
             p.name AS product_name,
             p.sku,
             pc.name AS category_name,
             COALESCE(SUM(soi.quantity), 0) AS units_sold,
-            COALESCE(
-                SUM(soi.quantity * soi.unit_price),
-                0
-            ) AS gross_sales_before_discount,
+            COALESCE(SUM(soi.quantity * soi.unit_price), 0)
+                AS gross_sales_before_discount,
             COUNT(DISTINCT so.id) AS order_count
-
         FROM sales_order_items AS soi
-
-        JOIN sales_orders AS so
-            ON so.id = soi.sales_order_id
-
-        JOIN products AS p
-            ON p.id = soi.product_id
-
-        LEFT JOIN product_categories AS pc
-            ON pc.id = p.category_id
-
+        JOIN sales_orders AS so ON so.id = soi.sales_order_id
+        JOIN products AS p ON p.id = soi.product_id
+        LEFT JOIN product_categories AS pc ON pc.id = p.category_id
         WHERE so.status IN :statuses
-            AND (
-                :start_date IS NULL
-                OR so.order_date >= :start_date
-            )
-            AND (
-                :end_date IS NULL
-                OR so.order_date <= :end_date
-            )
-            AND (
-                :branch_id IS NULL
-                OR so.branch_id = :branch_id
-            )
+    """
 
-        GROUP BY
-            p.id,
-            p.name,
-            p.sku,
-            pc.name
+    params = {"statuses": SALES_STATUSES}
+    filters = []
 
+    if start_date is not None:
+        filters.append("so.order_date >= :start_date")
+        params["start_date"] = start_date
+
+    if end_date is not None:
+        filters.append("so.order_date <= :end_date")
+        params["end_date"] = end_date
+
+    if branch_id is not None:
+        filters.append("so.branch_id = :branch_id")
+        params["branch_id"] = branch_id
+
+    if filters:
+        sql += " AND " + " AND ".join(filters)
+
+    sql += """
+        GROUP BY p.id, p.name, p.sku, pc.name
         ORDER BY units_sold DESC, p.id
-
         LIMIT :limit
-    """).bindparams(
-        __import__("sqlalchemy").bindparam(
-            "statuses",
-            expanding=True,
-        )
+    """
+    params["limit"] = limit
+
+    query = text(sql).bindparams(
+        bindparam("statuses", expanding=True)
     )
 
     with engine.connect() as connection:
-
-        results = connection.execute(
-            query,
-            {
-                "statuses": SALES_STATUSES,
-                "start_date": start_date,
-                "end_date": end_date,
-                "branch_id": branch_id,
-                "limit": limit,
-            },
-        ).mappings().all()
+        results = connection.execute(query, params).mappings().all()
 
     return {
         "filters": {
@@ -354,51 +353,81 @@ def get_top_selling_products(
 def compare_branch_sales(
     start_date: date,
     end_date: date,
+    branch_names: list[str] | None = None,
 ) -> dict[str, Any]:
     """
-    Compare revenue and order counts across all branches
-    within an inclusive date range.
+    Compare branch revenue and order counts over an inclusive date range.
+
+    If branch_names is provided, compare those branches.
+    Each name may be a full name or a unique partial name.
+    If omitted, compare all branches.
     """
 
     if start_date > end_date:
         raise ValueError("start_date cannot be after end_date")
 
-    query = text("""
+    branch_ids = None
+
+    if branch_names is not None:
+        if len(branch_names) < 2:
+            raise ValueError(
+                "Provide at least two branch names to compare"
+            )
+
+        branch_ids = [
+            _resolve_branch_id(name)
+            for name in branch_names
+        ]
+
+        if len(set(branch_ids)) != len(branch_ids):
+            raise ValueError(
+                "The branch names resolve to duplicate branches"
+            )
+
+    query_text = """
         SELECT
             b.id AS branch_id,
             b.name AS branch_name,
-
-            COALESCE(
-                SUM(so.total_amount),
-                0
-            ) AS revenue,
-
+            COALESCE(SUM(so.total_amount), 0) AS revenue,
             COUNT(so.id) AS order_count
-
         FROM branches AS b
-
         LEFT JOIN sales_orders AS so
             ON so.branch_id = b.id
             AND so.order_date >= :start_date
             AND so.order_date <= :end_date
             AND so.status IN :statuses
+    """
 
+    if branch_ids is not None:
+        query_text += "\nWHERE b.id IN :branch_ids"
+
+    query_text += """
         GROUP BY b.id, b.name
-
         ORDER BY revenue DESC, b.id
-    """).bindparams(
-        bindparam("statuses", expanding=True)        
+    """
+
+    query = text(query_text).bindparams(
+        bindparam("statuses", expanding=True)
     )
 
-    with engine.connect() as connection:
+    if branch_ids is not None:
+        query = query.bindparams(
+            bindparam("branch_ids", expanding=True)
+        )
 
+    params = {
+        "start_date": start_date,
+        "end_date": end_date,
+        "statuses": SALES_STATUSES,
+    }
+
+    if branch_ids is not None:
+        params["branch_ids"] = branch_ids
+
+    with engine.connect() as connection:
         results = connection.execute(
             query,
-            {
-                "start_date": start_date,
-                "end_date": end_date,
-                "statuses": SALES_STATUSES,
-            },
+            params,
         ).mappings().all()
 
     branches = [
@@ -418,3 +447,50 @@ def compare_branch_sales(
         "branches": branches,
         "branch_count": len(branches),
     }
+
+
+def _resolve_branch_id(branch_name: str) -> int:
+    """Resolve a branch name or unique partial name to its ID."""
+
+    name = branch_name.strip().casefold()
+
+    if not name:
+        raise ValueError("branch_name cannot be empty")
+
+    with engine.connect() as connection:
+        rows = connection.execute(
+            text("SELECT id, name FROM branches")
+        ).mappings().all()
+
+    # Prefer an exact case-insensitive match.
+    exact_matches = [
+        row
+        for row in rows
+        if row["name"].strip().casefold() == name
+    ]
+
+    if len(exact_matches) == 1:
+        return int(exact_matches[0]["id"])
+
+    # Otherwise allow a unique partial match, e.g. "Kochi".
+    partial_matches = [
+        row
+        for row in rows
+        if name in row["name"].strip().casefold()
+    ]
+
+    if len(partial_matches) == 1:
+        return int(partial_matches[0]["id"])
+
+    if not partial_matches:
+        available = ", ".join(row["name"] for row in rows)
+        raise ValueError(
+            f"No branch matched '{branch_name}'. "
+            f"Available branches: {available}"
+        )
+
+    matches = ", ".join(row["name"] for row in partial_matches)
+    raise ValueError(
+        f"'{branch_name}' matches multiple branches: {matches}. "
+        "Please provide a more specific branch name."
+    )

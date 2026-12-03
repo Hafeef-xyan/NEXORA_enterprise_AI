@@ -1,5 +1,7 @@
 from collections.abc import Sequence
 from typing import Any
+from langchain_google_genai.chat_models import GoogleAPIError
+from langchain_google_genai.chat_models import GoogleRateLimitError
 
 import httpx
 from langchain_core.runnables import Runnable
@@ -58,6 +60,8 @@ _FALLBACK_ERRORS = (
     httpx.ConnectError,
     httpx.ReadError,
     httpx.RemoteProtocolError,
+    GoogleAPIError,
+    GoogleRateLimitError,
 )
 
 
@@ -77,8 +81,8 @@ def get_llm(
             f"Unknown LLM role {role!r}. Available roles: {available_roles}"
         ) from exc
 
-    primary = _build_gemini(primary_model)
-    fallback = _build_ollama(fallback_model)
+    primary = _build_ollama(primary_model)
+    fallback = _build_gemini(fallback_model)
 
     if tools:
         tool_list = list(tools)

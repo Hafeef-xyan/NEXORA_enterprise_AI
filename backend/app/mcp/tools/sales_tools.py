@@ -22,14 +22,16 @@ def register_sales_tools(mcp: MCPServer) -> None:
 
     @mcp.tool()
     def get_branch_revenue(
-        branch_id: int,
         start_date: str,
         end_date: str,
+        branch_id: int | None = None,
+        branch_name: str | None = None,
     ) -> dict[str, Any]:
         """
-        Get revenue and order count for a branch
-        within a specified date range.
+        Get revenue and order count for one branch within a date range.
 
+        Provide exactly one of branch_id or branch_name.
+        branch_name may be a full branch name or a unique partial name.
         Dates must use YYYY-MM-DD format.
         """
 
@@ -38,6 +40,7 @@ def register_sales_tools(mcp: MCPServer) -> None:
 
         return sales_service.get_branch_revenue(
             branch_id=branch_id,
+            branch_name=branch_name,
             start_date=parsed_start,
             end_date=parsed_end,
         )
@@ -135,17 +138,31 @@ def register_sales_tools(mcp: MCPServer) -> None:
     def compare_branch_sales(
         start_date: str,
         end_date: str,
+        branch_names: str | None = None,
     ) -> dict[str, Any]:
         """
-        Compare revenue and order counts across all branches.
+            Compare revenue and order counts for branches within a date range.
 
-        Dates must use YYYY-MM-DD format.
+            Pass branch_names when the user names specific branches.
+            Each name may be a full name or a unique partial name.
+            Omit branch_names to compare all branches.
+            Dates must use YYYY-MM-DD format.
         """
 
         parsed_start = _parse_date(start_date)
         parsed_end = _parse_date(end_date)
 
+        parsed_branch_names = None
+
+        if branch_names:
+            parsed_branch_names = [
+                name.strip()
+                for name in branch_names.split(",")
+                if name.strip()
+            ]
+
         return sales_service.compare_branch_sales(
             start_date=parsed_start,
             end_date=parsed_end,
+            branch_names=parsed_branch_names,
         )

@@ -109,7 +109,7 @@ class MCPClient:
             arguments or {},
         )
 
-        if result.isError:
+        if result.is_error:
             logger.error(
                 "MCP tool execution failed: %s",
                 tool_name,
