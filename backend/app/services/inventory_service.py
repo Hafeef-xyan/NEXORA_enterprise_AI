@@ -1,4 +1,3 @@
-
 from datetime import date, datetime, time, timedelta
 from typing import Any
 
@@ -61,10 +60,19 @@ def get_inventory_summary(
 
 
 def get_product_stock(
-    product_id: int,
+    product_id: int | None = None,
+    product_name: str | None = None,
 ) -> dict[str, Any]:
+    if product_id is None and not product_name:
+        raise ValueError("Provide either product_id or product_name")
 
-    product_query = text("""
+    if product_id is not None and product_name:
+        raise ValueError("Provide product_id or product_name, not both")
+
+    if product_name and len(product_name.strip()) < 3:
+        raise ValueError("Provide at least 3 characters of the product name")
+
+    product_select = """
         SELECT
             p.id AS product_id,
             p.name AS product_name,
@@ -76,8 +84,7 @@ def get_product_stock(
         FROM products AS p
         JOIN product_categories AS pc
             ON pc.id = p.category_id
-        WHERE p.id = :product_id
-    """)
+    """
 
     stock_query = text("""
         SELECT
@@ -96,20 +103,57 @@ def get_product_stock(
         ORDER BY w.name
     """)
 
+    if product_id is not None:
+        product_query = text(
+            product_select + """
+                WHERE p.id = :product_id
+            """
+        )
+        product_params = {"product_id": product_id}
+
+    else:
+        product_query = text(
+            product_select + """
+                WHERE
+                    p.name ILIKE '%' || CAST(:product_name AS TEXT) || '%'
+                    OR similarity(
+                        LOWER(p.name),
+                        LOWER(CAST(:product_name AS TEXT))
+                    ) >= 0.25
+                ORDER BY
+                    CASE
+                        WHEN LOWER(p.name) =
+                             LOWER(CAST(:product_name AS TEXT))
+                        THEN 1
+                        WHEN p.name ILIKE
+                             '%' || CAST(:product_name AS TEXT) || '%'
+                        THEN 2
+                        ELSE 3
+                    END,
+                    similarity(
+                        LOWER(p.name),
+                        LOWER(CAST(:product_name AS TEXT))
+                    ) DESC
+                LIMIT 1
+            """
+        )
+        product_params = {"product_name": product_name.strip()}
+
     with engine.connect() as connection:
         product = connection.execute(
             product_query,
-            {"product_id": product_id},
+            product_params,
         ).mappings().one_or_none()
 
         if product is None:
             raise ValueError(
-                f"Product with id {product_id} not found"
+                f"No matching product found for: "
+                f"{product_name or product_id}"
             )
 
         stock_rows = connection.execute(
             stock_query,
-            {"product_id": product_id},
+            {"product_id": product["product_id"]},
         ).mappings().all()
 
     warehouses = [
@@ -141,13 +185,16 @@ def get_product_stock(
         "warehouses": warehouses,
     }
 
-
 def get_warehouse_stock(
-    warehouse_id: int,
+    warehouse_id: int | None = None,
+    warehouse_name: str | None = None,
     limit: int = 100,
 ) -> dict[str, Any]:
 
-    warehouse_query = text("""
+    if warehouse_id is None and not warehouse_name:
+        raise ValueError("Provide warehouse_id or warehouse_name.")
+
+        warehouse_by_id_query = text("""
         SELECT
             w.id AS warehouse_id,
             w.name AS warehouse_name,
@@ -158,6 +205,22 @@ def get_warehouse_stock(
         JOIN branches AS b
             ON b.id = w.branch_id
         WHERE w.id = :warehouse_id
+    """)
+
+    warehouse_by_name_query = text("""
+        SELECT
+            w.id AS warehouse_id,
+            w.name AS warehouse_name,
+            w.location,
+            b.id AS branch_id,
+            b.name AS branch_name
+        FROM warehouses AS w
+        JOIN branches AS b
+            ON b.id = w.branch_id
+        WHERE
+            w.name ILIKE :search
+            OR w.location ILIKE :search
+            OR b.name ILIKE :search
     """)
 
     stock_query = text("""
@@ -179,20 +242,37 @@ def get_warehouse_stock(
     """)
 
     with engine.connect() as connection:
-        warehouse = connection.execute(
-            warehouse_query,
-            {"warehouse_id": warehouse_id},
-        ).mappings().one_or_none()
+        if warehouse_id is not None:
+            warehouse_rows = connection.execute(
+                warehouse_by_id_query,
+                {"warehouse_id": warehouse_id},
+            ).mappings().all()
+        else:
+            search = f"%{warehouse_name.strip()}%"
+            warehouse_rows = connection.execute(
+                warehouse_by_name_query,
+                {"search": search},
+            ).mappings().all()
 
-        if warehouse is None:
-            raise ValueError(
-                f"Warehouse with id {warehouse_id} not found"
-            )
+        if not warehouse_rows:
+            return {
+                "status": "not_found",
+                "message": f"No warehouse matched: {warehouse_id or warehouse_name}",
+            }
+
+        if len(warehouse_rows) > 1:
+            return {
+                "status": "ambiguous",
+                "message": "Multiple warehouses matched. Please specify one.",
+                "matches": [dict(row) for row in warehouse_rows],
+            }
+
+        warehouse = warehouse_rows[0]
 
         stock_rows = connection.execute(
             stock_query,
             {
-                "warehouse_id": warehouse_id,
+                "warehouse_id": warehouse["warehouse_id"],
                 "limit": limit,
             },
         ).mappings().all()
@@ -210,6 +290,7 @@ def get_warehouse_stock(
     ]
 
     return {
+        "status": "success",
         "warehouse_id": warehouse["warehouse_id"],
         "warehouse_name": warehouse["warehouse_name"],
         "location": warehouse["location"],

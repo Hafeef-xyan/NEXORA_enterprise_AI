@@ -25,8 +25,8 @@ class Settings(BaseSettings):
     OPERATIONS_PRIMARY_MODEL: str = "qwen3:8b"
     OPERATIONS_FALLBACK_MODEL: str = "gemini-3.5-flash"
 
-    INVENTORY_PRIMARY_MODEL: str = "gemini-3.5-flash"
-    INVENTORY_FALLBACK_MODEL: str = "qwen3:8b"
+    INVENTORY_PRIMARY_MODEL: str = "qwen3:8b"
+    INVENTORY_FALLBACK_MODEL: str = "gemini-3.5-flash"
 
     # Generation defaults
     LLM_TEMPERATURE: float = 0.0

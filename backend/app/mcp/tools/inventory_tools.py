@@ -48,40 +48,64 @@ def register_inventory_tools(mcp: MCPServer) -> None:
 
     @mcp.tool()
     def get_product_stock(
-        product_id: int,
+        product_id: int | None = None,
+        product_name: str | None = None,
     ) -> dict[str, Any]:
         """
-        Get stock availability for a product across warehouses,
-        including its product details and total quantity.
-        """
+        Get stock availability for a product across warehouses.
 
-        if product_id <= 0:
+        Identify the product using either its ID or its name.
+        Product names may be partial or slightly misspelled.
+        """
+        if product_id is None and not product_name:
+            raise ValueError("Provide either product_id or product_name")
+
+        if product_id is not None and product_name:
+            raise ValueError("Provide product_id or product_name, not both")
+
+        if product_id is not None and product_id <= 0:
             raise ValueError("product_id must be positive")
 
+        if product_name is not None and not product_name.strip():
+            raise ValueError("product_name cannot be empty")
+
         return inventory_service.get_product_stock(
-            product_id=product_id
+            product_id=product_id,
+            product_name=product_name,
         )
 
     @mcp.tool()
     def get_warehouse_stock(
-        warehouse_id: int,
+        warehouse_id: int | None = None,
+        warehouse_name: str | None = None,
         limit: int = 100,
     ) -> dict[str, Any]:
         """
         List products and their available quantities
         in a particular warehouse.
 
+        Identify the warehouse by ID or name/location.
         Limit controls the maximum number of products returned.
         """
 
-        if warehouse_id <= 0:
+        # Require exactly one warehouse lookup method.
+        if (warehouse_id is None) == (warehouse_name is None):
+            raise ValueError(
+                "Provide exactly one of warehouse_id or warehouse_name."
+            )
+
+        if warehouse_id is not None and warehouse_id <= 0:
             raise ValueError("warehouse_id must be positive")
+
+        if warehouse_name is not None and not warehouse_name.strip():
+            raise ValueError("warehouse_name must not be empty")
 
         if not 1 <= limit <= 500:
             raise ValueError("limit must be between 1 and 500")
 
         return inventory_service.get_warehouse_stock(
             warehouse_id=warehouse_id,
+            warehouse_name=warehouse_name.strip() if warehouse_name else None,
             limit=limit,
         )
 
