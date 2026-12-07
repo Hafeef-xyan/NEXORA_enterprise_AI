@@ -1,32 +1,119 @@
-from typing import Annotated, Any, TypedDict
+from typing import Annotated, Any, Literal, TypedDict
 
 from langchain_core.messages import AnyMessage
 from langgraph.graph.message import add_messages
+
+
+ExecutionStatus = Literal[
+    "pending",
+    "running",
+    "completed",
+    "failed",
+]
+
+
+class ExecutionStep(TypedDict, total=False):
+    task_id: str
+    agent: str
+    task: str
+    input: dict[str, Any]
+    depends_on: list[str]
+    status: ExecutionStatus
+    result: Any
+    error: str
+
+
+class HandoffRequest(TypedDict, total=False):
+    from_agent: str
+    to_agent: str
+    reason: str
+    task: str
+    input: dict[str, Any]
+
+
+RESET_STATE_KEY = "__reset__"
 
 
 def merge_results(
     existing: dict[str, Any] | None,
     updates: dict[str, Any] | None,
 ) -> dict[str, Any]:
-    """Merge domain results without overwriting other agents' results."""
-    return {**(existing or {}), **(updates or {})}
+    if updates is None:
+        return {}
+
+    if RESET_STATE_KEY in updates:
+        return {
+            key: value
+            for key, value in updates.items()
+            if key != RESET_STATE_KEY
+        }
+
+    return {
+        **(existing or {}),
+        **(updates or {}),
+    }
 
 
 class AgentState(TypedDict, total=False):
+
     # Conversation
     messages: Annotated[list[AnyMessage], add_messages]
+    user_query: str
 
-    # Trusted context supplied by the authenticated backend.
-    # Never populate these fields from LLM-generated text.
+    # Trusted authentication context
     user_id: str
     role: str
     permissions: list[str]
 
-    # Orchestration fields shared by domain agents and supervisor
+    # Supervisor orchestration
     active_agents: list[str]
-    domain_results: Annotated[dict[str, Any], merge_results]
-    errors: Annotated[dict[str, str], merge_results]
+    execution_plan: dict[str, Any]
+    execution_mode: Literal[
+        "single",
+        "parallel",
+        "sequential",
+        "none",
+    ]
 
-    # A domain agent can request a handoff; the supervisor decides what to do.
-    handoff_to: str | None
+    # Existing execution state
+    current_step: int
+    completed_agents: list[str]
+
+    # Task-level execution
+    agent_tasks: dict[str, str]
+    task_queue: list[ExecutionStep]
+    current_task: ExecutionStep | None
+    task_results: Annotated[
+        dict[str, Any],
+        merge_results,
+    ]
+    execution_history: list[ExecutionStep]
+
+    # Domain execution results
+    domain_results: Annotated[
+        dict[str, Any],
+        merge_results,
+    ]
+
+    agent_status: Annotated[
+        dict[str, str],
+        merge_results,
+    ]
+
+    errors: Annotated[
+        dict[str, str],
+        merge_results,
+    ]
+
+    # Sequential execution and handoffs
+    sequential_steps: list[ExecutionStep]
+    sequential_order: list[str]
+    handoff_request: HandoffRequest | None
+    handoff_count: int
+
+    # Clarification handling
+    pending_request: str | None
+    pending_clarification: str | None
+
+    # Final answer
     final_response: str | None

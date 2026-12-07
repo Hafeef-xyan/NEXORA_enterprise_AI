@@ -87,9 +87,14 @@ def get_sales_summary(
     start_date: date | None = None,
     end_date: date | None = None,
     branch_id: int | None = None,
+    branch_name: str | None = None,
 ) -> dict[str, Any]:
     """
     Return sales metrics for an optional date range and branch.
+
+    Provide either branch_id or branch_name to filter by branch.
+    branch_name supports a full name or a unique partial name.
+    If neither is provided, return metrics for all branches.
     """
 
     if (start_date is None) != (end_date is None):
@@ -99,6 +104,14 @@ def get_sales_summary(
 
     if start_date and end_date and start_date > end_date:
         raise ValueError("start_date cannot be after end_date")
+
+    if branch_id is not None and branch_name is not None:
+        raise ValueError(
+            "Provide either branch_id or branch_name, not both"
+        )
+
+    if branch_name is not None:
+        branch_id = _resolve_branch_id(branch_name)
 
     filters = ["so.status IN :statuses"]
 
@@ -150,6 +163,7 @@ def get_sales_summary(
         "completed_orders": int(result["completed_orders"]),
         "shipped_orders": int(result["shipped_orders"]),
         "branch_id": branch_id,
+        "branch_name": branch_name,
         "start_date": (
             start_date.isoformat() if start_date else None
         ),
@@ -158,8 +172,6 @@ def get_sales_summary(
         ),
         "included_statuses": list(SALES_STATUSES),
     }
-
-
 
 def get_order_details(
     order_id: int,
@@ -252,12 +264,15 @@ def get_top_selling_products(
     start_date: date | None = None,
     end_date: date | None = None,
     branch_id: int | None = None,
+    branch_name: str | None = None,
     limit: int = 10,
 ) -> dict[str, Any]:
     """
     Return products ranked by total units sold.
 
     Optionally filter by date range and branch.
+    Provide either branch_id or branch_name, not both.
+    branch_name supports a full name or a unique partial name.
     Gross sales are calculated before line-item discounts.
     """
 
@@ -271,6 +286,14 @@ def get_top_selling_products(
 
     if not 1 <= limit <= 100:
         raise ValueError("limit must be between 1 and 100")
+
+    if branch_id is not None and branch_name is not None:
+        raise ValueError(
+            "Provide either branch_id or branch_name, not both"
+        )
+
+    if branch_name is not None:
+        branch_id = _resolve_branch_id(branch_name)
 
     sql = """
         SELECT
@@ -319,7 +342,9 @@ def get_top_selling_products(
     )
 
     with engine.connect() as connection:
-        results = connection.execute(query, params).mappings().all()
+        results = connection.execute(
+            query, params
+        ).mappings().all()
 
     return {
         "filters": {
@@ -330,6 +355,7 @@ def get_top_selling_products(
                 end_date.isoformat() if end_date else None
             ),
             "branch_id": branch_id,
+            "branch_name": branch_name,
         },
         "included_statuses": list(SALES_STATUSES),
         "products": [

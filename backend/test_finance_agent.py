@@ -32,8 +32,8 @@ TEST_CASES = [
     {
         "label": "Account activity",
         "query": (
-            f"Show the account activity for account {TEST_ACCOUNT_ID} "
-            "from 2017-01-01 through 2017-01-31."
+            f"Show the account activity "
+            "in january 2017."
         ),
         "expected_tool": "get_account_activity",
     },

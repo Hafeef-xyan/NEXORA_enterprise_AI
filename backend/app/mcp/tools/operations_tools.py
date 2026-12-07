@@ -1,33 +1,19 @@
-
-from datetime import date
 from typing import Any
 
 from mcp.server.mcpserver import MCPServer
+
+from app.mcp.tools.common import (
+    handle_tool_validation,
+    parse_date,
+    validate_date_range,
+)
 from app.services import operations_service
-
-
-def _parse_date(value: str) -> date:
-    try:
-        return date.fromisoformat(value)
-    except ValueError as exc:
-        raise ValueError(
-            "Date must use YYYY-MM-DD format"
-        ) from exc
-
-
-def _validate_date_range(
-    start_date: date,
-    end_date: date,
-) -> None:
-    if start_date > end_date:
-        raise ValueError(
-            "start_date cannot be after end_date"
-        )
 
 
 def register_operations_tools(mcp: MCPServer) -> None:
 
     @mcp.tool()
+    @handle_tool_validation
     def get_procurement_summary(
         start_date: str,
         end_date: str,
@@ -41,10 +27,10 @@ def register_operations_tools(mcp: MCPServer) -> None:
         Optionally filter by branch and purchase order status.
         """
 
-        parsed_start = _parse_date(start_date)
-        parsed_end = _parse_date(end_date)
+        parsed_start = parse_date(start_date)
+        parsed_end = parse_date(end_date)
 
-        _validate_date_range(parsed_start, parsed_end)
+        validate_date_range(parsed_start, parsed_end)
 
         if branch_id is not None and branch_id <= 0:
             raise ValueError("branch_id must be positive")
@@ -57,6 +43,7 @@ def register_operations_tools(mcp: MCPServer) -> None:
         )
 
     @mcp.tool()
+    @handle_tool_validation
     def get_purchase_order_details(
         purchase_order_id: int,
     ) -> dict[str, Any]:
@@ -75,6 +62,7 @@ def register_operations_tools(mcp: MCPServer) -> None:
         )
 
     @mcp.tool()
+    @handle_tool_validation
     def get_vendor_procurement_summary(
         start_date: str,
         end_date: str,
@@ -87,10 +75,10 @@ def register_operations_tools(mcp: MCPServer) -> None:
         Optionally filter by branch.
         """
 
-        parsed_start = _parse_date(start_date)
-        parsed_end = _parse_date(end_date)
+        parsed_start = parse_date(start_date)
+        parsed_end = parse_date(end_date)
 
-        _validate_date_range(parsed_start, parsed_end)
+        validate_date_range(parsed_start, parsed_end)
 
         if branch_id is not None and branch_id <= 0:
             raise ValueError("branch_id must be positive")
@@ -102,6 +90,7 @@ def register_operations_tools(mcp: MCPServer) -> None:
         )
 
     @mcp.tool()
+    @handle_tool_validation
     def get_production_summary(
         start_date: str,
         end_date: str,
@@ -115,10 +104,10 @@ def register_operations_tools(mcp: MCPServer) -> None:
         Optionally filter by warehouse and production status.
         """
 
-        parsed_start = _parse_date(start_date)
-        parsed_end = _parse_date(end_date)
+        parsed_start = parse_date(start_date)
+        parsed_end = parse_date(end_date)
 
-        _validate_date_range(parsed_start, parsed_end)
+        validate_date_range(parsed_start, parsed_end)
 
         if warehouse_id is not None and warehouse_id <= 0:
             raise ValueError("warehouse_id must be positive")
@@ -131,6 +120,7 @@ def register_operations_tools(mcp: MCPServer) -> None:
         )
 
     @mcp.tool()
+    @handle_tool_validation
     def get_production_order_details(
         production_order_id: int,
     ) -> dict[str, Any]:

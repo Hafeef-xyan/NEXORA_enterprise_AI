@@ -66,7 +66,7 @@ def build_finance_agent(finance_tools: Sequence[BaseTool]):
     graph = StateGraph(AgentState)
 
     graph.add_node("finance_agent", call_finance_llm)
-    graph.add_node("finance_tools", ToolNode(tools))
+    graph.add_node("finance_tools", ToolNode(tools, handle_tool_errors=True))
     graph.add_node("save_finance_result", save_finance_result)
 
     graph.set_entry_point("finance_agent")

@@ -15,33 +15,52 @@ def _validate_date_range(
 
 
 def get_inventory_summary(
-    branch_id: int | None = None,
+    branch_name: str | None = None,
 ) -> dict[str, Any]:
 
     branch_filter = ""
     params: dict[str, Any] = {}
-
-    if branch_id is not None:
-        branch_filter = "WHERE w.branch_id = :branch_id"
-        params["branch_id"] = branch_id
-
-    query = text(f"""
-        SELECT
-            COUNT(DISTINCT s.product_id) AS product_count,
-            COUNT(DISTINCT s.warehouse_id) AS warehouse_count,
-            COALESCE(SUM(s.quantity), 0) AS total_stock_quantity,
-            COALESCE(
-                SUM(s.quantity * p.cost), 0
-            ) AS estimated_inventory_cost
-        FROM inventory_stocks AS s
-        JOIN products AS p
-            ON p.id = s.product_id
-        JOIN warehouses AS w
-            ON w.id = s.warehouse_id
-        {branch_filter}
-    """)
+    resolved_branch_id: int | None = None
 
     with engine.connect() as connection:
+        if branch_name is not None:
+            branch_query = text("""
+                SELECT id, name
+                FROM branches
+                WHERE LOWER(name) = LOWER(:branch_name)
+                LIMIT 1
+            """)
+
+            branch = connection.execute(
+                branch_query,
+                {"branch_name": branch_name.strip()},
+            ).mappings().one_or_none()
+
+            if branch is None:
+                raise ValueError(
+                    f"No branch found with name: {branch_name}"
+                )
+
+            resolved_branch_id = branch["id"]
+            branch_filter = "WHERE w.branch_id = :branch_id"
+            params["branch_id"] = resolved_branch_id
+
+        query = text(f"""
+            SELECT
+                COUNT(DISTINCT s.product_id) AS product_count,
+                COUNT(DISTINCT s.warehouse_id) AS warehouse_count,
+                COALESCE(SUM(s.quantity), 0) AS total_stock_quantity,
+                COALESCE(
+                    SUM(s.quantity * p.cost), 0
+                ) AS estimated_inventory_cost
+            FROM inventory_stocks AS s
+            JOIN products AS p
+                ON p.id = s.product_id
+            JOIN warehouses AS w
+                ON w.id = s.warehouse_id
+            {branch_filter}
+        """)
+
         result = connection.execute(
             query, params
         ).mappings().one()
@@ -55,7 +74,7 @@ def get_inventory_summary(
         "estimated_inventory_cost": float(
             result["estimated_inventory_cost"]
         ),
-        "branch_id": branch_id,
+        "branch_name": branch_name,
     }
 
 
@@ -305,68 +324,146 @@ def get_warehouse_stock(
 def get_inventory_transaction_history(
     start_date: date,
     end_date: date,
-    product_id: int | None = None,
-    warehouse_id: int | None = None,
+    product_name: str,
+    warehouse_name: str,
     transaction_type: str | None = None,
     limit: int = 100,
 ) -> list[dict[str, Any]]:
+    """
+    Return inventory transaction history for a product in a warehouse.
+
+    Identify the product by name and the warehouse by name or location.
+    Product names may be partial or slightly misspelled.
+    """
 
     _validate_date_range(start_date, end_date)
 
-    filters = [
-        "it.transaction_date >= :start_datetime",
-        "it.transaction_date < :end_datetime",
-    ]
-
-    params: dict[str, Any] = {
-        "start_datetime": datetime.combine(
-            start_date, time.min
-        ),
-        "end_datetime": datetime.combine(
-            end_date + timedelta(days=1), time.min
-        ),
-        "limit": limit,
-    }
-
-    if product_id is not None:
-        filters.append("it.product_id = :product_id")
-        params["product_id"] = product_id
-
-    if warehouse_id is not None:
-        filters.append("it.warehouse_id = :warehouse_id")
-        params["warehouse_id"] = warehouse_id
-
-    if transaction_type is not None:
-        filters.append(
-            "it.transaction_type = :transaction_type"
+    if not product_name or len(product_name.strip()) < 3:
+        raise ValueError(
+            "Provide at least 3 characters of the product name"
         )
-        params["transaction_type"] = transaction_type
 
-    where_clause = " AND ".join(filters)
+    if not warehouse_name or not warehouse_name.strip():
+        raise ValueError("warehouse_name cannot be empty")
 
-    query = text(f"""
-        SELECT
-            it.id AS transaction_id,
-            it.transaction_date,
-            it.transaction_type,
-            it.quantity,
-            p.id AS product_id,
-            p.name AS product_name,
-            p.sku,
-            w.id AS warehouse_id,
-            w.name AS warehouse_name,
-            w.location
-        FROM inventory_transactions AS it
-        JOIN products AS p
-            ON p.id = it.product_id
-        JOIN warehouses AS w
-            ON w.id = it.warehouse_id
-        WHERE {where_clause}
-        ORDER BY it.transaction_date DESC, it.id DESC
-        LIMIT :limit
-    """)
+    if not 1 <= limit <= 500:
+        raise ValueError("limit must be between 1 and 500")
+
+    product_name = product_name.strip()
+    warehouse_name = warehouse_name.strip()
 
     with engine.connect() as connection:
+        product_query = text("""
+            SELECT p.id, p.name
+            FROM products AS p
+            WHERE
+                p.name ILIKE '%' || :product_name || '%'
+                OR similarity(
+                    LOWER(p.name),
+                    LOWER(:product_name)
+                ) >= 0.25
+            ORDER BY
+                CASE
+                    WHEN LOWER(p.name) = LOWER(:product_name)
+                    THEN 1
+                    WHEN p.name ILIKE '%' || :product_name || '%'
+                    THEN 2
+                    ELSE 3
+                END,
+                similarity(
+                    LOWER(p.name),
+                    LOWER(:product_name)
+                ) DESC
+            LIMIT 1
+        """)
+
+        product = connection.execute(
+            product_query,
+            {"product_name": product_name},
+        ).mappings().one_or_none()
+
+        if product is None:
+            raise ValueError(
+                f"No matching product found for: {product_name}"
+            )
+
+        warehouse_query = text("""
+            SELECT w.id, w.name, w.location
+            FROM warehouses AS w
+            WHERE
+                w.name ILIKE '%' || :warehouse_name || '%'
+                OR w.location ILIKE '%' || :warehouse_name || '%'
+            ORDER BY
+                CASE
+                    WHEN LOWER(w.name) = LOWER(:warehouse_name)
+                    THEN 1
+                    WHEN LOWER(w.location) = LOWER(:warehouse_name)
+                    THEN 2
+                    ELSE 3
+                END,
+                w.name
+            LIMIT 1
+        """)
+
+        warehouse = connection.execute(
+            warehouse_query,
+            {"warehouse_name": warehouse_name},
+        ).mappings().one_or_none()
+
+        if warehouse is None:
+            raise ValueError(
+                f"No matching warehouse found for: {warehouse_name}"
+            )
+
+        filters = [
+            "it.transaction_date >= :start_datetime",
+            "it.transaction_date < :end_datetime",
+            "it.product_id = :product_id",
+            "it.warehouse_id = :warehouse_id",
+        ]
+
+        params: dict[str, Any] = {
+            "start_datetime": datetime.combine(
+                start_date, time.min
+            ),
+            "end_datetime": datetime.combine(
+                end_date + timedelta(days=1), time.min
+            ),
+            "product_id": product["id"],
+            "warehouse_id": warehouse["id"],
+            "limit": limit,
+        }
+
+        if transaction_type is not None:
+            filters.append(
+                "it.transaction_type = :transaction_type"
+            )
+            params["transaction_type"] = transaction_type
+
+        where_clause = " AND ".join(filters)
+
+        query = text(f"""
+            SELECT
+                it.id AS transaction_id,
+                it.transaction_date,
+                it.transaction_type,
+                it.quantity,
+                p.id AS product_id,
+                p.name AS product_name,
+                p.sku,
+                w.id AS warehouse_id,
+                w.name AS warehouse_name,
+                w.location
+            FROM inventory_transactions AS it
+            JOIN products AS p
+                ON p.id = it.product_id
+            JOIN warehouses AS w
+                ON w.id = it.warehouse_id
+            WHERE {where_clause}
+            ORDER BY it.transaction_date DESC, it.id DESC
+            LIMIT :limit
+        """)
+
         rows = connection.execute(
             query, params
         ).mappings().all()
@@ -388,7 +485,6 @@ def get_inventory_transaction_history(
         }
         for row in rows
     ]
-
 
 def get_inventory_movement_summary(
     start_date: date,

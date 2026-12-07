@@ -2,12 +2,14 @@
 import logging
 import sys
 from contextlib import AsyncExitStack
+from pathlib import Path
 from typing import Any
 
 from mcp import Client, StdioServerParameters
 
 
 logger = logging.getLogger(__name__)
+_BACKEND_ROOT = str(Path(__file__).resolve().parents[2])
 
     
 class MCPClient:
@@ -21,6 +23,7 @@ class MCPClient:
         self.server_params = StdioServerParameters(
             command=sys.executable,
             args=["-m", "app.mcp.server"],
+            cwd=_BACKEND_ROOT,
         )
 
         self._client: Client | None = None

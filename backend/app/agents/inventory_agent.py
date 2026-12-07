@@ -68,7 +68,7 @@ def build_inventory_agent(
     graph = StateGraph(AgentState)
 
     graph.add_node("inventory_agent", call_inventory_llm)
-    graph.add_node("inventory_tools", ToolNode(tools))
+    graph.add_node("inventory_tools", ToolNode(tools, handle_tool_errors=True))
     graph.add_node("save_inventory_result", save_inventory_result)
 
     graph.set_entry_point("inventory_agent")

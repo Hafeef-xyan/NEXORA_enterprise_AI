@@ -59,7 +59,7 @@ def build_sales_agent(sales_tools: Sequence[BaseTool]):
     graph = StateGraph(AgentState)
 
     graph.add_node("sales_agent", call_sales_llm)
-    graph.add_node("sales_tools", ToolNode(tools))
+    graph.add_node("sales_tools", ToolNode(tools, handle_tool_errors=True))
     graph.add_node("save_sales_result", save_sales_result)
 
     graph.set_entry_point("sales_agent")

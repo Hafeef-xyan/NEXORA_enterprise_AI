@@ -13,8 +13,8 @@ class Settings(BaseSettings):
     GEMINI_API_KEY: str = ""
     OLLAMA_BASE_URL: str = "http://localhost:11434"
 
-    SUPERVISOR_PRIMARY_MODEL: str = "gemini-3.8-flash"
-    SUPERVISOR_FALLBACK_MODEL: str = "qwen3:8b"
+    SUPERVISOR_PRIMARY_MODEL: str = "qwen3:8b"
+    SUPERVISOR_FALLBACK_MODEL: str = "gemini-3.8-flash"
 
     SALES_PRIMARY_MODEL: str = "qwen3:8b"
     SALES_FALLBACK_MODEL: str = "gemini-3.5-flash"

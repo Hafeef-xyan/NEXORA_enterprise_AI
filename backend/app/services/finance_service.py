@@ -45,8 +45,8 @@ def get_account_activity(
         LEFT JOIN account_activity AS aa
             ON aa.account_id = coa.id
         WHERE (
-            :account_id IS NULL
-            OR coa.id = :account_id
+            CAST(:account_id AS INTEGER) IS NULL
+            OR coa.id = CAST(:account_id AS INTEGER)
         )
         ORDER BY coa.code
     """)

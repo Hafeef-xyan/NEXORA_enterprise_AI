@@ -67,7 +67,7 @@ def build_operations_agent(
     graph = StateGraph(AgentState)
 
     graph.add_node("operations_agent", call_operations_llm)
-    graph.add_node("operations_tools", ToolNode(tools))
+    graph.add_node("operations_tools", ToolNode(tools, handle_tool_errors=True))
     graph.add_node("save_operations_result", save_operations_result)
 
     graph.set_entry_point("operations_agent")

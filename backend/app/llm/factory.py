@@ -65,11 +65,19 @@ _FALLBACK_ERRORS = (
 )
 
 
+from collections.abc import Sequence
+from typing import Any
+
+from langchain_core.runnables import Runnable
+from pydantic import BaseModel
+
+
 def get_llm(
     role: str,
     tools: Sequence[Any] | None = None,
+    structured_output: type[BaseModel] | None = None,
 ) -> Runnable:
-    """Create a role's Gemini model with its Ollama fallback."""
+    """Create a role's LLM with structured output and fallback support."""
 
     role = role.strip().lower()
 
@@ -77,17 +85,34 @@ def get_llm(
         primary_model, fallback_model = _ROLE_SETTINGS[role]
     except KeyError as exc:
         available_roles = ", ".join(sorted(_ROLE_SETTINGS))
+
         raise ValueError(
-            f"Unknown LLM role {role!r}. Available roles: {available_roles}"
+            f"Unknown LLM role {role!r}. "
+            f"Available roles: {available_roles}"
         ) from exc
 
-    primary = _build_ollama(primary_model)
-    fallback = _build_gemini(fallback_model)
+    tool_list = list(tools) if tools else None
 
-    if tools:
-        tool_list = list(tools)
-        primary = primary.bind_tools(tool_list)
-        fallback = fallback.bind_tools(tool_list)
+    def configure_model(model: Any) -> Any:
+        """Configure one model before adding it to the fallback chain."""
+
+        if tool_list:
+            model = model.bind_tools(tool_list)
+
+        if structured_output is not None:
+            model = model.with_structured_output(
+                structured_output
+            )
+
+        return model
+
+    primary = configure_model(
+        _build_ollama(primary_model)
+    )
+
+    fallback = configure_model(
+        _build_gemini(fallback_model)
+    )
 
     return primary.with_fallbacks(
         [fallback],
