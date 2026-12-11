@@ -142,6 +142,13 @@ Execution strategy:
 For every selected agent, provide a separate focused task in agent_tasks.
 Each task must describe only that agent's responsibility, not the entire user request.
 
+The knowledge task is used to search the documents and is answered
+directly, so write it as the user's own question about policy or
+procedure, self-contained, keeping the user's key words. Do not turn it
+into an instruction about documents.
+- Good: "How many days of annual leave do employees get?"
+- Bad: "Retrieve the leave policy document."
+
 For sequential requests, describe the dependency explicitly.
 For example, if Sales must identify products before Inventory checks stock:
 - Sales task: identify the top-selling products for the requested branch and date range, returning product names and units sold.

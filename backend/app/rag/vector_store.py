@@ -36,6 +36,7 @@ TSV_COLUMN = "content_tsv"
 TSV_LANG = "pg_catalog.english"
 TSV_INDEX_NAME = f"{TABLE_NAME}_tsv_idx"
 VECTOR_INDEX_NAME = f"{TABLE_NAME}_embedding_hnsw_idx"
+DENSE_CANDIDATES = 30
 
 METADATA_COLUMNS = [
     Column("source_path", "TEXT", nullable=False),
@@ -73,15 +74,17 @@ def _ensure_pg_engine_selector_loop() -> None:
 def get_hybrid_search_config() -> HybridSearchConfig:
     """Shared hybrid search configuration.
 
-    The full-text half only runs when a search passes fts_query (see
-    DocumentRetriever); without it PGVectorStore does vector search only.
+    Used for the full-text column and index. DocumentRetriever runs its
+    own keyword query (OR semantics) and fusion, and calls the store for
+    the vector half only; primary_top_k caps that half, so it is set to
+    the largest candidate pool the retriever asks for.
     """
     return HybridSearchConfig(
         tsv_column=TSV_COLUMN,
         tsv_lang=TSV_LANG,
         fusion_function=reciprocal_rank_fusion,
-        primary_top_k=10,
-        secondary_top_k=10,
+        primary_top_k=DENSE_CANDIDATES,
+        secondary_top_k=DENSE_CANDIDATES,
         index_name=TSV_INDEX_NAME,
         index_type="GIN",
     )

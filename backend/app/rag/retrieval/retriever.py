@@ -1,27 +1,162 @@
+"""Hybrid retrieval over the chunks a user may read.
+
+1. Vector search (Qwen3 embeddings, HNSW) and keyword search (Postgres
+   full text) each return candidates. The keyword query matches ANY of
+   the question's words, ranked by how many match and how often: the
+   library's own full-text half requires EVERY word, so natural
+   questions almost never matched.
+2. Both lists are fused with reciprocal rank fusion (RRF): a chunk
+   found by both rises; one found by only one search still competes.
+3. A cross-encoder reranks the fused candidates. The best min_k
+   chunks are always kept, and further chunks while they score above
+   the relevance threshold, up to top_k. The reranker scores short or
+   informal questions ("office timings?") very low even for the right
+   chunk, so a hard threshold alone dropped correct answers. The answer
+   prompt decides whether the kept chunks answer the question, and says
+   so when they don't.
+
+Both searches put the access filter in their SQL, so chunks the user
+may not read are never fetched.
+"""
+
 from collections.abc import Iterable
 
 from langchain_core.documents import Document
+from sqlalchemy import text
 
+from app.database.connection import engine as db_engine
 from app.rag.access import retrieval_filter
-from app.rag.vector_store import get_vector_store
 from app.rag.retrieval.reranker import DocumentReranker
+from app.rag.vector_store import (
+    DENSE_CANDIDATES,
+    METADATA_COLUMN_NAMES,
+    TABLE_NAME,
+    TSV_COLUMN,
+    TSV_LANG,
+    get_vector_store,
+)
+
+
+RRF_K = 60
+
+# OR-query from the question: plainto_tsquery normalises the words
+# (stemming, stop words) and joins them with '&'; switching to '|'
+# matches chunks containing any of them. ts_rank_cd with normalisation
+# 1 favours chunks matching more of the words, dampened by length.
+_KEYWORD_SQL = text(
+    f"""
+    WITH q AS (
+        SELECT NULLIF(
+            replace(plainto_tsquery('{TSV_LANG}', :query)::text, ' & ', ' | '),
+            ''
+        )::tsquery AS query
+    )
+    SELECT c.langchain_id, c.content, c.langchain_metadata,
+           {", ".join(f'c."{name}"' for name in METADATA_COLUMN_NAMES)},
+           ts_rank_cd(c."{TSV_COLUMN}", q.query, 1) AS rank
+    FROM "public"."{TABLE_NAME}" c, q
+    WHERE q.query IS NOT NULL
+      AND c."{TSV_COLUMN}" @@ q.query
+      AND c.required_permission = ANY(:permissions)
+    ORDER BY rank DESC
+    LIMIT :limit
+    """
+)
+
+
+def _key(document: Document) -> tuple:
+    meta = document.metadata
+    return meta.get("source_path"), meta.get("chunk_index")
+
+
+def _row_to_document(row) -> Document:
+    mapping = row._mapping
+    metadata = dict(mapping["langchain_metadata"] or {})
+    metadata.update({name: mapping[name] for name in METADATA_COLUMN_NAMES})
+
+    return Document(
+        id=str(mapping["langchain_id"]),
+        page_content=mapping["content"],
+        metadata=metadata,
+    )
+
+
+def reciprocal_rank_fusion(*rankings: list[Document], k: int = RRF_K) -> list[Document]:
+    scores: dict[tuple, float] = {}
+    documents: dict[tuple, Document] = {}
+
+    for ranking in rankings:
+        for rank, document in enumerate(ranking):
+            key = _key(document)
+            documents.setdefault(key, document)
+            scores[key] = scores.get(key, 0.0) + 1.0 / (k + rank + 1)
+
+    order = sorted(scores, key=scores.get, reverse=True)
+    return [documents[key] for key in order]
 
 
 class DocumentRetriever:
     def __init__(
         self,
         top_k: int = 5,
-        candidate_k: int = 15,
+        dense_k: int = 20,
+        keyword_k: int = 20,
+        rerank_k: int = 20,
+        score_threshold: float = 0.5,
+        min_k: int = 2,
     ):
         self.vector_store = get_vector_store()
+        self.reranker = DocumentReranker()
 
         self.top_k = top_k
-        self.candidate_k = max(candidate_k, top_k)
+        self.dense_k = min(max(dense_k, top_k), DENSE_CANDIDATES)
+        self.keyword_k = max(keyword_k, top_k)
+        self.rerank_k = max(rerank_k, top_k)
+        self.score_threshold = score_threshold
+        self.min_k = min(min_k, top_k)
 
-        self.reranker = DocumentReranker(
-            top_k=self.top_k,
-            score_threshold=0.50,
+    # Stage 1 ---------------------------------------------------------
+
+    def dense_search(self, query: str, access_filter: dict) -> list[Document]:
+        return self.vector_store.similarity_search(
+            query=query,
+            k=self.dense_k,
+            filter=access_filter,
         )
+
+    def keyword_search(self, query: str, permissions: list[str]) -> list[Document]:
+        with db_engine.connect() as conn:
+            rows = conn.execute(
+                _KEYWORD_SQL,
+                {"query": query, "permissions": permissions, "limit": self.keyword_k},
+            ).all()
+
+        return [_row_to_document(row) for row in rows]
+
+    def candidates(self, query: str, permissions: Iterable[str]) -> list[Document]:
+        """Fused vector and keyword candidates, best first."""
+
+        allowed = sorted(set(permissions))
+        access_filter = retrieval_filter(allowed)
+
+        if access_filter is None:
+            return []
+
+        return reciprocal_rank_fusion(
+            self.dense_search(query, access_filter),
+            self.keyword_search(query, allowed),
+        )
+
+    # Stage 2 ---------------------------------------------------------
+
+    def select(self, scored: list[tuple[Document, float]]) -> list[Document]:
+        """The best min_k, then any others above the threshold, up to top_k."""
+
+        return [
+            document
+            for rank, (document, score) in enumerate(scored)
+            if rank < self.min_k or score >= self.score_threshold
+        ][: self.top_k]
 
     def retrieve(
         self,
@@ -31,29 +166,17 @@ class DocumentRetriever:
         """Hybrid search, then rerank, over the chunks the user may read.
 
         permissions is required on purpose: there is no unfiltered
-        search. The access filter is part of the SQL for both the vector
-        and the full-text query, so unreadable chunks are never fetched.
+        search.
         """
 
         if not query.strip():
             raise ValueError("Query cannot be empty")
 
-        access_filter = retrieval_filter(permissions)
+        candidates = self.candidates(query, permissions)[: self.rerank_k]
 
-        if access_filter is None:
-            return []
+        scored = self.reranker.rerank_with_scores(query=query, documents=candidates)
 
-        # Stage 1: hybrid retrieval. Passing fts_query turns on the
-        # full-text half; without it PGVectorStore searches vectors only.
-        candidates = self.vector_store.similarity_search(
-            query=query,
-            k=self.candidate_k,
-            filter=access_filter,
-            fts_query=query,
-        )
+        for document, score in scored:
+            document.metadata["relevance_score"] = round(score, 4)
 
-        # Stage 2: Cross-encoder reranking
-        return self.reranker.rerank(
-            query=query,
-            documents=candidates,
-        )
+        return self.select(scored)

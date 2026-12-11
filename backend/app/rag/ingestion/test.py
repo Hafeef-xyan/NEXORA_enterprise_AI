@@ -1,36 +1,24 @@
+"""Preview how one PDF is chunked, without touching the database.
 
-from loader import load_pdf_documents
-from chunker import chunk_documents
+    python -m app.rag.ingestion.test nexora_internal/hr/Leave_Policy.pdf
+"""
 
+import sys
 
-# Step 1: Load original documents
-documents = load_pdf_documents()
-
-print("Original pages:", len(documents))
-
-
-# Step 2: Generate chunks
-chunks = chunk_documents(documents)
-
-print("Generated chunks:", len(chunks))
+from app.rag.ingestion.chunker import chunk_document
+from app.rag.ingestion.loader import KNOWLEDGE_BASE_PATH, load_pdf
 
 
-# Step 3: Inspect the first three chunks
-for chunk in chunks[:3]:
+def main() -> None:
+    path = KNOWLEDGE_BASE_PATH / sys.argv[1]
+    pages, metadata = load_pdf(path, fingerprint="preview")
 
-    print("\nChunk ID:")
-    print(chunk.metadata["chunk_id"])
+    for chunk in chunk_document(pages, metadata):
+        meta = chunk.metadata
+        print(f"--- chunk {meta['chunk_index']} | page {meta['page_number']} | {len(chunk.page_content)} chars")
+        print(chunk.page_content)
+        print()
 
-    print("\nSource:")
-    print(chunk.metadata["document_name"])
 
-    print("Page:")
-    print(chunk.metadata["page_number"])
-
-    print("Chunk index:")
-    print(chunk.metadata["chunk_index"])
-
-    print("\nContent:")
-    print(chunk.page_content)
-
-    print("-" * 60)
+if __name__ == "__main__":
+    main()

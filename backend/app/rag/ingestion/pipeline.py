@@ -11,8 +11,9 @@ Run from the backend folder:
     python -m app.rag.ingestion.pipeline            # update
     python -m app.rag.ingestion.pipeline --rebuild  # drop and rebuild
 
-Use --rebuild after changing the table layout, the chunk size or the
-embedding model.
+Changing the chunking logic (with a new CHUNKER_VERSION) re-ingests
+every document automatically. Use --rebuild after changing the table
+layout or the embedding model.
 """
 
 import argparse
@@ -23,11 +24,11 @@ from sqlalchemy import text
 
 from app.database.connection import engine as db_engine
 from app.rag.access import access_for_category
-from app.rag.ingestion.chunker import chunk_documents
+from app.rag.ingestion.chunker import chunk_document
 from app.rag.ingestion.loader import (
     category_for,
     discover_pdf_files,
-    file_hash,
+    document_fingerprint,
     load_pdf,
     relative_source_path,
 )
@@ -113,7 +114,7 @@ def run_ingestion_pipeline(rebuild: bool = False) -> IngestionResult:
     for pdf_path in pdf_files:
         source_path = relative_source_path(pdf_path)
         access = access_for_category(category_for(pdf_path))
-        document_hash = file_hash(pdf_path)
+        document_hash = document_fingerprint(pdf_path)
         fingerprint = (
             document_hash,
             access.required_permission,
@@ -126,7 +127,8 @@ def run_ingestion_pipeline(rebuild: bool = False) -> IngestionResult:
             continue
 
         try:
-            chunks = chunk_documents(load_pdf(pdf_path, document_hash))
+            pages, metadata = load_pdf(pdf_path, document_hash)
+            chunks = chunk_document(pages, metadata)
 
             if not chunks:
                 raise ValueError("no text extracted")
