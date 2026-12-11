@@ -11,11 +11,8 @@ Run from the backend folder:
 import asyncio
 from time import perf_counter
 
-from app.agents.finance_agent import build_finance_agent
-from app.agents.inventory_agent import build_inventory_agent
+from app.agents.domain_agent import build_domain_agent
 from app.agents.mcp_tools import build_all_domain_tools
-from app.agents.operations_agent import build_operations_agent
-from app.agents.sales_agent import build_sales_agent
 from app.mcp.client import MCPClient
 from app.orchestration.supervisor_graph import build_supervisor_graph
 
@@ -84,10 +81,10 @@ async def build_graph(mcp_client: MCPClient):
 
     return build_supervisor_graph(
         {
-            "sales": build_sales_agent(tools["sales"]),
-            "finance": build_finance_agent(tools["finance"]),
-            "operations": build_operations_agent(tools["operations"]),
-            "inventory": build_inventory_agent(tools["inventory"]),
+            "sales": build_domain_agent("sales", tools["sales"]),
+            "finance": build_domain_agent("finance", tools["finance"]),
+            "operations": build_domain_agent("operations", tools["operations"]),
+            "inventory": build_domain_agent("inventory", tools["inventory"]),
         }
     )
 

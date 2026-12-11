@@ -1,10 +1,7 @@
 import asyncio
 from time import perf_counter
 
-from app.agents.sales_agent import build_sales_agent
-from app.agents.finance_agent import build_finance_agent
-from app.agents.operations_agent import build_operations_agent
-from app.agents.inventory_agent import build_inventory_agent
+from app.agents.domain_agent import build_domain_agent
 
 from app.orchestration.supervisor_graph import build_supervisor_graph
 from app.mcp.client import MCPClient
@@ -276,10 +273,10 @@ async def main():
         operations_tools = await build_operations_tools(mcp_client)
         inventory_tools = await build_inventory_tools(mcp_client)
 
-        sales_agent = build_sales_agent(sales_tools)
-        finance_agent = build_finance_agent(finance_tools)
-        operations_agent = build_operations_agent(operations_tools)
-        inventory_agent = build_inventory_agent(inventory_tools)
+        sales_agent = build_domain_agent("sales", sales_tools)
+        finance_agent = build_domain_agent("finance", finance_tools)
+        operations_agent = build_domain_agent("operations", operations_tools)
+        inventory_agent = build_domain_agent("inventory", inventory_tools)
 
         domain_agents = {
             "sales": sales_agent,

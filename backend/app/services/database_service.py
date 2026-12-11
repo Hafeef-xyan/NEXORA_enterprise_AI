@@ -10,8 +10,27 @@ RESTRICTED_COLUMNS = {
 }
 
 
+# Internal tables that the generic data API must never expose:
+# conversations and LangGraph checkpoints hold users' chat history,
+# and the vector table holds raw document chunks.
+HIDDEN_TABLES = {
+    "checkpoints",
+    "checkpoint_blobs",
+    "checkpoint_writes",
+    "checkpoint_migrations",
+    "nexora_document_chunks",
+}
+HIDDEN_TABLE_PREFIXES = ("app_",)
+
+
+def _is_hidden(table_name: str) -> bool:
+    return table_name in HIDDEN_TABLES or table_name.startswith(
+        HIDDEN_TABLE_PREFIXES
+    )
+
+
 def get_available_tables():
-    return list(tables.keys())
+    return [name for name in tables.keys() if not _is_hidden(name)]
 
 
 def get_table_records(
@@ -24,7 +43,7 @@ def get_table_records(
 ):
 
     # Validate table
-    if table_name not in tables:
+    if table_name not in tables or _is_hidden(table_name):
         raise ValueError("Table does not exist")
 
     table = tables[table_name]

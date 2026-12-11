@@ -15,3 +15,7 @@ psycopg[binary]
 langchain-ollama
 langchain-google-genai
 langgraph
+langgraph-checkpoint-postgres
+psycopg-pool
+mcp
+sse-starlette

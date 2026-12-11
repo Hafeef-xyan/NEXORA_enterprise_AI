@@ -45,6 +45,24 @@ class Settings(BaseSettings):
     # so <think> blocks never leak into answers or structured output.
     OLLAMA_REASONING: bool = False
 
+    # Safety limits for domain agents and chat requests.
+    AGENT_MAX_TOOL_CALLS: int = 8
+    AGENT_TIMEOUT_SECONDS: float = 240.0
+    CHAT_REQUEST_TIMEOUT_SECONDS: float = 600.0
+    # Longer tool results are cut, so one large result cannot fill
+    # the context window (or take minutes to summarise).
+    TOOL_OUTPUT_MAX_CHARS: int = 12000
+
+    # Temporary single user for the chat API until JWT auth is added.
+    DEV_USER_ID: str = "dev-user"
+    DEV_USER_ROLE: str = "admin"
+    DEV_USER_PERMISSIONS: list[str] = [
+        "sales:read",
+        "finance:read",
+        "operations:read",
+        "inventory:read",
+    ]
+
     # Business dataset facts shared with the domain agents.
     BUSINESS_DATA_START_DATE: str = "2016-08-01"
     BUSINESS_DATA_END_DATE: str = "2018-08-31"

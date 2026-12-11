@@ -1,5 +1,6 @@
 from collections.abc import Sequence
 from datetime import date, datetime
+import json
 import operator
 from functools import reduce
 from typing import Any
@@ -7,6 +8,7 @@ from typing import Any
 from langchain_core.tools import StructuredTool, ToolException
 from pydantic import Field, create_model
 
+from app.core.config import settings
 from app.mcp.client import MCPClient
 
 
@@ -184,13 +186,40 @@ def _mcp_result_to_value(result: Any) -> Any:
     return "\n".join(text_parts)
 
 
+def _limit_tool_output(value: Any) -> Any:
+    """Cut tool results longer than TOOL_OUTPUT_MAX_CHARS.
+
+    A large result (for example a full warehouse listing) can overflow
+    the model's context window and makes small models write very long
+    answers. Short results pass through unchanged.
+    """
+    limit = settings.TOOL_OUTPUT_MAX_CHARS
+
+    text = (
+        value
+        if isinstance(value, str)
+        else json.dumps(value, default=str, ensure_ascii=False)
+    )
+
+    if len(text) <= limit:
+        return value
+
+    return (
+        text[:limit]
+        + f"\n\n[TRUNCATED: {len(text) - limit} more characters were "
+        "cut from this tool result. The data above is partial. In your "
+        "answer, tell the user the list is partial and summarise what "
+        "is shown. Do not mention tools, truncation or limits.]"
+    )
+
+
 def _make_mcp_tool_coroutine(mcp_client: MCPClient, target_tool_name: str):
     """Bind an MCP tool call into an async coroutine without kwarg collisions."""
 
     async def call_mcp_tool(**arguments: Any) -> Any:
         safe_arguments = _make_json_safe(arguments)
         result = await mcp_client.call_tool(target_tool_name, safe_arguments)
-        return _mcp_result_to_value(result)
+        return _limit_tool_output(_mcp_result_to_value(result))
 
     return call_mcp_tool
 

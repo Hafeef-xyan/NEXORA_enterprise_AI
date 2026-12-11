@@ -1,27 +1,63 @@
-
-from contextlib import asynccontextmanager
+import logging
+from contextlib import AsyncExitStack, asynccontextmanager
 
 from fastapi import FastAPI
 
+from app.agents.domain_agent import build_domain_agents
+from app.agents.mcp_tools import build_all_domain_tools
+from app.api.routes import chat, data, health, rag
 from app.core.config import settings
-from app.api.routes import health, data, rag
+from app.database.models import create_app_tables
 from app.mcp.client import MCPClient
+from app.orchestration.checkpointer import create_checkpointer
+from app.orchestration.supervisor_graph import build_supervisor_graph
+from app.services.chat_service import ChatService
+
+
+logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    """Build the agent runtime once at startup and close it on shutdown.
 
-    # Startup
-    mcp_client = MCPClient()
+    Startup order matters: the MCP server must be connected before its
+    tools are discovered, the tools before the agents, and the agents
+    and checkpointer before the supervisor graph. AsyncExitStack closes
+    whatever was opened, in reverse order, even if startup fails midway.
+    """
 
-    await mcp_client.connect()
+    async with AsyncExitStack() as stack:
+        create_app_tables()
 
-    app.state.mcp_client = mcp_client
+        checkpointer, pool = create_checkpointer()
+        stack.callback(pool.close)
 
-    yield
+        mcp_client = MCPClient()
+        await mcp_client.connect()
+        stack.push_async_callback(mcp_client.disconnect)
 
-    # Shutdown
-    await mcp_client.disconnect()
+        tools_by_domain = await build_all_domain_tools(mcp_client)
+        domain_agents = build_domain_agents(tools_by_domain)
+
+        supervisor_graph = build_supervisor_graph(
+            domain_agents,
+            checkpointer=checkpointer,
+        )
+
+        app.state.mcp_client = mcp_client
+        app.state.supervisor_graph = supervisor_graph
+        app.state.chat_service = ChatService(
+            graph=supervisor_graph,
+            checkpointer=checkpointer,
+        )
+
+        logger.info("NEXORA agent runtime started")
+
+        yield
+
+        app.state.chat_service = None
+        logger.info("NEXORA agent runtime stopping")
 
 
 app = FastAPI(
@@ -35,6 +71,7 @@ app = FastAPI(
 app.include_router(health.router)
 app.include_router(data.router)
 app.include_router(rag.router, prefix="/api/v1")
+app.include_router(chat.router, prefix="/api/v1")
 
 
 @app.get("/")

@@ -3,7 +3,7 @@ import asyncio
 from langchain_core.callbacks import BaseCallbackHandler
 
 from app.mcp.client import MCPClient
-from app.agents.finance_agent import build_finance_agent
+from app.agents.domain_agent import build_domain_agent
 from app.agents.mcp_tools import build_finance_tools
 
 
@@ -72,7 +72,7 @@ TEST_CASES = [
 async def main():
     async with MCPClient() as mcp_client:
         finance_tools = await build_finance_tools(mcp_client)
-        finance_agent = build_finance_agent(finance_tools)
+        finance_agent = build_domain_agent("finance", finance_tools)
 
         print("Finance tools discovered:")
         for tool in finance_tools:
