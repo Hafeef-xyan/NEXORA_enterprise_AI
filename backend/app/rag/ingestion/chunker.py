@@ -1,6 +1,6 @@
 
-import hashlib
 import logging
+import uuid
 
 from langchain_core.documents import Document
 from langchain_text_splitters import RecursiveCharacterTextSplitter
@@ -19,16 +19,14 @@ def generate_chunk_id(
     chunk_index: int
 ) -> str:
     """
-    Generate a deterministic ID for each chunk.
+    Generate a deterministic UUID for each chunk.
     """
 
     unique_value = (
         f"{source_path}:{page_number}:{chunk_index}"
     )
 
-    return hashlib.sha256(
-        unique_value.encode("utf-8")
-    ).hexdigest()
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, unique_value))
 
 
 def chunk_documents(

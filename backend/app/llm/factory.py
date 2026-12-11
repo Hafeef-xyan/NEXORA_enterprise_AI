@@ -1,14 +1,18 @@
 from collections.abc import Sequence
+import logging
 from typing import Any
-from langchain_google_genai.chat_models import GoogleAPIError
-from langchain_google_genai.chat_models import GoogleRateLimitError
 
 import httpx
 from langchain_core.runnables import Runnable
 from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain_google_genai.chat_models import GoogleAPIError, GoogleRateLimitError
 from langchain_ollama import ChatOllama
+from pydantic import BaseModel
 
 from app.core.config import settings
+
+
+logger = logging.getLogger(__name__)
 
 
 _ROLE_SETTINGS = {
@@ -32,23 +36,36 @@ _ROLE_SETTINGS = {
         settings.INVENTORY_PRIMARY_MODEL,
         settings.INVENTORY_FALLBACK_MODEL,
     ),
+    "rag": (
+        settings.RAG_GENERATION_LLM,
+        settings.RAG_FALLBACK_MODEL,
+    ),
 }
 
 
 def _build_gemini(model_name: str):
-    if not settings.GEMINI_API_KEY:
-        raise ValueError("GEMINI_API_KEY is not configured.")
+    if not settings.GEMINI_API_KEY.strip():
+        return None
 
     return ChatGoogleGenerativeAI(
         model=model_name,
         google_api_key=settings.GEMINI_API_KEY,
+        temperature=settings.LLM_TEMPERATURE,
+        timeout=settings.LLM_TIMEOUT_SECONDS,
     )
 
 
-def _build_ollama(model_name: str):
+def _build_ollama(model_name: str, num_ctx: int):
     return ChatOllama(
         model=model_name,
         base_url=settings.OLLAMA_BASE_URL,
+        temperature=settings.LLM_TEMPERATURE,
+        # Always set the context window explicitly: Ollama's default is
+        # small and it silently drops the start of longer prompts.
+        num_ctx=num_ctx,
+        # False disables thinking mode on reasoning models (e.g. qwen3).
+        reasoning=settings.OLLAMA_REASONING,
+        client_kwargs={"timeout": settings.LLM_TIMEOUT_SECONDS},
     )
 
 
@@ -63,13 +80,6 @@ _FALLBACK_ERRORS = (
     GoogleAPIError,
     GoogleRateLimitError,
 )
-
-
-from collections.abc import Sequence
-from typing import Any
-
-from langchain_core.runnables import Runnable
-from pydantic import BaseModel
 
 
 def get_llm(
@@ -92,6 +102,9 @@ def get_llm(
         ) from exc
 
     tool_list = list(tools) if tools else None
+    num_ctx = (
+        settings.RAG_NUM_CTX if role == "rag" else settings.AGENT_NUM_CTX
+    )
 
     def configure_model(model: Any) -> Any:
         """Configure one model before adding it to the fallback chain."""
@@ -107,12 +120,18 @@ def get_llm(
         return model
 
     primary = configure_model(
-        _build_ollama(primary_model)
+        _build_ollama(primary_model, num_ctx=num_ctx)
     )
 
-    fallback = configure_model(
-        _build_gemini(fallback_model)
-    )
+    fallback_llm = _build_gemini(fallback_model)
+    if fallback_llm is None:
+        logger.warning(
+            "GEMINI_API_KEY is not configured; role %r running without Gemini fallback.",
+            role,
+        )
+        return primary
+
+    fallback = configure_model(fallback_llm)
 
     return primary.with_fallbacks(
         [fallback],

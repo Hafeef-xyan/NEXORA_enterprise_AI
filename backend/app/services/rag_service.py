@@ -1,8 +1,6 @@
 
 from pathlib import Path
 
-from langchain_ollama import ChatOllama
-
 from app.core.llms import rag_generation_llm
 from app.rag.retrieval.pipeline import RetrievalPipeline
 from app.rag.generation.answer_generator import AnswerGenerator
@@ -47,9 +45,11 @@ class RAGService:
 
         for source in result["sources"]:
 
-            source_path = source.get("source")
+            source_path = (
+                source.get("source_path") or source.get("source")
+            )
 
-            filename = (
+            document_name = source.get("document_name") or (
                 Path(str(source_path).replace("\\", "/")).name
                 if source_path
                 else None
@@ -57,8 +57,9 @@ class RAGService:
 
             sources.append(
                 {
-                    "source": filename,
-                    "page": source.get("page"),
+                    "document_name": document_name,
+                    "source_path": source_path,
+                    "page_number": source.get("page_number"),
                     "category": source.get("category"),
                 }
             )

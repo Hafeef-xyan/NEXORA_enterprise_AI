@@ -1,12 +1,12 @@
-from langchain_core.language_models import BaseChatModel
 from langchain_core.output_parsers import StrOutputParser
+from langchain_core.runnables import Runnable
 
 from app.rag.generation.prompt import ANSWER_PROMPT
 
 
 class AnswerGenerator:
 
-    def __init__(self, llm: BaseChatModel):
+    def __init__(self, llm: Runnable):
         self.llm = llm
 
         self.chain = (

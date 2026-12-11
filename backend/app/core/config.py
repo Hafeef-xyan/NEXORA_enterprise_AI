@@ -28,9 +28,27 @@ class Settings(BaseSettings):
     INVENTORY_PRIMARY_MODEL: str = "qwen3:8b"
     INVENTORY_FALLBACK_MODEL: str = "gemini-3.5-flash"
 
+    RAG_GENERATION_LLM: str = "qwen3:8b"
+    RAG_FALLBACK_MODEL: str = "gemini-2.5-flash"
+    RAG_NUM_CTX: int = 4096
+
     # Generation defaults
     LLM_TEMPERATURE: float = 0.0
     LLM_TIMEOUT_SECONDS: float = 60.0
+
+    # Context window for supervisor and domain agents (Ollama).
+    # Tool results, tasks and previous agent results must fit here,
+    # otherwise Ollama silently truncates the start of the prompt.
+    AGENT_NUM_CTX: int = 8192
+
+    # Disable "thinking" output on reasoning models such as qwen3,
+    # so <think> blocks never leak into answers or structured output.
+    OLLAMA_REASONING: bool = False
+
+    # Business dataset facts shared with the domain agents.
+    BUSINESS_DATA_START_DATE: str = "2016-08-01"
+    BUSINESS_DATA_END_DATE: str = "2018-08-31"
+    BUSINESS_CURRENCY: str = "INR"
 
     model_config = SettingsConfigDict(
         env_file=".env",

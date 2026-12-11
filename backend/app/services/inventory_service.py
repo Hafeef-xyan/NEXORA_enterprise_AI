@@ -213,7 +213,7 @@ def get_warehouse_stock(
     if warehouse_id is None and not warehouse_name:
         raise ValueError("Provide warehouse_id or warehouse_name.")
 
-        warehouse_by_id_query = text("""
+    warehouse_by_id_query = text("""
         SELECT
             w.id AS warehouse_id,
             w.name AS warehouse_name,

@@ -212,9 +212,7 @@ class SequentialHandoffDecision(BaseModel):
 def build_supervisor_llm():
     """Build the Supervisor LLM with structured routing output."""
 
-    llm = get_llm("supervisor")
-
-    return llm.with_structured_output(RoutingDecision)
+    return get_llm("supervisor", structured_output=RoutingDecision)
 
 
 supervisor_llm = build_supervisor_llm()
@@ -478,9 +476,7 @@ sequential_handoff_prompt = ChatPromptTemplate.from_messages(
 
 sequential_handoff_chain = (
     sequential_handoff_prompt
-    | get_llm("supervisor").with_structured_output(
-        SequentialHandoffDecision
-    )
+    | get_llm("supervisor", structured_output=SequentialHandoffDecision)
 )
 
 async def plan_sequential_handoff(
@@ -543,4 +539,174 @@ async def plan_sequential_handoff(
 
     return {
         "agent_tasks": updated_tasks,
+    }
+
+
+RESULT_SYNTHESIS_PROMPT = """
+You are the Supervisor Agent of NEXORA, an enterprise business intelligence platform.
+
+Multiple domain agents have completed (or attempted) parts of the user's request.
+Your job is to synthesize their outputs into ONE clear, accurate, unified answer.
+
+Original user request:
+{query}
+
+Execution strategy:
+{strategy}
+
+Domain agent results:
+{domain_results}
+
+Domain agent errors (if any):
+{errors}
+
+Rules:
+- Combine the outputs into a single cohesive response that directly answers the user's request (for example, directly compare metrics, connect findings across domains, or summarize sequentially).
+- Do NOT simply paste separate raw agent responses under headings like "Sales:" and "Inventory:" when the user asked for a comparison, relationship, or unified summary.
+- Preserve every actual value, currency, unit, date, date range, entity name (branch, warehouse, product, vendor, account), and limitation or caveat reported by the domain agents.
+- Do NOT invent, estimate, interpolate, or extrapolate any missing numbers, dates, or facts.
+- If an agent reported a limitation (such as missing data for a date range, partial results, or mismatched scopes across domains), state that limitation clearly.
+- If any domain failed in errors, state clearly which domain(s) could not be completed and that their data is unavailable, without fabricating their values.
+"""
+
+synthesis_prompt = ChatPromptTemplate.from_messages(
+    [
+        ("system", RESULT_SYNTHESIS_PROMPT),
+    ]
+)
+
+synthesis_chain = synthesis_prompt | get_llm("supervisor")
+
+
+def _extract_response_text(response: Any) -> str:
+    """Extract plain text from an LLM response message."""
+    if isinstance(response, str):
+        return response.strip()
+
+    content = getattr(response, "content", response)
+
+    if isinstance(content, str):
+        return content.strip()
+
+    if isinstance(content, list):
+        parts = [
+            item.get("text", "")
+            for item in content
+            if isinstance(item, dict) and item.get("type") == "text"
+        ]
+        return "\n".join(part for part in parts if part).strip()
+
+    return str(content).strip()
+
+
+def _format_fallback_response(
+    ordered_agents: list[str],
+    domain_results: dict[str, Any],
+    errors: dict[str, str],
+) -> str:
+    """Build a deterministic fallback response when synthesis is skipped or fails."""
+    completed_answers: list[str] = []
+
+    for agent_name in ordered_agents:
+        result = domain_results.get(agent_name)
+        if not result:
+            continue
+        answer = result.get("answer")
+        if answer:
+            completed_answers.append(f"{agent_name.title()}:\n{answer}")
+
+    response_parts: list[str] = []
+
+    if completed_answers:
+        response_parts.append("\n\n".join(completed_answers))
+
+    failed_agents = [
+        agent_name for agent_name in ordered_agents if agent_name in errors
+    ]
+
+    if failed_agents:
+        failed_names = ", ".join(name.title() for name in failed_agents)
+        response_parts.append(
+            f"Unable to complete the following domains: {failed_names}."
+        )
+
+    if not response_parts:
+        response_parts.append(
+            "I couldn't retrieve the requested business information."
+        )
+
+    return "\n\n".join(response_parts)
+
+
+async def synthesize_results(state: AgentState) -> dict[str, Any]:
+    """Synthesize domain agent outputs into one accurate final response."""
+    plan = state.get("execution_plan", {})
+    strategy = plan.get("strategy", "none")
+
+    ordered_agents = (
+        state.get("sequential_order", [])
+        if strategy == "sequential"
+        else state.get("active_agents", [])
+    )
+
+    domain_results = state.get("domain_results", {})
+    errors = state.get("errors", {})
+
+    successful_results = {
+        agent_name: domain_results[agent_name]
+        for agent_name in ordered_agents
+        if isinstance(domain_results.get(agent_name), dict)
+        and domain_results[agent_name].get("answer")
+    }
+
+    failed_errors = {
+        agent_name: errors[agent_name]
+        for agent_name in ordered_agents
+        if agent_name in errors
+    }
+
+    # Nothing succeeded: return deterministic failure/empty response.
+    if not successful_results:
+        return {
+            "final_response": _format_fallback_response(
+                ordered_agents, domain_results, errors
+            )
+        }
+
+    # Single successful domain with no failures: return its answer directly.
+    if len(successful_results) == 1 and not failed_errors:
+        only_result = next(iter(successful_results.values()))
+        return {"final_response": str(only_result["answer"]).strip()}
+
+    query = state.get("user_query") or _get_latest_user_query(
+        state.get("messages", [])
+    )
+
+    try:
+        response = await synthesis_chain.ainvoke(
+            {
+                "query": query,
+                "strategy": strategy,
+                "domain_results": json.dumps(
+                    successful_results,
+                    indent=2,
+                    default=str,
+                ),
+                "errors": json.dumps(
+                    failed_errors,
+                    indent=2,
+                    default=str,
+                ),
+            }
+        )
+        synthesized = _extract_response_text(response)
+        if synthesized:
+            return {"final_response": synthesized}
+    except Exception:
+        pass
+
+    return {
+        "final_response": _format_fallback_response(
+            ordered_agents, domain_results, errors
+        )
     }

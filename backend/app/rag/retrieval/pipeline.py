@@ -1,4 +1,25 @@
+from pathlib import Path
+
 from app.rag.retrieval.retriever import DocumentRetriever
+
+
+def _extract_source_metadata(metadata: dict) -> dict:
+    """Extract normalized source metadata with fallback for legacy chunks."""
+    source_path = metadata.get("source_path") or metadata.get("source")
+    document_name = metadata.get("document_name")
+    if not document_name and source_path:
+        document_name = Path(str(source_path).replace("\\", "/")).name
+
+    page_number = metadata.get("page_number")
+    if page_number is None and metadata.get("page") is not None:
+        page_number = int(metadata["page"]) + 1
+
+    return {
+        "document_name": document_name,
+        "source_path": source_path,
+        "page_number": page_number,
+        "category": metadata.get("category"),
+    }
 
 
 class RetrievalPipeline:
@@ -14,11 +35,7 @@ class RetrievalPipeline:
         )
 
         sources = [
-            {
-                "source": document.metadata.get("source"),
-                "page": document.metadata.get("page"),
-                "category": document.metadata.get("category"),
-            }
+            _extract_source_metadata(document.metadata)
             for document in documents
         ]
 

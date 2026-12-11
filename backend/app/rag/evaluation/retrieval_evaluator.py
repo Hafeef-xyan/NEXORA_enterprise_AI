@@ -40,7 +40,11 @@ def evaluate_query(
     retrieved_documents = result["documents"][:k]
 
     retrieved_sources = [
-        normalize_source(document.metadata.get("source"))
+        normalize_source(
+            document.metadata.get("document_name")
+            or document.metadata.get("source_path")
+            or document.metadata.get("source")
+        )
         for document in retrieved_documents
     ]
 

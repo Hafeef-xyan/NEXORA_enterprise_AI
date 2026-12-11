@@ -262,7 +262,7 @@ async def interactive_chat(supervisor_graph):
             message_state,
             config=thread_config,
         )
-
+    
         print("\nSupervisor:")
         print(result.get("final_response", "No final response returned."))
 
@@ -270,7 +270,7 @@ async def interactive_chat(supervisor_graph):
 async def main():
     async with MCPClient() as mcp_client:
         print("Building domain agents...")
-
+        
         sales_tools = await build_sales_tools(mcp_client)
         finance_tools = await build_finance_tools(mcp_client)
         operations_tools = await build_operations_tools(mcp_client)

@@ -1,11 +1,12 @@
 from collections.abc import Sequence
 from typing import Any
 
-from langchain_core.messages import AIMessage
+from langchain_core.messages import AIMessage, SystemMessage
 from langchain_core.tools import BaseTool
 from langgraph.graph import END, StateGraph
 from langgraph.prebuilt import ToolNode, tools_condition
 
+from app.agents.prompts import build_domain_system_prompt
 from app.agents.state import AgentState
 from app.llm.factory import get_llm
 
@@ -39,8 +40,16 @@ def build_sales_agent(sales_tools: Sequence[BaseTool]):
     tools = list(sales_tools)
     llm = get_llm("sales", tools=tools)
 
+    # The system prompt is prepended on every call instead of being
+    # stored in state, so it never duplicates across tool-call loops.
+    system_message = SystemMessage(
+        content=build_domain_system_prompt("sales")
+    )
+
     async def call_sales_llm(state: AgentState) -> dict[str, Any]:
-        response = await llm.ainvoke(state["messages"])
+        response = await llm.ainvoke(
+            [system_message, *state["messages"]]
+        )
         return {"messages": [response]}
 
     def save_sales_result(state: AgentState) -> dict[str, Any]:

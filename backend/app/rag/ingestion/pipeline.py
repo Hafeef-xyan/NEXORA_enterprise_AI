@@ -1,6 +1,6 @@
 import logging
 from dataclasses import dataclass
-from app.rag.vector_store import get_vector_store
+from app.rag.vector_store import initialize_vector_store
 from langchain_core.documents import Document
 
 from app.rag.ingestion.loader import (
@@ -58,14 +58,15 @@ def run_ingestion_pipeline() -> IngestionResult:
     # Step 4: Store chunks and embeddings in pgvector
     print(f"Preparing to store {len(chunks)} chunks...", flush=True)
 
-    vector_store = get_vector_store()
+    vector_store = initialize_vector_store()
 
     batch_size = 16
 
     for start in range(0, len(chunks), batch_size):
         batch = chunks[start:start + batch_size]
+        batch_ids = [chunk.metadata["chunk_id"] for chunk in batch]
 
-        vector_store.add_documents(documents=batch)
+        vector_store.add_documents(documents=batch, ids=batch_ids)
 
         completed = min(start + batch_size, len(chunks))
 

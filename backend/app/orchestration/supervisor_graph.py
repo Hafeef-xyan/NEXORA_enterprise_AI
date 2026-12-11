@@ -11,6 +11,7 @@ from app.agents.state import AgentState
 from app.agents.supervisor import (
     route_request,
     plan_sequential_handoff,
+    synthesize_results,
 )
 
 
@@ -151,68 +152,11 @@ def create_domain_worker(domain_agents):
 
     return run_domain_agent
 
-def collect_results(
+async def collect_results(
     state: AgentState,
 ) -> dict[str, Any]:
-    """Collect domain results and prepare a temporary response."""
-
-    plan = state.get("execution_plan", {})
-
-    active_agents = (
-        state.get("sequential_order", [])
-        if plan.get("strategy") == "sequential"
-        else state.get("active_agents", [])
-    )
-
-    domain_results = state.get("domain_results", {})
-    errors = state.get("errors", {})
-
-    completed_answers = []
-
-    for agent_name in active_agents:
-        result = domain_results.get(agent_name)
-
-        if not result:
-            continue
-
-        answer = result.get("answer")
-
-        if answer:
-            completed_answers.append(
-                f"{agent_name.title()}:\n{answer}"
-            )
-
-    response_parts = []
-
-    if completed_answers:
-        response_parts.append(
-            "\n\n".join(completed_answers)
-        )
-
-    failed_agents = [
-        agent_name
-        for agent_name in active_agents
-        if agent_name in errors
-    ]
-
-    if failed_agents:
-        failed_names = ", ".join(
-            name.title() for name in failed_agents
-        )
-
-        response_parts.append(
-            f"Unable to complete the following domains: "
-            f"{failed_names}."
-        )
-
-    if not response_parts:
-        response_parts.append(
-            "I couldn't retrieve the requested business information."
-        )
-
-    return {
-        "final_response": "\n\n".join(response_parts),
-    }
+    """Collect domain results and synthesize the final response."""
+    return await synthesize_results(state)
 
 def start_sequential(state: AgentState) -> dict[str, Any]:
     """Initialize ordered execution."""

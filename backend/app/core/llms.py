@@ -1,7 +1,3 @@
-from langchain_ollama import ChatOllama
+from app.llm.factory import get_llm
 
-rag_generation_llm = ChatOllama(
-            model="qwen3:8b",
-            temperature=0,
-            num_ctx=4096,
-        )
+rag_generation_llm = get_llm("rag")
