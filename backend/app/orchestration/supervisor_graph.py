@@ -5,7 +5,7 @@ import json
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Send
 from langgraph.checkpoint.memory import MemorySaver
-from langchain_core.messages import HumanMessage
+from langchain_core.messages import AIMessage, HumanMessage
 
 from app.agents.state import AgentState
 from app.agents.supervisor import (
@@ -80,7 +80,7 @@ def dispatch_agents(state: AgentState):
     active_agents = state.get("active_agents", [])
 
     if not active_agents:
-        return END
+        return "finalize_turn"
 
     return [
         Send(
@@ -157,6 +157,30 @@ async def collect_results(
 ) -> dict[str, Any]:
     """Collect domain results and synthesize the final response."""
     return await synthesize_results(state)
+
+
+EMPTY_TURN_RESPONSE = (
+    "I couldn't produce a response for this request. Please try again."
+)
+
+
+def finalize_turn(state: AgentState) -> dict[str, Any]:
+    """Record the final answer in the conversation.
+
+    Every path through the graph ends here, so each turn stores the
+    assistant's answer as an AIMessage. The checkpointer keeps it per
+    thread, and the Supervisor uses it to understand follow-up
+    questions on the next turn.
+    """
+    response = (state.get("final_response") or "").strip()
+
+    if not response:
+        response = EMPTY_TURN_RESPONSE
+
+    return {
+        "final_response": response,
+        "messages": [AIMessage(content=response)],
+    }
 
 def start_sequential(state: AgentState) -> dict[str, Any]:
     """Initialize ordered execution."""
@@ -321,6 +345,7 @@ def build_supervisor_graph(
         run_sequential_agent(domain_agents),
     )
     graph.add_node("collect_results", collect_results)
+    graph.add_node("finalize_turn", finalize_turn)
 
     graph.add_edge(START, "route_request")
 
@@ -338,7 +363,9 @@ def build_supervisor_graph(
             # Use the existing Send-based worker for one selected agent.
             return dispatch_agents(state)
 
-        return END
+        # Unsupported, clarification, or routing failure:
+        # the router already wrote final_response.
+        return "finalize_turn"
 
     graph.add_conditional_edges(
         "route_request",
@@ -370,6 +397,7 @@ def build_supervisor_graph(
         },
     )
 
-    graph.add_edge("collect_results", END)
+    graph.add_edge("collect_results", "finalize_turn")
+    graph.add_edge("finalize_turn", END)
 
     return graph.compile(checkpointer=checkpointer)
