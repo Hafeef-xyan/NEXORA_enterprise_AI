@@ -1,18 +1,28 @@
 import json
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
 
+from app.api.deps import client_ip, require_permission
+from app.auth.context import UserContext
+from app.auth.rbac import DATA_READ
 from app.database.connection import get_db
+from app.services import audit_service
 from app.services.database_service import (
     get_available_tables,
     get_table_records
 )
 
 
+# Raw table browser: administrators only (data:read). It returns rows
+# without field masking, so it is never open to regular roles.
+# One shared dependency, so FastAPI runs the check once per request.
+require_data_read = require_permission(DATA_READ)
+
 router = APIRouter(
     prefix="/api/data",
-    tags=["Database"]
+    tags=["Database"],
+    dependencies=[Depends(require_data_read)],
 )
 
 
@@ -27,12 +37,14 @@ def list_tables():
 
 @router.get("/{table_name}")
 def retrieve_table_data(
+    request: Request,
     table_name: str,
     columns: str | None = None,
     filters: str | None = None,
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    user: UserContext = Depends(require_data_read),
 ):
 
     try:
@@ -53,6 +65,21 @@ def retrieve_table_data(
             filters=parsed_filters,
             limit=limit,
             offset=offset
+        )
+
+        audit_service.record_event(
+            action="data_read",
+            status=audit_service.SUCCESS,
+            user=user,
+            resource=table_name,
+            detail={
+                "columns": selected_columns,
+                "filters": parsed_filters,
+                "limit": limit,
+                "offset": offset,
+                "rows": len(records),
+            },
+            ip_address=client_ip(request),
         )
 
         return {

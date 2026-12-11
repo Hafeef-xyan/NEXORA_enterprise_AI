@@ -26,10 +26,12 @@ from langchain_core.messages import (
     SystemMessage,
     ToolMessage,
 )
+from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool
 from langgraph.graph import END, StateGraph
 from langgraph.prebuilt import ToolNode
 
+from app.agents.mcp_tools import CONVERSATION_CONFIG_KEY, USER_CONFIG_KEY
 from app.agents.prompts import DOMAIN_NAMES, build_domain_system_prompt
 from app.agents.state import AgentState
 from app.core.config import settings
@@ -122,6 +124,17 @@ def _tool_call_stop_reason(messages: Sequence[Any]) -> str | None:
     return None
 
 
+def user_from_state(state: Mapping[str, Any]) -> dict[str, Any]:
+    """The trusted caller, as set by the API in the graph input."""
+
+    return {
+        "user_id": state.get("user_id") or "",
+        "username": state.get("username") or "",
+        "role": state.get("role") or "",
+        "permissions": list(state.get("permissions") or []),
+    }
+
+
 def build_domain_agent(domain: str, tools: Sequence[BaseTool]):
     """Build one domain agent that can use only the given MCP tools."""
 
@@ -199,6 +212,30 @@ def build_domain_agent(domain: str, tools: Sequence[BaseTool]):
 
         return {"messages": [*skipped, response]}
 
+    tool_node = ToolNode(tools, handle_tool_errors=True)
+
+    async def run_tools(
+        state: AgentState,
+        config: RunnableConfig,
+    ) -> dict[str, Any]:
+        """Run the pending tool calls on behalf of the current user.
+
+        The user goes into the run config, where the MCP tool wrapper
+        reads it to check permissions. Tools never take the user from
+        model-written arguments.
+        """
+
+        tool_config: RunnableConfig = {
+            **config,
+            "configurable": {
+                **(config.get("configurable") or {}),
+                USER_CONFIG_KEY: user_from_state(state),
+                CONVERSATION_CONFIG_KEY: state.get("conversation_id"),
+            },
+        }
+
+        return await tool_node.ainvoke(state, config=tool_config)
+
     def save_result(state: AgentState) -> dict[str, Any]:
         answer = get_answer_text(state["messages"])
 
@@ -215,7 +252,7 @@ def build_domain_agent(domain: str, tools: Sequence[BaseTool]):
     graph = StateGraph(AgentState)
 
     graph.add_node("agent", call_llm)
-    graph.add_node("tools", ToolNode(tools, handle_tool_errors=True))
+    graph.add_node("tools", run_tools)
     graph.add_node("stop_tools", stop_tools)
     graph.add_node("save_result", save_result)
 
