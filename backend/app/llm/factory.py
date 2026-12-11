@@ -3,11 +3,12 @@ import logging
 from typing import Any
 
 import httpx
+from langchain_core.exceptions import OutputParserException
 from langchain_core.runnables import Runnable
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_google_genai.chat_models import GoogleAPIError, GoogleRateLimitError
 from langchain_ollama import ChatOllama
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from app.core.config import settings
 
@@ -69,8 +70,17 @@ def _build_ollama(model_name: str, num_ctx: int):
     )
 
 
-# Only transient connection failures trigger fallback.
+# Invalid structured output: the model answered, but not in the
+# requested schema. Small local models do this occasionally, so these
+# errors are retried once and then sent to the fallback model.
+_PARSE_ERRORS = (
+    OutputParserException,
+    ValidationError,
+)
+
+# Transient connection failures and parse failures trigger fallback.
 _FALLBACK_ERRORS = (
+    *_PARSE_ERRORS,
     TimeoutError,
     ConnectionError,
     httpx.TimeoutException,
@@ -122,6 +132,14 @@ def get_llm(
     primary = configure_model(
         _build_ollama(primary_model, num_ctx=num_ctx)
     )
+
+    if structured_output is not None:
+        # Retry the local model once before falling back.
+        primary = primary.with_retry(
+            retry_if_exception_type=_PARSE_ERRORS,
+            stop_after_attempt=2,
+            wait_exponential_jitter=False,
+        )
 
     fallback_llm = _build_gemini(fallback_model)
     if fallback_llm is None:
