@@ -8,14 +8,13 @@ class GenerationPipeline:
         self.answer_generator = answer_generator
 
     def run(self, question: str, documents: list) -> str:
-
-        # Step 1: Format retrieved documents into context
-        context = format_context(documents)
-
-        # Step 2: Generate answer from the context
-        answer = self.answer_generator.generate(
+        return self.answer_generator.generate(
             question=question,
-            context=context,
+            context=format_context(documents),
         )
 
-        return answer
+    async def arun(self, question: str, documents: list) -> str:
+        return await self.answer_generator.agenerate(
+            question=question,
+            context=format_context(documents),
+        )

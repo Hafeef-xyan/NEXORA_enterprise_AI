@@ -1,9 +1,23 @@
+"""PGVector store for company document chunks.
+
+Table nexora_document_chunks:
+- content, embedding (HNSW index), content_tsv (GIN full-text index)
+- real metadata columns, used for access filtering and re-ingestion:
+  source_path, document_name, category, department, access_level,
+  required_permission, page_number, chunk_index, document_hash
+- langchain_metadata (JSON) for the remaining, informational metadata
+
+Access filtering only works on real columns, so the table must have
+them. An older table without them is refused at startup; rebuild it
+with: python -m app.rag.ingestion.pipeline --rebuild
+"""
+
 import asyncio
 import sys
 from functools import lru_cache
 from threading import Thread
 
-from langchain_postgres import PGEngine, PGVectorStore
+from langchain_postgres import Column, PGEngine, PGVectorStore
 from langchain_postgres.v2.hybrid_search_config import (
     HybridSearchConfig,
     reciprocal_rank_fusion,
@@ -23,6 +37,24 @@ TSV_LANG = "pg_catalog.english"
 TSV_INDEX_NAME = f"{TABLE_NAME}_tsv_idx"
 VECTOR_INDEX_NAME = f"{TABLE_NAME}_embedding_hnsw_idx"
 
+METADATA_COLUMNS = [
+    Column("source_path", "TEXT", nullable=False),
+    Column("document_name", "TEXT", nullable=False),
+    Column("category", "TEXT", nullable=False),
+    Column("department", "TEXT"),
+    Column("access_level", "TEXT", nullable=False),
+    Column("required_permission", "TEXT", nullable=False),
+    Column("page_number", "INTEGER"),
+    Column("chunk_index", "INTEGER"),
+    # sha256 of the source file, to skip unchanged documents.
+    Column("document_hash", "TEXT", nullable=False),
+]
+METADATA_COLUMN_NAMES = [column.name for column in METADATA_COLUMNS]
+
+
+class VectorStoreSchemaError(RuntimeError):
+    """The chunk table exists but lacks the access metadata columns."""
+
 
 def _ensure_pg_engine_selector_loop() -> None:
     """Use a SelectorEventLoop on PGEngine's private background thread on Windows.
@@ -39,7 +71,11 @@ def _ensure_pg_engine_selector_loop() -> None:
 
 
 def get_hybrid_search_config() -> HybridSearchConfig:
-    """Return the shared hybrid search configuration for NEXORA."""
+    """Shared hybrid search configuration.
+
+    The full-text half only runs when a search passes fts_query (see
+    DocumentRetriever); without it PGVectorStore does vector search only.
+    """
     return HybridSearchConfig(
         tsv_column=TSV_COLUMN,
         tsv_lang=TSV_LANG,
@@ -63,75 +99,73 @@ def get_pg_engine() -> PGEngine:
 
 @lru_cache(maxsize=1)
 def get_vector_store() -> PGVectorStore:
-    engine = get_pg_engine()
-    embedding_model = get_embedding_model()
-
     return PGVectorStore.create_sync(
-        engine=engine,
-        embedding_service=embedding_model,
+        engine=get_pg_engine(),
+        embedding_service=get_embedding_model(),
         table_name=TABLE_NAME,
+        metadata_columns=METADATA_COLUMN_NAMES,
         hybrid_search_config=get_hybrid_search_config(),
     )
 
 
-def _ensure_table_and_tsv_column() -> bool:
-    """Check whether the vector table exists; if so, ensure content_tsv exists."""
-    with db_engine.begin() as conn:
-        exists_result = conn.execute(
-            text("SELECT to_regclass(:table_name)"),
-            {"table_name": f"public.{TABLE_NAME}"},
-        )
-        table_exists = exists_result.scalar() is not None
+def _existing_columns() -> set[str] | None:
+    """Column names of the chunk table, or None if it does not exist."""
 
-        if table_exists:
-            col_result = conn.execute(
+    with db_engine.connect() as conn:
+        exists = conn.execute(
+            text("SELECT to_regclass(:name)"),
+            {"name": f"public.{TABLE_NAME}"},
+        ).scalar()
+
+        if exists is None:
+            return None
+
+        return {
+            row[0]
+            for row in conn.execute(
                 text(
-                    """
-                    SELECT 1
-                    FROM information_schema.columns
-                    WHERE table_schema = 'public'
-                      AND table_name = :table_name
-                      AND column_name = :column_name
-                    """
+                    "SELECT column_name FROM information_schema.columns "
+                    "WHERE table_schema = 'public' AND table_name = :name"
                 ),
-                {"table_name": TABLE_NAME, "column_name": TSV_COLUMN},
+                {"name": TABLE_NAME},
             )
-            if col_result.first() is None:
-                conn.execute(
-                    text(
-                        f'ALTER TABLE "public"."{TABLE_NAME}" '
-                        f'ADD COLUMN "{TSV_COLUMN}" TSVECTOR'
-                    )
-                )
-                conn.execute(
-                    text(
-                        f'UPDATE "public"."{TABLE_NAME}" '
-                        f'SET "{TSV_COLUMN}" = to_tsvector(\'{TSV_LANG}\', "content") '
-                        f'WHERE "{TSV_COLUMN}" IS NULL'
-                    )
-                )
-                conn.execute(
-                    text(
-                        f'ALTER TABLE "public"."{TABLE_NAME}" '
-                        f'ALTER COLUMN "{TSV_COLUMN}" SET NOT NULL'
-                    )
-                )
+        }
 
-        return table_exists
+
+def drop_vector_table() -> None:
+    """Delete the chunk table. Its data is rebuilt from the documents."""
+
+    with db_engine.begin() as conn:
+        conn.execute(text(f'DROP TABLE IF EXISTS "public"."{TABLE_NAME}"'))
+
+    get_vector_store.cache_clear()
 
 
 def initialize_vector_store() -> PGVectorStore:
-    """Create the vector table, content_tsv column, and search indexes if missing."""
-    pg_engine = get_pg_engine()
-    hybrid_config = get_hybrid_search_config()
+    """Create the chunk table and its indexes if missing.
 
-    table_exists = _ensure_table_and_tsv_column()
-    if not table_exists:
-        pg_engine.init_vectorstore_table(
+    Raises VectorStoreSchemaError for an older table without the
+    access metadata columns.
+    """
+
+    columns = _existing_columns()
+
+    if columns is None:
+        get_pg_engine().init_vectorstore_table(
             table_name=TABLE_NAME,
             vector_size=VECTOR_SIZE,
-            hybrid_search_config=hybrid_config,
+            metadata_columns=METADATA_COLUMNS,
+            hybrid_search_config=get_hybrid_search_config(),
         )
+    else:
+        missing = set(METADATA_COLUMN_NAMES + [TSV_COLUMN]) - columns
+
+        if missing:
+            raise VectorStoreSchemaError(
+                f"{TABLE_NAME} is missing columns {sorted(missing)}. "
+                "Rebuild it with: "
+                "python -m app.rag.ingestion.pipeline --rebuild"
+            )
 
     vector_store = get_vector_store()
 
@@ -143,32 +177,14 @@ def initialize_vector_store() -> PGVectorStore:
             HNSWIndex(name=VECTOR_INDEX_NAME)
         )
 
+    # Access filter and per-document re-ingestion.
+    with db_engine.begin() as conn:
+        for column in ("required_permission", "source_path"):
+            conn.execute(
+                text(
+                    f'CREATE INDEX IF NOT EXISTS "{TABLE_NAME}_{column}_idx" '
+                    f'ON "public"."{TABLE_NAME}" ("{column}")'
+                )
+            )
+
     return vector_store
-
-
-def store_documents(documents):
-    """
-    Generate embeddings and store LangChain documents.
-    """
-
-    vector_store = get_vector_store()
-
-    return vector_store.add_documents(
-        documents=documents
-    )
-
-
-def search_similar_documents(
-    query: str,
-    k: int = 5
-):
-    """
-    Retrieve the most relevant documents for a query.
-    """
-
-    vector_store = get_vector_store()
-
-    return vector_store.similarity_search(
-        query=query,
-        k=k
-    )

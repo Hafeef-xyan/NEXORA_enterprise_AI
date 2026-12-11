@@ -60,6 +60,9 @@ class AgentState(TypedDict, total=False):
     messages: Annotated[list[AnyMessage], add_messages]
     user_query: str
 
+    # Focused task given to one agent by the supervisor.
+    task: str
+
     # Trusted authentication context, set by the API from the verified
     # token. Never written by a model.
     user_id: str

@@ -1,95 +1,195 @@
-import logging
-from dataclasses import dataclass
-from app.rag.vector_store import initialize_vector_store
-from langchain_core.documents import Document
+"""Load knowledge-base PDFs into the vector store.
 
-from app.rag.ingestion.loader import (
-    discover_pdf_files,
-    load_pdf_documents,
-)
+Incremental by default:
+- a document whose file and access rule are unchanged is skipped;
+- a changed document has all its old chunks deleted, then is stored
+  again (so no stale chunks survive an edit);
+- chunks of documents that no longer exist are deleted.
+
+Run from the backend folder:
+
+    python -m app.rag.ingestion.pipeline            # update
+    python -m app.rag.ingestion.pipeline --rebuild  # drop and rebuild
+
+Use --rebuild after changing the table layout, the chunk size or the
+embedding model.
+"""
+
+import argparse
+import logging
+from dataclasses import dataclass, field
+
+from sqlalchemy import text
+
+from app.database.connection import engine as db_engine
+from app.rag.access import access_for_category
 from app.rag.ingestion.chunker import chunk_documents
+from app.rag.ingestion.loader import (
+    category_for,
+    discover_pdf_files,
+    file_hash,
+    load_pdf,
+    relative_source_path,
+)
+from app.rag.vector_store import (
+    TABLE_NAME,
+    drop_vector_table,
+    initialize_vector_store,
+)
 
 
 logger = logging.getLogger(__name__)
 
+BATCH_SIZE = 16
+
 
 @dataclass
 class IngestionResult:
-    total_files: int
-    total_pages: int
-    total_chunks: int
-    chunks: list[Document]
+    total_files: int = 0
+    added: list[str] = field(default_factory=list)
+    updated: list[str] = field(default_factory=list)
+    unchanged: list[str] = field(default_factory=list)
+    removed: list[str] = field(default_factory=list)
+    failed: list[str] = field(default_factory=list)
+    total_chunks_written: int = 0
 
 
-def run_ingestion_pipeline() -> IngestionResult:
-    """
-    Coordinate document loading and chunking.
+def _stored_fingerprints() -> dict[str, tuple]:
+    """source_path -> (document_hash, required_permission, access_level, department)."""
 
-    Embedding generation and vector storage
-    will be integrated in later stages.
-    """
+    query = text(
+        f"""
+        SELECT DISTINCT source_path, document_hash, required_permission,
+               access_level, department
+        FROM "public"."{TABLE_NAME}"
+        """
+    )
 
-    logger.info("Starting NEXORA ingestion pipeline")
+    with db_engine.connect() as conn:
+        rows = conn.execute(query).all()
 
-    # Step 1: Discover source documents
+    fingerprints: dict[str, tuple] = {}
+
+    for row in rows:
+        fingerprint = tuple(row[1:])
+        # More than one fingerprint for a document means a partial or
+        # mixed earlier run: treat it as changed.
+        if row.source_path in fingerprints and fingerprints[row.source_path] != fingerprint:
+            fingerprint = ("mixed",)
+        fingerprints[row.source_path] = fingerprint
+
+    return fingerprints
+
+
+def _delete_documents(source_paths: list[str]) -> None:
+    if not source_paths:
+        return
+
+    with db_engine.begin() as conn:
+        conn.execute(
+            text(
+                f'DELETE FROM "public"."{TABLE_NAME}" '
+                "WHERE source_path = ANY(:paths)"
+            ),
+            {"paths": source_paths},
+        )
+
+
+def run_ingestion_pipeline(rebuild: bool = False) -> IngestionResult:
+    logger.info("Starting NEXORA ingestion pipeline (rebuild=%s)", rebuild)
+
     pdf_files = discover_pdf_files()
 
     if not pdf_files:
-        raise ValueError(
-            "No PDF documents found in the knowledge base"
-        )
+        raise ValueError("No PDF documents found in the knowledge base")
 
-    # Step 2: Load and extract document text
-    documents = load_pdf_documents()
-
-    if not documents:
-        raise ValueError(
-            "No PDF pages were successfully extracted"
-        )
-
-    # Step 3: Split extracted pages into chunks
-    chunks = chunk_documents(documents)
-
-    if not chunks:
-        raise ValueError(
-            "No text chunks were generated"
-        )
-    
-    # Step 4: Store chunks and embeddings in pgvector
-    print(f"Preparing to store {len(chunks)} chunks...", flush=True)
+    if rebuild:
+        drop_vector_table()
 
     vector_store = initialize_vector_store()
+    stored = _stored_fingerprints()
+    result = IngestionResult(total_files=len(pdf_files))
 
-    batch_size = 16
-
-    for start in range(0, len(chunks), batch_size):
-        batch = chunks[start:start + batch_size]
-        batch_ids = [chunk.metadata["chunk_id"] for chunk in batch]
-
-        vector_store.add_documents(documents=batch, ids=batch_ids)
-
-        completed = min(start + batch_size, len(chunks))
-
-        print(
-            f"Stored {completed}/{len(chunks)} chunks",
-            flush=True,
+    for pdf_path in pdf_files:
+        source_path = relative_source_path(pdf_path)
+        access = access_for_category(category_for(pdf_path))
+        document_hash = file_hash(pdf_path)
+        fingerprint = (
+            document_hash,
+            access.required_permission,
+            access.access_level,
+            access.department,
         )
 
-    logger.info("Ingestion pipeline completed successfully")
+        if stored.get(source_path) == fingerprint:
+            result.unchanged.append(source_path)
+            continue
+
+        try:
+            chunks = chunk_documents(load_pdf(pdf_path, document_hash))
+
+            if not chunks:
+                raise ValueError("no text extracted")
+
+            # Replace the document: delete every old chunk first.
+            _delete_documents([source_path])
+
+            for start in range(0, len(chunks), BATCH_SIZE):
+                batch = chunks[start:start + BATCH_SIZE]
+                vector_store.add_documents(
+                    documents=batch,
+                    ids=[chunk.metadata["chunk_id"] for chunk in batch],
+                )
+        except Exception:
+            logger.exception("Failed to ingest %s", source_path)
+            result.failed.append(source_path)
+            continue
+
+        result.total_chunks_written += len(chunks)
+        (result.updated if source_path in stored else result.added).append(
+            source_path
+        )
+        print(f"Stored {source_path} ({len(chunks)} chunks)", flush=True)
+
+    current = {relative_source_path(path) for path in pdf_files}
+    result.removed = sorted(set(stored) - current)
+    _delete_documents(result.removed)
 
     logger.info(
-        "Ingestion completed: %d files, %d pages, %d chunks",
-        len(pdf_files),
-        len(documents),
-        len(chunks),
+        "Ingestion done: %d added, %d updated, %d unchanged, "
+        "%d removed, %d failed, %d chunks written",
+        len(result.added),
+        len(result.updated),
+        len(result.unchanged),
+        len(result.removed),
+        len(result.failed),
+        result.total_chunks_written,
     )
 
-    return IngestionResult(
-        total_files=len(pdf_files),
-        total_pages=len(documents),
-        total_chunks=len(chunks),
-        chunks=chunks,
+    return result
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(prog="ingestion")
+    parser.add_argument(
+        "--rebuild",
+        action="store_true",
+        help="Drop the chunk table and ingest every document again.",
     )
+    args = parser.parse_args()
+
+    logging.basicConfig(level=logging.INFO)
+    result = run_ingestion_pipeline(rebuild=args.rebuild)
+
+    print(
+        f"Files: {result.total_files} | added {len(result.added)}, "
+        f"updated {len(result.updated)}, unchanged {len(result.unchanged)}, "
+        f"removed {len(result.removed)}, failed {len(result.failed)} | "
+        f"chunks written: {result.total_chunks_written}"
+    )
+
+    return 1 if result.failed else 0
+
 
 if __name__ == "__main__":
-    run_ingestion_pipeline()
+    raise SystemExit(main())

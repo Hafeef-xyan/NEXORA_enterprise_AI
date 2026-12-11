@@ -3,6 +3,7 @@ import argparse
 import json
 from pathlib import Path
 
+from app.auth.rbac import ALL_PERMISSIONS
 from app.rag.retrieval.pipeline import RetrievalPipeline
 
 
@@ -29,7 +30,9 @@ def evaluate_query(
     item: dict,
     k: int,
 ) -> dict:
-    result = pipeline.run(item["query"])
+    # Measures retrieval quality over the whole knowledge base, so it
+    # searches with every permission (an administrator's view).
+    result = pipeline.run(item["query"], ALL_PERMISSIONS)
 
     expected_sources = {
         normalize_source(source)
