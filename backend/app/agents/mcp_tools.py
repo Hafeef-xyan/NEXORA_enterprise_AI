@@ -1,15 +1,38 @@
 from collections.abc import Sequence
 from datetime import date, datetime
 import json
+import logging
 import operator
+import time
 from functools import reduce
 from typing import Any
 
+from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import StructuredTool, ToolException
 from pydantic import Field, create_model
 
+from app.auth.rbac import PII_READ, domain_permission
 from app.core.config import settings
 from app.mcp.client import MCPClient
+from app.services import audit_service
+
+
+logger = logging.getLogger(__name__)
+
+# Key in RunnableConfig["configurable"] holding the trusted caller.
+# The domain agent puts it there from graph state; the model cannot
+# set it, and it is not part of any tool's argument schema.
+USER_CONFIG_KEY = "nexora_user"
+CONVERSATION_CONFIG_KEY = "nexora_conversation_id"
+
+# Result fields hidden from users without pii:read.
+PII_FIELD_MARKERS = ("email", "phone", "mobile")
+PII_MASK = "[restricted]"
+
+ACCESS_DENIED_MESSAGE = (
+    "Access denied: the current user is not permitted to use this "
+    "data. Do not retry. Tell the user they do not have access to it."
+)
 
 
 # Keep each list limited to the tools that domain agent is allowed to use.
@@ -213,13 +236,106 @@ def _limit_tool_output(value: Any) -> Any:
     )
 
 
-def _make_mcp_tool_coroutine(mcp_client: MCPClient, target_tool_name: str):
-    """Bind an MCP tool call into an async coroutine without kwarg collisions."""
+def _is_pii_field(key: str) -> bool:
+    lowered = key.lower()
+    return any(marker in lowered for marker in PII_FIELD_MARKERS)
 
-    async def call_mcp_tool(**arguments: Any) -> Any:
-        safe_arguments = _make_json_safe(arguments)
-        result = await mcp_client.call_tool(target_tool_name, safe_arguments)
-        return _limit_tool_output(_mcp_result_to_value(result))
+
+def _mask_pii(value: Any) -> Any:
+    """Replace contact details (email, phone) anywhere in a result."""
+
+    if isinstance(value, dict):
+        return {
+            key: (
+                PII_MASK
+                if _is_pii_field(str(key)) and item not in (None, "")
+                else _mask_pii(item)
+            )
+            for key, item in value.items()
+        }
+
+    if isinstance(value, list):
+        return [_mask_pii(item) for item in value]
+
+    return value
+
+
+def _make_mcp_tool_coroutine(
+    mcp_client: MCPClient,
+    target_tool_name: str,
+    domain: str,
+):
+    """Bind an MCP tool call into an async coroutine.
+
+    This is the last access check before data leaves the database:
+
+    - the caller comes from the run config, not from model arguments;
+    - no caller, or a caller without the domain permission, is
+      refused (fail closed);
+    - contact details are masked unless the caller has pii:read;
+    - every call, allowed or denied, is written to the audit log.
+    """
+
+    required = domain_permission(domain)
+
+    async def call_mcp_tool(config: RunnableConfig, **arguments: Any) -> Any:
+        configurable = (config or {}).get("configurable") or {}
+        user = configurable.get(USER_CONFIG_KEY) or {}
+        permissions = set(user.get("permissions") or [])
+        audit_detail = {
+            "domain": domain,
+            "arguments": _make_json_safe(arguments),
+            "conversation_id": configurable.get(CONVERSATION_CONFIG_KEY),
+        }
+
+        if not user.get("user_id") or required not in permissions:
+            await audit_service.audit_event(
+                action="tool_call",
+                status=audit_service.DENIED,
+                user=user or None,
+                resource=target_tool_name,
+                detail={**audit_detail, "required_permission": required},
+            )
+            raise ToolException(ACCESS_DENIED_MESSAGE)
+
+        started = time.perf_counter()
+
+        try:
+            result = await mcp_client.call_tool(
+                target_tool_name,
+                _make_json_safe(arguments),
+            )
+            value = _mcp_result_to_value(result)
+        except Exception as exc:
+            await audit_service.audit_event(
+                action="tool_call",
+                status=audit_service.FAILURE,
+                user=user,
+                resource=target_tool_name,
+                detail={
+                    **audit_detail,
+                    "error": f"{type(exc).__name__}: {exc}",
+                    "duration_ms": round((time.perf_counter() - started) * 1000),
+                },
+            )
+            raise
+
+        if PII_READ not in permissions:
+            value = _mask_pii(value)
+
+        await audit_service.audit_event(
+            action="tool_call",
+            status=audit_service.SUCCESS,
+            user=user,
+            resource=target_tool_name,
+            detail={
+                **audit_detail,
+                "duration_ms": round((time.perf_counter() - started) * 1000),
+                "pii_masked": PII_READ not in permissions,
+            },
+        )
+
+        return _limit_tool_output(value)
 
     return call_mcp_tool
 
@@ -227,7 +343,7 @@ def _make_mcp_tool_coroutine(mcp_client: MCPClient, target_tool_name: str):
 async def _build_domain_tools(
     mcp_client: MCPClient,
     allowed_tool_names: set[str],
-    domain_label: str,
+    domain: str,
     discovered_tools: Sequence[Any] | None = None,
 ) -> list[StructuredTool]:
     """Convert approved MCP tools for one domain into LangChain StructuredTools."""
@@ -250,14 +366,18 @@ async def _build_domain_tools(
                 name=mcp_tool.name,
                 description=mcp_tool.description or mcp_tool.name,
                 args_schema=args_schema,
-                coroutine=_make_mcp_tool_coroutine(mcp_client, mcp_tool.name),
+                coroutine=_make_mcp_tool_coroutine(
+                    mcp_client,
+                    mcp_tool.name,
+                    domain,
+                ),
             )
         )
 
     missing = allowed_tool_names - {tool.name for tool in langchain_tools}
     if missing:
         raise RuntimeError(
-            f"{domain_label} MCP tools were not discovered: {sorted(missing)}"
+            f"{domain.title()} MCP tools were not discovered: {sorted(missing)}"
         )
 
     return langchain_tools
@@ -273,7 +393,7 @@ async def build_all_domain_tools(
         domain: await _build_domain_tools(
             mcp_client=mcp_client,
             allowed_tool_names=tool_names,
-            domain_label=domain.title(),
+            domain=domain,
             discovered_tools=discovered_tools,
         )
         for domain, tool_names in DOMAIN_TOOL_NAMES.items()
@@ -285,7 +405,7 @@ async def build_sales_tools(mcp_client: MCPClient) -> list[StructuredTool]:
     return await _build_domain_tools(
         mcp_client=mcp_client,
         allowed_tool_names=SALES_TOOL_NAMES,
-        domain_label="Sales",
+        domain="sales",
     )
 
 
@@ -296,7 +416,7 @@ async def build_finance_tools(
     return await _build_domain_tools(
         mcp_client=mcp_client,
         allowed_tool_names=FINANCE_TOOL_NAMES,
-        domain_label="Finance",
+        domain="finance",
     )
 
 
@@ -307,7 +427,7 @@ async def build_operations_tools(
     return await _build_domain_tools(
         mcp_client=mcp_client,
         allowed_tool_names=OPERATIONS_TOOL_NAMES,
-        domain_label="Operations",
+        domain="operations",
     )
 
 
@@ -318,5 +438,5 @@ async def build_inventory_tools(
     return await _build_domain_tools(
         mcp_client=mcp_client,
         allowed_tool_names=INVENTORY_TOOL_NAMES,
-        domain_label="Inventory",
+        domain="inventory",
     )

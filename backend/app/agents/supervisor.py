@@ -7,6 +7,7 @@ from langchain_core.prompts import ChatPromptTemplate
 from pydantic import BaseModel, Field
 
 from app.agents.state import AgentState, RESET_STATE_KEY
+from app.auth.rbac import domain_permission
 from app.llm.factory import get_llm
 
 
@@ -428,8 +429,73 @@ def _reset_turn_state() -> dict[str, Any]:
         "current_step": 0,
         "handoff_request": None,
         "handoff_count": 0,
+        "access_denied": [],
         "final_response": None,
     }
+
+
+def access_denied_message(domains: list[str]) -> str:
+    names = " and ".join(domains)
+    return (
+        f"You don't have access to {names} data, so I can't answer "
+        "this. Please contact your administrator if you need access."
+    )
+
+
+def apply_access_control(
+    plan: dict[str, Any],
+    permissions: list[str] | set[str],
+) -> tuple[dict[str, Any] | None, list[str]]:
+    """Remove agents the user may not use from a dispatch plan.
+
+    Returns (plan, denied). plan is None when nothing is left to run.
+    This is a fixed rule in code: the model only proposes a plan, it
+    never decides access.
+
+    For a sequential plan, each step may depend on the one before, so
+    the agents after a denied step are dropped as well.
+    """
+
+    allowed_set = {
+        agent
+        for agent in plan["agents"]
+        if domain_permission(agent) in set(permissions)
+    }
+    denied = [agent for agent in plan["agents"] if agent not in allowed_set]
+
+    if not denied:
+        return plan, []
+
+    if plan["strategy"] == "sequential":
+        order: list[str] = []
+        for agent in plan["order"]:
+            if agent not in allowed_set:
+                break
+            order.append(agent)
+        allowed = order
+    else:
+        allowed = [agent for agent in plan["agents"] if agent in allowed_set]
+        order = [agent for agent in plan["order"] if agent in allowed_set]
+
+    if not allowed:
+        return None, denied
+
+    if len(allowed) == 1:
+        strategy = "single"
+    else:
+        strategy = plan["strategy"]
+
+    return (
+        {
+            **plan,
+            "agents": allowed,
+            # Order is only used by the sequential path.
+            "order": order if strategy == "sequential" else [],
+            "strategy": strategy,
+            "tasks": {agent: plan["tasks"][agent] for agent in allowed},
+        },
+        denied,
+    )
 
 
 def _validate_decision(decision: RoutingDecision) -> dict[str, Any]:
@@ -631,11 +697,33 @@ async def route_request(
             ),
         }
 
+    plan, denied = apply_access_control(
+        plan,
+        state.get("permissions") or [],
+    )
+
+    if plan is None:
+        logger.info("Access denied to %s for user %s", denied, state.get("user_id"))
+
+        return {
+            **base_reset,
+            "user_query": standalone_query,
+            "pending_request": None,
+            "pending_clarification": None,
+            "access_denied": denied,
+            "execution_plan": {
+                "strategy": "none",
+                "reasoning": "The user may not access the required domains.",
+            },
+            "final_response": access_denied_message(denied),
+        }
+
     return {
         **base_reset,
         "user_query": standalone_query,
         "pending_request": None,
         "pending_clarification": None,
+        "access_denied": denied,
         "active_agents": plan["agents"],
         "agent_tasks": plan["tasks"],
         "execution_mode": plan["strategy"],

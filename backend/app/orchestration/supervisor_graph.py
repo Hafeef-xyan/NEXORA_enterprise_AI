@@ -10,6 +10,7 @@ from langgraph.checkpoint.memory import MemorySaver
 from langchain_core.messages import AIMessage, HumanMessage
 
 from app.agents.state import AgentState
+from app.auth.rbac import domain_permission
 from app.core.config import settings
 from app.agents.supervisor import (
     route_request,
@@ -68,12 +69,29 @@ def build_agent_input(
         "messages": [
             HumanMessage(content=message_content)
         ],
+        # Trusted caller and conversation, for the tool permission
+        # check and the audit log.
         "user_id": state.get("user_id", ""),
+        "username": state.get("username", ""),
         "role": state.get("role", ""),
         "permissions": state.get("permissions", []),
+        "conversation_id": state.get("conversation_id", ""),
         "task": task,
         "task_input": task_input,
     }
+
+def require_agent_access(state: AgentState, agent_name: str) -> None:
+    """Refuse to run a domain agent the user may not use.
+
+    The supervisor already removes such agents from the plan; this
+    check stops one from running if a plan or handoff adds it anyway.
+    """
+
+    if domain_permission(agent_name) not in (state.get("permissions") or []):
+        raise PermissionError(
+            f"the user may not access {agent_name} data"
+        )
+
 
 async def invoke_domain_agent(
     agent: Any,
@@ -130,6 +148,7 @@ def create_domain_worker(domain_agents):
         agent_name = state["_agent_name"]
 
         try:
+            require_agent_access(state, agent_name)
             agent = domain_agents[agent_name]
             # Pass the existing trusted context to the domain agent.
             task = state["agent_tasks"][agent_name]
@@ -203,6 +222,18 @@ def finalize_turn(state: AgentState) -> dict[str, Any]:
     if not response:
         response = EMPTY_TURN_RESPONSE
 
+    # Part of the question needed data the user may not access: the
+    # allowed agents answered, so say what was left out.
+    denied = state.get("access_denied") or []
+    strategy = (state.get("execution_plan") or {}).get("strategy", "none")
+
+    if denied and strategy != "none":
+        response += (
+            "\n\nNote: you don't have access to "
+            + " and ".join(denied)
+            + " data, so that part of your question was not answered."
+        )
+
     return {
         "final_response": response,
         "messages": [AIMessage(content=response)],
@@ -243,6 +274,7 @@ def run_sequential_agent(domain_agents):
             }
 
         try:
+            require_agent_access(state, agent_name)
             agent = domain_agents[agent_name]
 
             # Get the focused task created by the supervisor.

@@ -60,10 +60,16 @@ class AgentState(TypedDict, total=False):
     messages: Annotated[list[AnyMessage], add_messages]
     user_query: str
 
-    # Trusted authentication context
+    # Trusted authentication context, set by the API from the verified
+    # token. Never written by a model.
     user_id: str
+    username: str
     role: str
     permissions: list[str]
+    conversation_id: str
+
+    # Domains the routing plan wanted but the user may not access.
+    access_denied: list[str]
 
     # Supervisor orchestration
     active_agents: list[str]

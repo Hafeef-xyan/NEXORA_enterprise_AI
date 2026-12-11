@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from sse_starlette.sse import EventSourceResponse
 
 from app.api.deps import get_chat_service, get_current_user
+from app.auth.context import UserContext
 from app.api.schemas.chat import (
     ChatRequest,
     ChatResponse,
@@ -15,7 +16,6 @@ from app.services.chat_service import (
     ChatService,
     ChatTimeoutError,
     ConversationNotFoundError,
-    UserContext,
 )
 
 

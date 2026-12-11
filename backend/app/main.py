@@ -5,7 +5,8 @@ from fastapi import FastAPI
 
 from app.agents.domain_agent import build_domain_agents
 from app.agents.mcp_tools import build_all_domain_tools
-from app.api.routes import chat, data, health, rag
+from app.api.routes import admin, auth, chat, data, health, rag
+from app.auth.security import check_auth_configuration
 from app.core.config import settings
 from app.database.models import create_app_tables
 from app.mcp.client import MCPClient
@@ -26,6 +27,9 @@ async def lifespan(app: FastAPI):
     and checkpointer before the supervisor graph. AsyncExitStack closes
     whatever was opened, in reverse order, even if startup fails midway.
     """
+
+    # Refuse to start without a usable JWT secret.
+    check_auth_configuration()
 
     async with AsyncExitStack() as stack:
         create_app_tables()
@@ -70,8 +74,10 @@ app = FastAPI(
 
 app.include_router(health.router)
 app.include_router(data.router)
+app.include_router(auth.router, prefix="/api/v1")
 app.include_router(rag.router, prefix="/api/v1")
 app.include_router(chat.router, prefix="/api/v1")
+app.include_router(admin.router, prefix="/api/v1")
 
 
 @app.get("/")

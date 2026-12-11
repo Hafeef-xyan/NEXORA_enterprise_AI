@@ -1,25 +1,85 @@
-"""Shared FastAPI dependencies."""
+"""Shared FastAPI dependencies: authentication, permissions, services."""
 
-from fastapi import HTTPException, Request
+from collections.abc import Callable
 
-from app.core.config import settings
-from app.services.chat_service import ChatService, UserContext
+from fastapi import Depends, HTTPException, Request, status
+from fastapi.security import OAuth2PasswordBearer
+
+from app.auth.context import UserContext
+from app.auth.security import TokenError
+from app.auth.service import resolve_token
+from app.services import audit_service
+from app.services.chat_service import ChatService
 
 
-def get_current_user() -> UserContext:
-    """Return the caller's trusted identity.
+# tokenUrl lets the "Authorize" button in /docs sign in.
+oauth2_scheme = OAuth2PasswordBearer(
+    tokenUrl="/api/v1/auth/login",
+    auto_error=False,
+)
 
-    TEMPORARY: until JWT authentication is added (roadmap step 4), every
-    request runs as one configured development user. Endpoints already
-    depend on this function, so adding real authentication only means
-    replacing its body.
+_UNAUTHORIZED = HTTPException(
+    status_code=status.HTTP_401_UNAUTHORIZED,
+    detail="Not authenticated.",
+    headers={"WWW-Authenticate": "Bearer"},
+)
+
+
+def client_ip(request: Request) -> str | None:
+    """The caller's address, for the audit log.
+
+    Uses the direct connection address. Behind a reverse proxy, run
+    uvicorn with --proxy-headers so this is the real client.
     """
 
-    return UserContext(
-        user_id=settings.DEV_USER_ID,
-        role=settings.DEV_USER_ROLE,
-        permissions=list(settings.DEV_USER_PERMISSIONS),
-    )
+    return request.client.host if request.client else None
+
+
+def get_current_user(
+    token: str | None = Depends(oauth2_scheme),
+) -> UserContext:
+    """Return the authenticated caller or answer 401.
+
+    A sync dependency, so FastAPI runs the token's database check in
+    its thread pool instead of blocking the event loop.
+    """
+
+    if not token:
+        raise _UNAUTHORIZED
+
+    try:
+        return resolve_token(token)
+    except TokenError:
+        raise _UNAUTHORIZED
+
+
+def require_permission(permission: str) -> Callable[..., UserContext]:
+    """Dependency factory: the caller must hold `permission`.
+
+    Denials are written to the audit log.
+    """
+
+    def dependency(
+        request: Request,
+        user: UserContext = Depends(get_current_user),
+    ) -> UserContext:
+        if not user.has(permission):
+            audit_service.record_event(
+                action="access_denied",
+                status=audit_service.DENIED,
+                user=user,
+                resource=f"{request.method} {request.url.path}",
+                detail={"required_permission": permission},
+                ip_address=client_ip(request),
+            )
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You do not have permission to access this resource.",
+            )
+
+        return user
+
+    return dependency
 
 
 def get_chat_service(request: Request) -> ChatService:

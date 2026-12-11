@@ -9,31 +9,23 @@ import asyncio
 import logging
 import time
 from collections.abc import AsyncIterator
-from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
 
 from langchain_core.messages import AIMessage, HumanMessage
 from sqlalchemy import select
 
+from app.auth.context import UserContext
 from app.core.config import settings
 from app.database.connection import SessionLocal
 from app.database.models import Conversation
+from app.services import audit_service
 
 
 logger = logging.getLogger(__name__)
 
 TITLE_MAX_CHARS = 80
 GRAPH_RECURSION_LIMIT = 50
-
-
-@dataclass(frozen=True)
-class UserContext:
-    """Trusted identity of the caller. Never taken from the request body."""
-
-    user_id: str
-    role: str
-    permissions: list[str] = field(default_factory=list)
 
 
 class ConversationNotFoundError(LookupError):
@@ -197,6 +189,12 @@ class ChatService:
         await asyncio.to_thread(self._require_owned_sync, user, conversation_id)
         await self.checkpointer.adelete_thread(conversation_id)
         await asyncio.to_thread(self._delete_row_sync, conversation_id)
+        await audit_service.audit_event(
+            action="conversation_delete",
+            status=audit_service.SUCCESS,
+            user=user,
+            resource=conversation_id,
+        )
 
     # ---- Chat ------------------------------------------------------------
 
@@ -208,14 +206,68 @@ class ChatService:
         }
 
     @staticmethod
-    def _graph_input(user: UserContext, message: str) -> dict[str, Any]:
+    def _graph_input(
+        user: UserContext,
+        message: str,
+        conversation_id: str,
+    ) -> dict[str, Any]:
         return {
             "messages": [HumanMessage(content=message)],
-            # Trusted identity for later authorization checks.
+            # Trusted identity from the verified token. Set on every
+            # turn, so a role change applies from the next message.
             "user_id": user.user_id,
+            "username": user.username,
             "role": user.role,
-            "permissions": list(user.permissions),
+            "permissions": sorted(user.permissions),
+            "conversation_id": conversation_id,
         }
+
+    @staticmethod
+    async def _audit_turn(
+        user: UserContext,
+        conversation_id: str,
+        message: str,
+        started: float,
+        state: dict[str, Any] | None = None,
+        error: str | None = None,
+    ) -> None:
+        """One audit row per chat turn, plus one per denied domain set."""
+
+        state = state or {}
+        plan = state.get("execution_plan") or {}
+        denied = list(state.get("access_denied") or [])
+
+        if error:
+            status = audit_service.FAILURE
+        elif denied and plan.get("strategy", "none") == "none":
+            status = audit_service.DENIED
+        else:
+            status = audit_service.SUCCESS
+
+        await audit_service.audit_event(
+            action="chat",
+            status=status,
+            user=user,
+            resource=conversation_id,
+            detail={
+                "question": message,
+                "agents": list(state.get("active_agents") or []),
+                "strategy": plan.get("strategy", "none"),
+                "access_denied": denied,
+                "agent_status": dict(state.get("agent_status") or {}),
+                "error": error,
+                "duration_ms": round((time.monotonic() - started) * 1000),
+            },
+        )
+
+        if denied:
+            await audit_service.audit_event(
+                action="access_denied",
+                status=audit_service.DENIED,
+                user=user,
+                resource=conversation_id,
+                detail={"domains": denied, "question": message},
+            )
 
     async def chat(
         self,
@@ -232,21 +284,37 @@ class ChatService:
             message,
         )
 
+        started = time.monotonic()
+
         try:
             state = await asyncio.wait_for(
                 self.graph.ainvoke(
-                    self._graph_input(user, message),
+                    self._graph_input(user, message, conversation_id),
                     config=self._config(conversation_id),
                 ),
                 timeout=settings.CHAT_REQUEST_TIMEOUT_SECONDS,
             )
         except asyncio.TimeoutError as exc:
+            await self._audit_turn(
+                user, conversation_id, message, started, error="timeout"
+            )
             raise ChatTimeoutError(
                 "The request did not finish within "
                 f"{settings.CHAT_REQUEST_TIMEOUT_SECONDS:.0f} seconds."
             ) from exc
+        except Exception as exc:
+            await self._audit_turn(
+                user,
+                conversation_id,
+                message,
+                started,
+                error=type(exc).__name__,
+            )
+            raise
         finally:
             await asyncio.to_thread(self._touch_sync, conversation_id)
+
+        await self._audit_turn(user, conversation_id, message, started, state)
 
         return _summarize_turn(conversation_id, state)
 
@@ -276,9 +344,10 @@ class ChatService:
         yield "conversation", {"conversation_id": conversation_id}
 
         config = self._config(conversation_id)
-        deadline = time.monotonic() + settings.CHAT_REQUEST_TIMEOUT_SECONDS
+        started = time.monotonic()
+        deadline = started + settings.CHAT_REQUEST_TIMEOUT_SECONDS
         updates = self.graph.astream(
-            self._graph_input(user, message),
+            self._graph_input(user, message, conversation_id),
             config=config,
             stream_mode="updates",
         )
@@ -303,17 +372,30 @@ class ChatService:
                         yield event
 
             state = (await self.graph.aget_state(config)).values
+            await self._audit_turn(
+                user, conversation_id, message, started, state
+            )
             yield "answer", _summarize_turn(conversation_id, state)
 
         except asyncio.TimeoutError:
+            await self._audit_turn(
+                user, conversation_id, message, started, error="timeout"
+            )
             yield "error", {
                 "message": (
                     "The request did not finish within "
                     f"{settings.CHAT_REQUEST_TIMEOUT_SECONDS:.0f} seconds."
                 ),
             }
-        except Exception:
+        except Exception as exc:
             logger.exception("Chat stream failed")
+            await self._audit_turn(
+                user,
+                conversation_id,
+                message,
+                started,
+                error=type(exc).__name__,
+            )
             yield "error", {"message": "The request failed. Please try again."}
         finally:
             await updates.aclose()

@@ -1,0 +1,78 @@
+"""Roles and permissions.
+
+Roles come from the ERP users.role column. Each role maps to a fixed
+set of permissions here, in one place. Permissions are checked in
+code at several layers; the language model never decides access:
+
+1. API        - endpoints require a permission (FastAPI dependency).
+2. Supervisor - agents the user may not use are removed from the
+                routing plan before anything runs.
+3. Graph      - the agent worker refuses a domain the user lacks.
+4. Tools      - every MCP tool call checks the caller's permission
+                and hides personal data without pii:read. A call
+                without a user context is refused (fail closed).
+
+An unknown role gets no permissions.
+"""
+
+# Domain data, one per domain agent.
+SALES_READ = "sales:read"
+FINANCE_READ = "finance:read"
+OPERATIONS_READ = "operations:read"
+INVENTORY_READ = "inventory:read"
+
+# Company documents through RAG.
+KNOWLEDGE_READ = "knowledge:read"
+
+# Customer and vendor contact details (email, phone) in tool results.
+PII_READ = "pii:read"
+
+# Raw table browser (/api/data) and the audit log.
+DATA_READ = "data:read"
+AUDIT_READ = "audit:read"
+
+ALL_PERMISSIONS = frozenset(
+    {
+        SALES_READ,
+        FINANCE_READ,
+        OPERATIONS_READ,
+        INVENTORY_READ,
+        KNOWLEDGE_READ,
+        PII_READ,
+        DATA_READ,
+        AUDIT_READ,
+    }
+)
+
+ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
+    # IT administrators run the platform.
+    "admin": ALL_PERMISSIONS,
+    # Sales: their own numbers, stock to answer customers, contacts.
+    "sales": frozenset(
+        {SALES_READ, INVENTORY_READ, KNOWLEDGE_READ, PII_READ}
+    ),
+    # Finance: the books, and sales figures for revenue.
+    "fin": frozenset({FINANCE_READ, SALES_READ, KNOWLEDGE_READ}),
+    # Warehouse operations: production, procurement and stock.
+    "ops": frozenset({OPERATIONS_READ, INVENTORY_READ, KNOWLEDGE_READ}),
+    # Procurement: purchase orders, vendor contacts and stock.
+    "buyer": frozenset(
+        {OPERATIONS_READ, INVENTORY_READ, KNOWLEDGE_READ, PII_READ}
+    ),
+    # Customer service: order lookups and customer contacts.
+    "cs": frozenset({SALES_READ, KNOWLEDGE_READ, PII_READ}),
+    # HR: company documents only (no HR data agent yet).
+    "hr": frozenset({KNOWLEDGE_READ}),
+}
+
+
+def permissions_for_role(role: str | None) -> frozenset[str]:
+    """Permissions of a role; an unknown or missing role gets none."""
+
+    return ROLE_PERMISSIONS.get((role or "").strip().lower(), frozenset())
+
+
+def domain_permission(domain: str) -> str:
+    """The permission needed to use a domain agent and its tools."""
+
+    return f"{domain}:read"

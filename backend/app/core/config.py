@@ -53,15 +53,19 @@ class Settings(BaseSettings):
     # the context window (or take minutes to summarise).
     TOOL_OUTPUT_MAX_CHARS: int = 12000
 
-    # Temporary single user for the chat API until JWT auth is added.
-    DEV_USER_ID: str = "dev-user"
-    DEV_USER_ROLE: str = "admin"
-    DEV_USER_PERMISSIONS: list[str] = [
-        "sales:read",
-        "finance:read",
-        "operations:read",
-        "inventory:read",
-    ]
+    # Authentication (JWT access tokens).
+    # JWT_SECRET_KEY must be set in .env: at least 32 random characters.
+    # Generate one with: python -c "import secrets; print(secrets.token_urlsafe(48))"
+    JWT_SECRET_KEY: str = ""
+    JWT_ALGORITHM: str = "HS256"
+    JWT_ISSUER: str = "nexora"
+    JWT_AUDIENCE: str = "nexora-api"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
+
+    # Account lockout after repeated failed logins.
+    AUTH_MAX_FAILED_LOGINS: int = 5
+    AUTH_LOCKOUT_MINUTES: int = 15
+    PASSWORD_MIN_LENGTH: int = 12
 
     # Business dataset facts shared with the domain agents.
     BUSINESS_DATA_START_DATE: str = "2016-08-01"

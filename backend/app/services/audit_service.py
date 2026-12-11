@@ -1,0 +1,130 @@
+"""Write and read the audit log (app_audit_log).
+
+Audit writes never break the request they describe: a failed write
+is logged and swallowed. Detail values are trimmed so one event
+cannot store a huge payload.
+"""
+
+import asyncio
+import logging
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import select
+
+from app.auth.context import UserContext
+from app.database.connection import SessionLocal
+from app.database.models import AuditLog
+
+
+logger = logging.getLogger(__name__)
+
+MAX_DETAIL_STRING = 1000
+
+SUCCESS = "success"
+FAILURE = "failure"
+DENIED = "denied"
+
+
+def _trim(value: Any) -> Any:
+    if isinstance(value, str):
+        if len(value) > MAX_DETAIL_STRING:
+            return value[:MAX_DETAIL_STRING] + "..."
+        return value
+
+    if isinstance(value, dict):
+        return {str(key): _trim(item) for key, item in value.items()}
+
+    if isinstance(value, (list, tuple, set)):
+        return [_trim(item) for item in value]
+
+    if value is None or isinstance(value, (bool, int, float)):
+        return value
+
+    return _trim(str(value))
+
+
+def record_event(
+    action: str,
+    status: str,
+    user: UserContext | dict[str, Any] | None = None,
+    resource: str | None = None,
+    detail: dict[str, Any] | None = None,
+    ip_address: str | None = None,
+    username: str | None = None,
+) -> None:
+    """Insert one audit row. Blocking; use audit_event from async code."""
+
+    if isinstance(user, UserContext):
+        user = user.to_claims()
+
+    user = user or {}
+
+    try:
+        with SessionLocal() as db:
+            db.add(
+                AuditLog(
+                    user_id=user.get("user_id") or None,
+                    username=user.get("username") or username,
+                    role=user.get("role") or None,
+                    action=action,
+                    resource=resource,
+                    status=status,
+                    ip_address=ip_address,
+                    detail=_trim(detail or {}),
+                )
+            )
+            db.commit()
+    except Exception:
+        logger.exception("Could not write audit event %s", action)
+
+
+async def audit_event(*args: Any, **kwargs: Any) -> None:
+    """Async wrapper around record_event."""
+
+    await asyncio.to_thread(record_event, *args, **kwargs)
+
+
+def list_events(
+    user_id: str | None = None,
+    action: str | None = None,
+    status: str | None = None,
+    since: datetime | None = None,
+    limit: int = 100,
+    offset: int = 0,
+) -> list[dict[str, Any]]:
+    """Newest first, with optional filters."""
+
+    query = select(AuditLog)
+
+    if user_id:
+        query = query.where(AuditLog.user_id == user_id)
+    if action:
+        query = query.where(AuditLog.action == action)
+    if status:
+        query = query.where(AuditLog.status == status)
+    if since:
+        query = query.where(AuditLog.created_at >= since)
+
+    query = (
+        query.order_by(AuditLog.created_at.desc(), AuditLog.id.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+
+    with SessionLocal() as db:
+        return [
+            {
+                "id": row.id,
+                "created_at": row.created_at,
+                "user_id": row.user_id,
+                "username": row.username,
+                "role": row.role,
+                "action": row.action,
+                "resource": row.resource,
+                "status": row.status,
+                "ip_address": row.ip_address,
+                "detail": row.detail,
+            }
+            for row in db.scalars(query).all()
+        ]
