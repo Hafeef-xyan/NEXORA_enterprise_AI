@@ -3,7 +3,7 @@ import asyncio
 from langchain_core.callbacks import BaseCallbackHandler
 
 from app.mcp.client import MCPClient
-from app.agents.inventory_agent import build_inventory_agent
+from app.agents.domain_agent import build_domain_agent
 from app.agents.mcp_tools import build_inventory_tools
 
 
@@ -69,7 +69,7 @@ TEST_CASES = [
 async def main():
     async with MCPClient() as mcp_client:
         inventory_tools = await build_inventory_tools(mcp_client)
-        inventory_agent = build_inventory_agent(inventory_tools)
+        inventory_agent = build_domain_agent("inventory", inventory_tools)
 
         print("Inventory tools discovered:")
         for tool in inventory_tools:

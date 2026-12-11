@@ -4,7 +4,7 @@ import traceback
 from langchain_core.callbacks import BaseCallbackHandler
 
 from app.mcp.client import MCPClient
-from app.agents.inventory_agent import build_inventory_agent
+from app.agents.domain_agent import build_domain_agent
 from app.agents.mcp_tools import build_inventory_tools
 
 
@@ -50,7 +50,7 @@ async def main():
                         f"default={field.default}"
                     )
 
-        inventory_agent = build_inventory_agent(inventory_tools)
+        inventory_agent = build_domain_agent("inventory", inventory_tools)
 
         query = (
             f"Show the stock available in warehouse "

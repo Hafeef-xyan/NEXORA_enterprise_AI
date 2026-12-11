@@ -2,7 +2,7 @@ import asyncio
 from langchain_core.callbacks import BaseCallbackHandler
 
 from app.mcp.client import MCPClient
-from app.agents.operations_agent import build_operations_agent
+from app.agents.domain_agent import build_domain_agent
 from app.agents.mcp_tools import build_operations_tools
 
 
@@ -72,7 +72,7 @@ TEST_CASES = [
 async def main():
     async with MCPClient() as mcp_client:
         operations_tools = await build_operations_tools(mcp_client)
-        operations_agent = build_operations_agent(operations_tools)
+        operations_agent = build_domain_agent("operations", operations_tools)
 
         for test in TEST_CASES:
             recorder = ToolCallRecorder()

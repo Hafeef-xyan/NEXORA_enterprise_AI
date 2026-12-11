@@ -1,13 +1,16 @@
+import asyncio
+import json
 from collections.abc import Mapping
 from typing import Any
-import json
 
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Send
+from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.memory import MemorySaver
 from langchain_core.messages import AIMessage, HumanMessage
 
 from app.agents.state import AgentState
+from app.core.config import settings
 from app.agents.supervisor import (
     route_request,
     plan_sequential_handoff,
@@ -15,8 +18,6 @@ from app.agents.supervisor import (
 )
 
 
-
-checkpointer = MemorySaver()
 
 MAX_HANDOFFS = 3
 
@@ -74,6 +75,32 @@ def build_agent_input(
         "task_input": task_input,
     }
 
+async def invoke_domain_agent(
+    agent: Any,
+    agent_name: str,
+    agent_input: dict[str, Any],
+) -> dict[str, Any]:
+    """Run one domain agent with a time limit.
+
+    Without a limit, one slow agent (or a stuck local model) holds the
+    whole request open. On timeout the agent is reported as failed and
+    the other agents' results are still used.
+    """
+    try:
+        return await asyncio.wait_for(
+            agent.ainvoke(
+                agent_input,
+                config={"recursion_limit": 15},
+            ),
+            timeout=settings.AGENT_TIMEOUT_SECONDS,
+        )
+    except asyncio.TimeoutError as exc:
+        raise TimeoutError(
+            f"{agent_name} agent did not finish within "
+            f"{settings.AGENT_TIMEOUT_SECONDS:.0f} seconds"
+        ) from exc
+
+
 def dispatch_agents(state: AgentState):
     """Dispatch one task per selected domain agent."""
 
@@ -113,11 +140,10 @@ def create_domain_worker(domain_agents):
                 task=task,
             )
 
-            result = await agent.ainvoke(
+            result = await invoke_domain_agent(
+                agent,
+                agent_name,
                 agent_input,
-                config={
-                    "recursion_limit": 15,
-                },
             )
 
             domain_result = result.get(
@@ -246,9 +272,10 @@ def run_sequential_agent(domain_agents):
                 task_input=task_input,
             )
 
-            result = await agent.ainvoke(
+            result = await invoke_domain_agent(
+                agent,
+                agent_name,
                 agent_input,
-                config={"recursion_limit": 15},
             )
 
             domain_result = (
@@ -319,8 +346,17 @@ def route_after_sequential(state: AgentState):
 
 def build_supervisor_graph(
     domain_agents: Mapping[str, Any],
+    checkpointer: BaseCheckpointSaver | None = None,
 ):
-    """Build the NEXORA supervisor orchestration graph."""
+    """Build the NEXORA supervisor orchestration graph.
+
+    The checkpointer stores each conversation by thread_id. The API
+    passes a Postgres-backed one; scripts and tests get an in-memory
+    one by default.
+    """
+
+    if checkpointer is None:
+        checkpointer = MemorySaver()
 
     if set(domain_agents) != DOMAIN_NAMES:
         raise ValueError(

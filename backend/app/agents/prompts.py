@@ -71,6 +71,10 @@ Answer format:
   (branch, warehouse, product, vendor, account) the answer is about.
 - Mention any filter or assumption reported by the tools (for example,
   which order statuses were counted) and any limitation.
+- Keep lists and tables to at most 15 rows. For longer results, show
+  the 15 most relevant rows and summarise the rest (how many more,
+  and their totals when the tools provide them).
+- If a tool result says it was truncated, say the list is partial.
 {domain_notes}
 """
 
@@ -126,7 +130,11 @@ _DOMAINS: dict[str, dict[str, str]] = {
             "- Product names may be partial or slightly misspelled. "
             "Always report the exact product name the tool matched.\n"
             "- When checking several products, call the stock tool for "
-            "each product."
+            "each product.\n"
+            "- Stock tools return current (latest recorded) stock only. "
+            "Never label stock as of a past date. If the task asks for "
+            "stock at a past date, say that only current stock is "
+            "available and report it as current stock."
         ),
     },
 }

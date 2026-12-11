@@ -1,0 +1,131 @@
+import json
+import logging
+
+from fastapi import APIRouter, Depends, HTTPException, Response
+from sse_starlette.sse import EventSourceResponse
+
+from app.api.deps import get_chat_service, get_current_user
+from app.api.schemas.chat import (
+    ChatRequest,
+    ChatResponse,
+    ConversationMessage,
+    ConversationSummary,
+)
+from app.services.chat_service import (
+    ChatService,
+    ChatTimeoutError,
+    ConversationNotFoundError,
+    UserContext,
+)
+
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter(tags=["Chat"])
+
+CONVERSATION_NOT_FOUND = "Conversation not found."
+
+
+@router.post("/chat", response_model=ChatResponse)
+async def chat(
+    request: ChatRequest,
+    user: UserContext = Depends(get_current_user),
+    service: ChatService = Depends(get_chat_service),
+):
+    """Ask a question and wait for the complete answer."""
+
+    try:
+        return await service.chat(
+            user=user,
+            message=request.message,
+            conversation_id=request.conversation_id,
+        )
+    except ConversationNotFoundError:
+        raise HTTPException(status_code=404, detail=CONVERSATION_NOT_FOUND)
+    except ChatTimeoutError as exc:
+        raise HTTPException(status_code=504, detail=str(exc))
+    except Exception:
+        logger.exception("Chat request failed")
+        raise HTTPException(
+            status_code=500,
+            detail="The request failed. Please try again.",
+        )
+
+
+@router.post("/chat/stream")
+async def chat_stream(
+    request: ChatRequest,
+    user: UserContext = Depends(get_current_user),
+    service: ChatService = Depends(get_chat_service),
+):
+    """Ask a question and receive progress as Server-Sent Events.
+
+    Events: conversation, plan, agent, answer, error.
+    Multi-agent answers can take a minute or more on a local model,
+    so the client can show which agents are running meanwhile.
+    """
+
+    stream = service.chat_stream(
+        user=user,
+        message=request.message,
+        conversation_id=request.conversation_id,
+    )
+
+    # Fetch the first event now, so an unknown conversation id is a
+    # normal 404 instead of an error inside an open event stream.
+    try:
+        first_event = await stream.__anext__()
+    except ConversationNotFoundError:
+        raise HTTPException(status_code=404, detail=CONVERSATION_NOT_FOUND)
+
+    async def events():
+        event, data = first_event
+        yield {"event": event, "data": json.dumps(data, default=str)}
+
+        async for event, data in stream:
+            yield {"event": event, "data": json.dumps(data, default=str)}
+
+    return EventSourceResponse(events())
+
+
+@router.get("/conversations", response_model=list[ConversationSummary])
+async def list_conversations(
+    user: UserContext = Depends(get_current_user),
+    service: ChatService = Depends(get_chat_service),
+):
+    """List the caller's conversations, most recent first."""
+
+    return await service.list_conversations(user)
+
+
+@router.get(
+    "/conversations/{conversation_id}/messages",
+    response_model=list[ConversationMessage],
+)
+async def get_conversation_messages(
+    conversation_id: str,
+    user: UserContext = Depends(get_current_user),
+    service: ChatService = Depends(get_chat_service),
+):
+    """Return the user and assistant messages of one conversation."""
+
+    try:
+        return await service.get_messages(user, conversation_id)
+    except ConversationNotFoundError:
+        raise HTTPException(status_code=404, detail=CONVERSATION_NOT_FOUND)
+
+
+@router.delete("/conversations/{conversation_id}", status_code=204)
+async def delete_conversation(
+    conversation_id: str,
+    user: UserContext = Depends(get_current_user),
+    service: ChatService = Depends(get_chat_service),
+):
+    """Delete a conversation and its stored messages."""
+
+    try:
+        await service.delete_conversation(user, conversation_id)
+    except ConversationNotFoundError:
+        raise HTTPException(status_code=404, detail=CONVERSATION_NOT_FOUND)
+
+    return Response(status_code=204)

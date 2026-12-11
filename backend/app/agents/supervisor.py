@@ -802,6 +802,8 @@ Rules:
 - Combine the outputs into a single cohesive response that directly answers the user's request (for example, directly compare metrics, connect findings across domains, or summarize sequentially).
 - Do NOT simply paste separate raw agent responses under headings like "Sales:" and "Inventory:" when the user asked for a comparison, relationship, or unified summary.
 - Preserve every actual value, currency, unit, date, date range, entity name (branch, warehouse, product, vendor, account), and limitation or caveat reported by the domain agents.
+- Keep each value's time scope exactly as the agent reported it. Values an agent reports as current (such as current stock) stay "current"; never attach the request's date range to them (for example, never write "stock for January 2017").
+- Keep lists and tables to at most 15 rows. For longer lists, show the most relevant rows and summarise the rest (how many more, and totals if the agents gave them).
 - Do NOT invent, estimate, interpolate, or extrapolate any missing numbers, dates, or facts.
 - If an agent reported a limitation (such as missing data for a date range, partial results, or mismatched scopes across domains), state that limitation clearly.
 - If any domain failed in errors, state clearly which domain(s) could not be completed and that their data is unavailable, without fabricating their values.
