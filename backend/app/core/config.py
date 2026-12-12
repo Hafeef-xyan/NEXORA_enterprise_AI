@@ -1,35 +1,52 @@
-# This loads configuration from .env, rather than hardcoding credentials in your application.
+"""Application settings, read from environment variables and .env.
+
+See backend/.env.example for every setting with a short description.
+"""
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+# Verified available on 2026-12-12; gemini-2.5-flash was retired.
+DEFAULT_GEMINI_FALLBACK = "gemini-3.8-flash"
+
+
 class Settings(BaseSettings):
-    APP_NAME: str
-    APP_VERSION: str
-    DEBUG: bool
+    APP_NAME: str = "NEXORA Enterprise AI Platform"
+    APP_VERSION: str = "1.0.0"
+    DEBUG: bool = False
+
+    # Logging: level and one-JSON-object-per-line output.
+    LOG_LEVEL: str = "INFO"
+    LOG_JSON: bool = False
+
+    # Browser origins allowed to call the API (the frontend).
+    CORS_ORIGINS: list[str] = [
+        "http://localhost:5173",
+        "http://localhost:3000",
+    ]
 
     DATABASE_URL: str
 
     GEMINI_API_KEY: str = ""
     OLLAMA_BASE_URL: str = "http://localhost:11434"
 
-    SUPERVISOR_PRIMARY_MODEL: str = "qwen3:8b"
-    SUPERVISOR_FALLBACK_MODEL: str = "gemini-3.8-flash"
+    SUPERVISOR_PRIMARY_MODEL: str = "qwen2.5:14b-instruct-q4_K_M"
+    SUPERVISOR_FALLBACK_MODEL: str = DEFAULT_GEMINI_FALLBACK
 
     SALES_PRIMARY_MODEL: str = "qwen3:8b"
-    SALES_FALLBACK_MODEL: str = "gemini-3.5-flash"
+    SALES_FALLBACK_MODEL: str = DEFAULT_GEMINI_FALLBACK
 
     FINANCE_PRIMARY_MODEL: str = "qwen3:8b"
-    FINANCE_FALLBACK_MODEL: str = "gemini-3.5-flash"
+    FINANCE_FALLBACK_MODEL: str = DEFAULT_GEMINI_FALLBACK
 
     OPERATIONS_PRIMARY_MODEL: str = "qwen3:8b"
-    OPERATIONS_FALLBACK_MODEL: str = "gemini-3.5-flash"
+    OPERATIONS_FALLBACK_MODEL: str = DEFAULT_GEMINI_FALLBACK
 
     INVENTORY_PRIMARY_MODEL: str = "qwen3:8b"
-    INVENTORY_FALLBACK_MODEL: str = "gemini-3.5-flash"
+    INVENTORY_FALLBACK_MODEL: str = DEFAULT_GEMINI_FALLBACK
 
     RAG_GENERATION_LLM: str = "qwen3:8b"
-    RAG_FALLBACK_MODEL: str = "gemini-2.5-flash"
+    RAG_FALLBACK_MODEL: str = DEFAULT_GEMINI_FALLBACK
     RAG_NUM_CTX: int = 4096
     RAG_RERANKER_MODEL: str = "BAAI/bge-reranker-v2-m3"
 
@@ -50,6 +67,11 @@ class Settings(BaseSettings):
     AGENT_MAX_TOOL_CALLS: int = 8
     AGENT_TIMEOUT_SECONDS: float = 240.0
     CHAT_REQUEST_TIMEOUT_SECONDS: float = 600.0
+    RAG_REQUEST_TIMEOUT_SECONDS: float = 180.0
+
+    # Per-user limits on chat and /rag/query (each runs local LLMs).
+    CHAT_RATE_LIMIT_PER_MINUTE: int = 10
+    CHAT_MAX_CONCURRENT_PER_USER: int = 2
     # Longer tool results are cut, so one large result cannot fill
     # the context window (or take minutes to summarise).
     TOOL_OUTPUT_MAX_CHARS: int = 12000
@@ -67,6 +89,13 @@ class Settings(BaseSettings):
     AUTH_MAX_FAILED_LOGINS: int = 5
     AUTH_LOCKOUT_MINUTES: int = 15
     PASSWORD_MIN_LENGTH: int = 12
+
+    # Optional LangSmith tracing (see app/core/tracing.py). Traces
+    # include prompts and business data: enable only where acceptable.
+    TRACING_ENABLED: bool = False
+    LANGSMITH_API_KEY: str = ""
+    LANGSMITH_PROJECT: str = "nexora"
+    LANGSMITH_ENDPOINT: str = ""
 
     # Business dataset facts shared with the domain agents.
     BUSINESS_DATA_START_DATE: str = "2016-08-01"

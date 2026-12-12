@@ -19,3 +19,4 @@ langgraph-checkpoint-postgres
 psycopg-pool
 mcp
 sse-starlette
+httpx

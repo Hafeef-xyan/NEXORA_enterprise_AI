@@ -20,7 +20,7 @@ from app.services.database_service import (
 require_data_read = require_permission(DATA_READ)
 
 router = APIRouter(
-    prefix="/api/data",
+    prefix="/data",
     tags=["Database"],
     dependencies=[Depends(require_data_read)],
 )
