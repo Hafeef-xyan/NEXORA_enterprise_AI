@@ -6,9 +6,12 @@ from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.prompts import ChatPromptTemplate
 from pydantic import BaseModel, Field
 
+from app.agents.errors import public_agent_errors
+from app.agents.result_budget import compact_agent_results
 from app.agents.state import AgentState, RESET_STATE_KEY
 from app.auth.rbac import domain_permission
 from app.llm.factory import get_llm
+from app.core.config import settings
 
 
 logger = logging.getLogger(__name__)
@@ -849,16 +852,25 @@ async def plan_sequential_handoff(
                 "query": _as_data(query),
                 "completed_results": _as_data(
                     json.dumps(
-                        completed_results,
+                        compact_agent_results(
+                            completed_results,
+                            settings.PREVIOUS_RESULTS_MAX_CHARS,
+                        ),
                         indent=2,
                         default=str,
+                        # Keep ₹ and other non-ASCII as is: escaped \u20b9
+                        # gets copied into answers by the model.
+                        ensure_ascii=False,
                     )
                 ),
+                # Public reasons only: raw exception text can carry
+                # hosts, SQL or stack details the model might repeat.
                 "errors": _as_data(
                     json.dumps(
-                        errors,
+                        public_agent_errors(errors),
                         indent=2,
                         default=str,
+                        ensure_ascii=False,
                     )
                 ),
                 "next_agent": next_agent,
@@ -886,9 +898,15 @@ async def plan_sequential_handoff(
         }
 
     if not decision.next_task or not decision.next_task.strip():
-        raise ValueError(
-            "Supervisor did not provide a task for the next sequential agent."
+        # The model said "not complete" but gave no task. Crashing here
+        # would fail the whole chat turn, so run the next agent with the
+        # task the Supervisor planned up front instead.
+        logger.warning(
+            "Sequential handoff returned no task for %s; using the "
+            "planned task",
+            next_agent,
         )
+        return {}
 
     # Replace the next agent's generic, pre-planned task with a task
     # created after seeing the previous agent's actual result.
@@ -1031,11 +1049,15 @@ async def synthesize_results(state: AgentState) -> dict[str, Any]:
         and domain_results[agent_name].get("answer")
     }
 
-    failed_errors = {
-        agent_name: errors[agent_name]
-        for agent_name in ordered_agents
-        if agent_name in errors
-    }
+    # The synthesis model writes the user's answer, so it only ever sees
+    # the public reason for a failure, never the raw exception text.
+    failed_errors = public_agent_errors(
+        {
+            agent_name: errors[agent_name]
+            for agent_name in ordered_agents
+            if agent_name in errors
+        }
+    )
 
     # Nothing succeeded: return deterministic failure/empty response.
     if not successful_results:
@@ -1061,9 +1083,13 @@ async def synthesize_results(state: AgentState) -> dict[str, Any]:
                 "strategy": strategy,
                 "domain_results": _as_data(
                     json.dumps(
-                        successful_results,
+                        compact_agent_results(
+                            successful_results,
+                            settings.SYNTHESIS_RESULTS_MAX_CHARS,
+                        ),
                         indent=2,
                         default=str,
+                        ensure_ascii=False,
                     )
                 ),
                 "errors": _as_data(
@@ -1071,6 +1097,7 @@ async def synthesize_results(state: AgentState) -> dict[str, Any]:
                         failed_errors,
                         indent=2,
                         default=str,
+                        ensure_ascii=False,
                     )
                 ),
             }

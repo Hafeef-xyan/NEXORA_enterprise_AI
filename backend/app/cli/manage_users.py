@@ -23,7 +23,7 @@ from sqlalchemy import text
 
 from app.auth import service
 from app.database.connection import SessionLocal
-from app.database.models import create_app_tables
+from app.database.migrations import SchemaOutOfDateError, check_schema_current
 
 
 def _read_password(from_stdin: bool) -> str:
@@ -80,7 +80,11 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser("list")
 
     args = parser.parse_args(argv)
-    create_app_tables()
+    try:
+        check_schema_current()
+    except SchemaOutOfDateError as exc:
+        print(exc, file=sys.stderr)
+        return 1
 
     try:
         if args.command == "set-password":

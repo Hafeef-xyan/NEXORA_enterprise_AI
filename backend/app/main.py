@@ -38,7 +38,7 @@ async def runtime_lifespan(app: FastAPI) -> AsyncIterator[None]:
     from app.agents.knowledge_agent import KNOWLEDGE_DOMAIN, build_knowledge_agent
     from app.agents.mcp_tools import build_all_domain_tools
     from app.auth.security import check_auth_configuration
-    from app.database.models import create_app_tables
+    from app.database.migrations import check_schema_current
     from app.mcp.client import MCPClient
     from app.orchestration.checkpointer import create_checkpointer
     from app.orchestration.supervisor_graph import build_supervisor_graph
@@ -51,7 +51,9 @@ async def runtime_lifespan(app: FastAPI) -> AsyncIterator[None]:
     configure_tracing()
 
     async with AsyncExitStack() as stack:
-        create_app_tables()
+        # Migrations are a deploy step (alembic upgrade head); refuse
+        # to start against a database that has not had them.
+        check_schema_current()
 
         checkpointer, pool = create_checkpointer()
         stack.callback(pool.close)

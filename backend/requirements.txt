@@ -1,22 +1,48 @@
-fastapi
-uvicorn[standard]
-sqlalchemy
-psycopg[binary]
-pydantic-settings
-python-dotenv
-langchain-core 
-langchain-community 
-pymupdf
-langchain-text-splitters
-transformers>=4.51.0
-sentence-transformers>=2.7.0
-langchain-postgres
-psycopg[binary]   
-langchain-ollama
-langchain-google-genai
-langgraph
-langgraph-checkpoint-postgres
-psycopg-pool
-mcp
-sse-starlette
-httpx
+# NEXORA backend runtime dependencies (Python 3.10+).
+# Pinned to the versions the test suite and evals were last run with.
+# Upgrade deliberately: bump a pin, run `pytest` and the evals, commit.
+#
+#   pip install -r requirements.txt            # runtime
+#   pip install -r requirements-dev.txt        # + tests and migrations tooling
+
+# --- API ---
+fastapi==0.162.5
+starlette==1.7.0
+uvicorn[standard]==0.54.0
+sse-starlette==3.5.1
+python-multipart==0.0.32
+httpx==0.28.1
+
+# --- Config ---
+pydantic==2.14.3
+pydantic-settings==2.15.0
+python-dotenv==1.2.4
+
+# --- Auth ---
+PyJWT==2.15.1
+argon2-cffi==25.1.0
+
+# --- Database ---
+SQLAlchemy==2.0.58
+alembic==1.20.1
+psycopg[binary]==3.3.9
+psycopg-pool==3.3.3
+
+# --- Agents / LLMs ---
+langchain-core==1.7.7
+langgraph==1.2.25
+langgraph-checkpoint-postgres==3.2.1
+langchain-ollama==1.1.0
+langchain-google-genai==4.4.3
+mcp==2.3.0
+
+# --- RAG ---
+langchain-postgres==0.0.19
+langchain-text-splitters==1.1.3
+pymupdf==1.28.2
+numpy==2.2.6
+# CPU build. For CUDA install torch first from the PyTorch index:
+#   pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cu126
+torch==2.14.1
+transformers==5.20.2
+sentence-transformers==6.3.0

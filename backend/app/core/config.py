@@ -75,6 +75,12 @@ class Settings(BaseSettings):
     # Longer tool results are cut, so one large result cannot fill
     # the context window (or take minutes to summarise).
     TOOL_OUTPUT_MAX_CHARS: int = 12000
+    # Earlier agents' answers passed to the next agent in a sequential
+    # run (and to the handoff planner). Synthesis sees every answer, so
+    # it gets a larger share. Both must leave room in AGENT_NUM_CTX for
+    # the system prompt, tool schemas and tool results.
+    PREVIOUS_RESULTS_MAX_CHARS: int = 6000
+    SYNTHESIS_RESULTS_MAX_CHARS: int = 16000
 
     # Authentication (JWT access tokens).
     # JWT_SECRET_KEY must be set in .env: at least 32 random characters.
@@ -88,6 +94,11 @@ class Settings(BaseSettings):
     # Account lockout after repeated failed logins.
     AUTH_MAX_FAILED_LOGINS: int = 5
     AUTH_LOCKOUT_MINUTES: int = 15
+    # Failed logins allowed per client IP inside the window, across all
+    # usernames. Stops one client guessing across accounts or locking
+    # other users out (see app/auth/throttle.py).
+    AUTH_MAX_FAILED_LOGINS_PER_IP: int = 20
+    AUTH_IP_WINDOW_MINUTES: int = 15
     PASSWORD_MIN_LENGTH: int = 12
 
     # Optional LangSmith tracing (see app/core/tracing.py). Traces

@@ -175,3 +175,61 @@ def test_rate_limiter_window_expires():
             pass
 
     asyncio.run(scenario())
+
+
+# --- Failed-login throttle per IP ---------------------------------------------
+
+from app.auth import service as auth_service
+from app.auth.throttle import FailedLoginThrottle, login_throttle
+from app.services import audit_service
+
+
+def test_login_throttle_counts_failures_per_ip():
+    throttle = FailedLoginThrottle(max_failures=2, window_seconds=60)
+
+    throttle.record_failure("1.1.1.1")
+    assert throttle.retry_after("1.1.1.1") == 0
+    throttle.record_failure("1.1.1.1")
+    assert throttle.retry_after("1.1.1.1") >= 1
+    # Other clients are unaffected.
+    assert throttle.retry_after("2.2.2.2") == 0
+
+
+def test_login_throttle_window_expires():
+    import time
+
+    throttle = FailedLoginThrottle(max_failures=1, window_seconds=0.05)
+    throttle.record_failure("1.1.1.1")
+    assert throttle.retry_after("1.1.1.1") >= 1
+    time.sleep(0.06)
+    assert throttle.retry_after("1.1.1.1") == 0
+
+
+def test_login_refused_per_ip_before_password_check(client, monkeypatch):
+    checked = []
+
+    def wrong_password(login, password, ip_address=None):
+        checked.append(login)
+        raise auth_service.AuthenticationError("wrong password")
+
+    monkeypatch.setattr(auth_service, "authenticate", wrong_password)
+    monkeypatch.setattr(audit_service, "record_event", lambda **kwargs: None)
+    monkeypatch.setattr(login_throttle, "max_failures", 3)
+
+    # One client guessing across different usernames.
+    for name in ("alice", "bob", "carol"):
+        response = client.post(
+            f"{API_PREFIX}/auth/login",
+            data={"username": name, "password": "nope"},
+        )
+        assert response.status_code == 401
+
+    response = client.post(
+        f"{API_PREFIX}/auth/login",
+        data={"username": "dave", "password": "nope"},
+    )
+
+    assert response.status_code == 429
+    assert int(response.headers["Retry-After"]) >= 1
+    # dave's password was never checked, so his account gains no failure.
+    assert checked == ["alice", "bob", "carol"]
