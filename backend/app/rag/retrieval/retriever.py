@@ -103,7 +103,7 @@ class DocumentRetriever:
         keyword_k: int = 20,
         rerank_k: int = 20,
         score_threshold: float = 0.5,
-        min_k: int = 2,
+        min_k: int = 3,
     ):
         self.vector_store = get_vector_store()
         self.reranker = DocumentReranker()

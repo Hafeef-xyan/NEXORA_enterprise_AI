@@ -10,23 +10,22 @@ import torch
 from langchain_core.documents import Document
 from sentence_transformers import CrossEncoder
 
+from app.core.config import settings
 
-MODEL_NAME = "BAAI/bge-reranker-base"
 
-
-@lru_cache(maxsize=1)
-def get_reranker() -> CrossEncoder:
+@lru_cache(maxsize=2)
+def get_reranker(model_name: str) -> CrossEncoder:
     device = "cuda" if torch.cuda.is_available() else "cpu"
 
     return CrossEncoder(
-        MODEL_NAME,
+        model_name,
         device=device,
     )
 
 
 class DocumentReranker:
-    def __init__(self):
-        self.model = get_reranker()
+    def __init__(self, model_name: str | None = None):
+        self.model = get_reranker(model_name or settings.RAG_RERANKER_MODEL)
 
     def rerank_with_scores(
         self,

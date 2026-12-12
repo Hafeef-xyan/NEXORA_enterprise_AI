@@ -31,6 +31,7 @@ class Settings(BaseSettings):
     RAG_GENERATION_LLM: str = "qwen3:8b"
     RAG_FALLBACK_MODEL: str = "gemini-2.5-flash"
     RAG_NUM_CTX: int = 4096
+    RAG_RERANKER_MODEL: str = "BAAI/bge-reranker-v2-m3"
 
     # Generation defaults
     LLM_TEMPERATURE: float = 0.0
