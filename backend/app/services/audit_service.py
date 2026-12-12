@@ -12,6 +12,7 @@ from typing import Any
 
 from sqlalchemy import select
 
+from app.core.logging import current_request_id
 from app.auth.context import UserContext
 from app.database.connection import SessionLocal
 from app.database.models import AuditLog
@@ -60,6 +61,12 @@ def record_event(
 
     user = user or {}
 
+    detail = dict(detail or {})
+    # Links the audit row to the request's log lines (and trace).
+    request_id = current_request_id()
+    if request_id:
+        detail.setdefault("request_id", request_id)
+
     try:
         with SessionLocal() as db:
             db.add(
@@ -71,7 +78,7 @@ def record_event(
                     resource=resource,
                     status=status,
                     ip_address=ip_address,
-                    detail=_trim(detail or {}),
+                    detail=_trim(detail),
                 )
             )
             db.commit()

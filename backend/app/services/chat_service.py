@@ -17,6 +17,7 @@ from sqlalchemy import select
 
 from app.auth.context import UserContext
 from app.core.config import settings
+from app.core.logging import current_request_id
 from app.database.connection import SessionLocal
 from app.database.models import Conversation
 from app.services import audit_service
@@ -49,6 +50,18 @@ def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def public_agent_error(error: str) -> str:
+    """What the client sees about a failed agent.
+
+    Internal errors ("OperationalError: connection to server at ...")
+    stay in the logs and the audit log; the client gets a short reason.
+    """
+
+    if error.startswith("TimeoutError") or "did not finish within" in error:
+        return "The agent took too long to respond."
+    return "The agent could not complete its part of the request."
+
+
 def _summarize_turn(conversation_id: str, state: dict[str, Any]) -> dict[str, Any]:
     """The public result of one chat turn, taken from the final graph state."""
 
@@ -61,7 +74,10 @@ def _summarize_turn(conversation_id: str, state: dict[str, Any]) -> dict[str, An
         "agents": list(state.get("active_agents") or []),
         "strategy": plan.get("strategy", "none"),
         "agent_status": dict(state.get("agent_status") or {}),
-        "errors": dict(state.get("errors") or {}),
+        "errors": {
+            agent: public_agent_error(str(error))
+            for agent, error in (state.get("errors") or {}).items()
+        },
         "needs_clarification": bool(state.get("pending_clarification")),
         # Documents behind the knowledge agent's part of the answer.
         "sources": list(knowledge.get("sources") or []),
@@ -202,11 +218,29 @@ class ChatService:
     # ---- Chat ------------------------------------------------------------
 
     @staticmethod
-    def _config(conversation_id: str) -> dict[str, Any]:
-        return {
+    def _config(
+        conversation_id: str,
+        user: UserContext | None = None,
+    ) -> dict[str, Any]:
+        config: dict[str, Any] = {
             "recursion_limit": GRAPH_RECURSION_LIMIT,
             "configurable": {"thread_id": conversation_id},
         }
+
+        if user is not None:
+            # Shown on the trace when tracing is on (app.core.tracing),
+            # so one turn can be found by user, conversation or the
+            # request ID from the logs.
+            config["run_name"] = "nexora_chat_turn"
+            config["tags"] = ["chat", f"role:{user.role}"]
+            config["metadata"] = {
+                "conversation_id": conversation_id,
+                "user_id": str(user.user_id),
+                "role": user.role,
+                "request_id": current_request_id(),
+            }
+
+        return config
 
     @staticmethod
     def _graph_input(
@@ -293,7 +327,7 @@ class ChatService:
             state = await asyncio.wait_for(
                 self.graph.ainvoke(
                     self._graph_input(user, message, conversation_id),
-                    config=self._config(conversation_id),
+                    config=self._config(conversation_id, user),
                 ),
                 timeout=settings.CHAT_REQUEST_TIMEOUT_SECONDS,
             )
@@ -346,7 +380,7 @@ class ChatService:
 
         yield "conversation", {"conversation_id": conversation_id}
 
-        config = self._config(conversation_id)
+        config = self._config(conversation_id, user)
         started = time.monotonic()
         deadline = started + settings.CHAT_REQUEST_TIMEOUT_SECONDS
         updates = self.graph.astream(
@@ -426,6 +460,7 @@ class ChatService:
                 data = {"agent": agent, "status": status}
 
                 if agent in errors:
-                    data["error"] = errors[agent]
+                    logger.warning("Agent %s failed: %s", agent, errors[agent])
+                    data["error"] = public_agent_error(str(errors[agent]))
 
                 yield "agent", data

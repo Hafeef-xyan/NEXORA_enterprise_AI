@@ -1,0 +1,82 @@
+"""Shared test fixtures.
+
+Unit tests need nothing running. Tests marked `db` use the seeded
+PostgreSQL database from .env and are skipped when it is unreachable.
+No test calls Ollama or Gemini: the chat end-to-end tests replace the
+models with scripted ones.
+
+    pytest                 # everything
+    pytest -m "not slow"   # skip the tests that load the RAG models
+"""
+
+import os
+
+# Before the app is imported: no SQL echo, no tracing from tests.
+os.environ["DEBUG"] = "false"
+os.environ["TRACING_ENABLED"] = "false"
+
+import pytest
+from sqlalchemy import text
+
+from app.auth.context import UserContext
+from app.auth.rbac import permissions_for_role
+
+
+TEST_USER_PREFIX = "pytest-"
+
+
+def _database_available() -> bool:
+    try:
+        from app.database.connection import engine
+
+        with engine.connect() as conn:
+            conn.execute(text("SELECT 1"))
+        return True
+    except Exception:
+        return False
+
+
+DATABASE_AVAILABLE = _database_available()
+
+
+def pytest_collection_modifyitems(config, items):
+    if DATABASE_AVAILABLE:
+        return
+    skip = pytest.mark.skip(reason="database not reachable (DATABASE_URL in .env)")
+    for item in items:
+        if "db" in item.keywords:
+            item.add_marker(skip)
+
+
+def make_user(role: str, user_id: str | None = None) -> UserContext:
+    """A signed-in user with the role's real permissions."""
+
+    return UserContext(
+        user_id=user_id or f"{TEST_USER_PREFIX}{role}",
+        role=role,
+        permissions=frozenset(permissions_for_role(role)),
+        username=f"{TEST_USER_PREFIX}{role}",
+        email="",
+        department=None,
+        branch_id=None,
+    )
+
+
+@pytest.fixture
+def cleanup_test_rows():
+    """Remove conversations and audit rows written by test users."""
+
+    yield
+    if not DATABASE_AVAILABLE:
+        return
+    from app.database.connection import engine
+
+    with engine.begin() as conn:
+        conn.execute(
+            text("DELETE FROM app_conversations WHERE user_id LIKE :p"),
+            {"p": f"{TEST_USER_PREFIX}%"},
+        )
+        conn.execute(
+            text("DELETE FROM app_audit_log WHERE user_id LIKE :p OR username LIKE :p"),
+            {"p": f"{TEST_USER_PREFIX}%"},
+        )

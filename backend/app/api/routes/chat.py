@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from sse_starlette.sse import EventSourceResponse
 
 from app.api.deps import get_chat_service, get_current_user
+from app.api.rate_limit import chat_limiter, chat_rate_limit
 from app.auth.context import UserContext
 from app.api.schemas.chat import (
     ChatRequest,
@@ -29,7 +30,7 @@ CONVERSATION_NOT_FOUND = "Conversation not found."
 @router.post("/chat", response_model=ChatResponse)
 async def chat(
     request: ChatRequest,
-    user: UserContext = Depends(get_current_user),
+    user: UserContext = Depends(chat_rate_limit),
     service: ChatService = Depends(get_chat_service),
 ):
     """Ask a question and wait for the complete answer."""
@@ -65,6 +66,11 @@ async def chat_stream(
     so the client can show which agents are running meanwhile.
     """
 
+    # The rate-limit slot is held until the stream ends (or the client
+    # disconnects), not just until this function returns.
+    limiter_key = str(user.user_id)
+    await chat_limiter.acquire(limiter_key)
+
     stream = service.chat_stream(
         user=user,
         message=request.message,
@@ -76,14 +82,22 @@ async def chat_stream(
     try:
         first_event = await stream.__anext__()
     except ConversationNotFoundError:
+        await chat_limiter.release(limiter_key)
         raise HTTPException(status_code=404, detail=CONVERSATION_NOT_FOUND)
+    except BaseException:
+        await chat_limiter.release(limiter_key)
+        raise
 
     async def events():
-        event, data = first_event
-        yield {"event": event, "data": json.dumps(data, default=str)}
-
-        async for event, data in stream:
+        try:
+            event, data = first_event
             yield {"event": event, "data": json.dumps(data, default=str)}
+
+            async for event, data in stream:
+                yield {"event": event, "data": json.dumps(data, default=str)}
+        finally:
+            await stream.aclose()
+            await chat_limiter.release(limiter_key)
 
     return EventSourceResponse(events())
 

@@ -1,0 +1,314 @@
+"""End-to-end chat tests with the language models replaced.
+
+Real: the FastAPI app, auth dependencies, rate limiter, ChatService,
+the supervisor graph (routing validation, RBAC plan filtering, agent
+dispatch, synthesis, finalize) and conversation storage.
+
+Replaced: the supervisor's routing model (scripted RoutingDecisions),
+the synthesis model, and the domain agents (they record the input they
+receive and answer with a fixed text). Checkpoints are kept in memory;
+conversation rows go to the real database, so these are `db` tests.
+"""
+
+import json
+from contextlib import asynccontextmanager
+
+import pytest
+from fastapi.testclient import TestClient
+from langchain_core.messages import AIMessage
+from langchain_core.runnables import RunnableLambda
+from langgraph.checkpoint.memory import InMemorySaver
+
+from app.agents import supervisor
+from app.agents.supervisor import RoutingDecision
+from app.api.deps import get_current_user
+from app.api.rate_limit import chat_limiter
+from app.main import create_app
+from app.orchestration.supervisor_graph import DOMAIN_NAMES, build_supervisor_graph
+from app.services.chat_service import ChatService
+from tests.conftest import make_user
+
+
+pytestmark = pytest.mark.db
+
+
+def decision(agents, strategy="single", order=None, **overrides) -> RoutingDecision:
+    fields = {
+        "standalone_query": overrides.pop("standalone_query", "question"),
+        "needs_clarification": False,
+        "clarification_question": None,
+        "supported": True,
+        "selected_agents": agents,
+        "execution_strategy": strategy,
+        "execution_order": order or [],
+        "reasoning": "test plan",
+        "unsupported_response": None,
+        "agent_tasks": {agent: f"{agent} task" for agent in agents},
+    }
+    fields.update(overrides)
+    return RoutingDecision(**fields)
+
+
+# What the scripted router answers, by keyword in the user's message.
+ROUTES = {
+    "annual leave": decision(["knowledge"]),
+    "invoice totals": decision(["finance"]),
+    "revenue and payments": decision(["sales", "finance"], "parallel"),
+    "revenue and stock": decision(["sales", "inventory"], "parallel"),
+    "revenue please": decision(
+        [], strategy="single",
+        needs_clarification=True,
+        clarification_question="Which period should I use?",
+    ),
+    "weather": decision(
+        [], supported=False,
+        unsupported_response="I can only help with NEXORA business questions.",
+    ),
+    "broken agent": decision(["inventory"]),
+}
+
+
+class Recorder:
+    def __init__(self):
+        self.router_inputs: list[dict] = []
+        self.agent_inputs: dict[str, list[dict]] = {}
+        self.synthesis_calls = 0
+
+
+@pytest.fixture
+def recorder(monkeypatch):
+    rec = Recorder()
+
+    async def route(inputs):
+        rec.router_inputs.append(inputs)
+        query = inputs["query"].lower()
+        for keyword, routed in ROUTES.items():
+            if keyword in query:
+                return routed
+        raise RuntimeError("no scripted route")
+
+    async def synthesize(inputs):
+        rec.synthesis_calls += 1
+        return AIMessage(content="Combined answer from several agents.")
+
+    monkeypatch.setattr(supervisor, "supervisor_chain", RunnableLambda(route))
+    monkeypatch.setattr(supervisor, "synthesis_chain", RunnableLambda(synthesize))
+    return rec
+
+
+def fake_agent(name: str, rec: Recorder):
+    async def run(agent_input):
+        rec.agent_inputs.setdefault(name, []).append(agent_input)
+        # The "broken agent" route makes the agent fail like a real
+        # database outage would.
+        if "broken" in rec.router_inputs[-1]["query"]:
+            raise RuntimeError("psycopg.OperationalError: connection to server at 10.0.0.5 failed")
+        result = {"answer": f"{name} answer", "status": "completed"}
+        if name == "knowledge":
+            result["sources"] = [{
+                "document_name": "Leave_Policy.pdf",
+                "source_path": "nexora_internal/hr/Leave_Policy.pdf",
+                "page_number": 1,
+                "category": "hr",
+            }]
+        return {"domain_results": {name: result}}
+
+    return RunnableLambda(run)
+
+
+@pytest.fixture
+def client(recorder, cleanup_test_rows):
+    graph = build_supervisor_graph(
+        {name: fake_agent(name, recorder) for name in DOMAIN_NAMES},
+        checkpointer=InMemorySaver(),
+    )
+
+    @asynccontextmanager
+    async def lifespan(app):
+        app.state.chat_service = ChatService(graph=graph, checkpointer=graph.checkpointer)
+        yield
+
+    app = create_app(lifespan)
+    chat_limiter.reset()
+
+    with TestClient(app) as test_client:
+        test_client.app = app
+        yield test_client
+
+    chat_limiter.reset()
+
+
+def sign_in(client, role: str):
+    user = make_user(role)
+    client.app.dependency_overrides[get_current_user] = lambda: user
+    return user
+
+
+def ask(client, message, conversation_id=None):
+    body = {"message": message}
+    if conversation_id:
+        body["conversation_id"] = conversation_id
+    return client.post("/api/v1/chat", json=body)
+
+
+# --- Tests -------------------------------------------------------------------
+
+def test_knowledge_question_answered_with_sources(client, recorder):
+    sign_in(client, "hr")
+    response = ask(client, "How many days of annual leave do I get?")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["answer"] == "knowledge answer"
+    assert body["agents"] == ["knowledge"]
+    assert body["sources"][0]["document_name"] == "Leave_Policy.pdf"
+    assert response.headers["x-request-id"]
+
+    # The agent got the routed task and the caller's trusted identity.
+    agent_input = recorder.agent_inputs["knowledge"][0]
+    assert agent_input["task"] == "knowledge task"
+    assert agent_input["role"] == "hr"
+
+
+def test_conversation_history_list_and_delete(client, recorder):
+    sign_in(client, "hr")
+    first = ask(client, "annual leave days?").json()
+    conversation_id = first["conversation_id"]
+
+    second = ask(client, "and annual leave carry over?", conversation_id).json()
+    assert second["conversation_id"] == conversation_id
+    # The router saw the first turn as history.
+    assert "knowledge answer" in recorder.router_inputs[-1]["history"]
+
+    listed = client.get("/api/v1/conversations").json()
+    assert conversation_id in [c["id"] for c in listed]
+
+    messages = client.get(f"/api/v1/conversations/{conversation_id}/messages").json()
+    assert [m["role"] for m in messages] == ["user", "assistant", "user", "assistant"]
+
+    assert client.delete(f"/api/v1/conversations/{conversation_id}").status_code == 204
+    missing = client.get(f"/api/v1/conversations/{conversation_id}/messages")
+    assert missing.status_code == 404
+    assert missing.json()["error"]["code"] == "not_found"
+
+
+def test_conversation_belongs_to_its_owner(client):
+    sign_in(client, "hr")
+    conversation_id = ask(client, "annual leave days?").json()["conversation_id"]
+
+    sign_in(client, "sales")
+    assert client.get(f"/api/v1/conversations/{conversation_id}/messages").status_code == 404
+    assert ask(client, "annual leave again", conversation_id).status_code == 404
+    assert client.delete(f"/api/v1/conversations/{conversation_id}").status_code == 404
+
+
+def test_denied_domain_never_runs(client, recorder):
+    sign_in(client, "hr")
+    body = ask(client, "Show invoice totals for March 2017").json()
+
+    assert "finance" not in recorder.agent_inputs
+    assert body["agents"] == []
+    assert "access" in body["answer"].lower()
+
+
+def test_partial_access_runs_allowed_agent_and_notes_the_rest(client, recorder):
+    sign_in(client, "sales")
+    body = ask(client, "Show revenue and payments for January 2017").json()
+
+    assert body["agents"] == ["sales"]
+    assert "finance" not in recorder.agent_inputs
+    assert body["answer"].startswith("sales answer")
+    assert "finance" in body["answer"].lower()
+
+
+def test_parallel_agents_are_synthesized(client, recorder):
+    sign_in(client, "admin")
+    body = ask(client, "Show revenue and stock for Kochi in January 2017").json()
+
+    assert set(body["agents"]) == {"sales", "inventory"}
+    assert body["agent_status"] == {"sales": "completed", "inventory": "completed"}
+    assert recorder.synthesis_calls == 1
+    assert body["answer"] == "Combined answer from several agents."
+
+
+def test_clarification_then_follow_up(client, recorder):
+    sign_in(client, "admin")
+    body = ask(client, "Show me revenue please").json()
+
+    assert body["needs_clarification"] is True
+    assert body["answer"] == "Which period should I use?"
+    assert recorder.agent_inputs == {}
+
+
+def test_unsupported_request(client, recorder):
+    sign_in(client, "admin")
+    body = ask(client, "What is the weather in Kochi?").json()
+
+    assert body["agents"] == []
+    assert "NEXORA business questions" in body["answer"]
+
+
+def test_routing_failure_is_answered_gracefully(client):
+    sign_in(client, "admin")
+    response = ask(client, "something the router cannot handle")
+
+    assert response.status_code == 200
+    assert response.json()["answer"] == supervisor.ROUTING_FAILURE_RESPONSE
+
+
+def test_agent_failure_does_not_leak_internals(client):
+    sign_in(client, "admin")
+    body = ask(client, "broken agent question").json()
+
+    assert body["agent_status"] == {"inventory": "failed"}
+    serialized = json.dumps(body)
+    assert "10.0.0.5" not in serialized
+    assert "OperationalError" not in serialized
+    assert body["answer"]
+
+
+def test_stream_reports_progress(client):
+    sign_in(client, "admin")
+    with client.stream(
+        "POST",
+        "/api/v1/chat/stream",
+        json={"message": "Show revenue and stock for Kochi in January 2017"},
+    ) as response:
+        assert response.status_code == 200
+        events = [
+            line.split(":", 1)[1].strip()
+            for line in response.iter_lines()
+            if line.startswith("event:")
+        ]
+
+    assert events[0] == "conversation"
+    assert "plan" in events
+    assert events.count("agent") == 2
+    assert events[-1] == "answer"
+
+
+def test_chat_rate_limit(client, monkeypatch):
+    sign_in(client, "admin")
+    monkeypatch.setattr(chat_limiter, "per_minute", 2)
+
+    assert ask(client, "annual leave 1").status_code == 200
+    assert ask(client, "annual leave 2").status_code == 200
+    limited = ask(client, "annual leave 3")
+
+    assert limited.status_code == 429
+    assert limited.json()["error"]["code"] == "rate_limited"
+    assert int(limited.headers["retry-after"]) >= 1
+
+    # Another user is not affected.
+    sign_in(client, "hr")
+    assert ask(client, "annual leave 4").status_code == 200
+
+
+def test_validation_error_shape(client):
+    sign_in(client, "admin")
+    response = client.post("/api/v1/chat", json={"message": ""})
+
+    assert response.status_code == 422
+    error = response.json()["error"]
+    assert error["code"] == "validation_error"
+    assert error["details"][0]["field"] == "body.message"

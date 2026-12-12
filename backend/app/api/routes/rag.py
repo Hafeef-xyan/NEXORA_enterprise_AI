@@ -1,9 +1,12 @@
 
+import asyncio
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from app.api.deps import require_permission
+from app.api.rate_limit import chat_rate_limit
+from app.core.config import settings
 from app.auth.context import UserContext
 from app.auth.rbac import KNOWLEDGE_READ
 from app.services import audit_service
@@ -37,18 +40,34 @@ def get_rag_service(request: Request) -> RAGService:
 
 
 @router.post("/query", response_model=RAGQueryResponse)
-def query_rag(
+async def query_rag(
     request: RAGQueryRequest,
     user: UserContext = Depends(require_permission(KNOWLEDGE_READ)),
+    _limited: UserContext = Depends(chat_rate_limit),
     service: RAGService = Depends(get_rag_service),
 ):
     """Search company documents directly (without the supervisor).
 
-    Only documents the caller may read are searched.
+    Only documents the caller may read are searched. Shares the chat
+    rate limit, since it also runs the answer model.
     """
 
     try:
-        result = service.query(request.query, user.permissions)
+        result = await asyncio.wait_for(
+            service.aquery(request.query, user.permissions),
+            timeout=settings.RAG_REQUEST_TIMEOUT_SECONDS,
+        )
+    except asyncio.TimeoutError:
+        audit_service.record_event(
+            action="knowledge_search",
+            status=audit_service.FAILURE,
+            user=user,
+            detail={"query": request.query, "via": "rag_endpoint", "error": "timeout"},
+        )
+        raise HTTPException(
+            status_code=504,
+            detail="The document search took too long. Please try again.",
+        )
     except Exception:
         logger.exception("RAG query failed")
         audit_service.record_event(

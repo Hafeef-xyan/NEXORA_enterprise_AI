@@ -1,39 +1,54 @@
 import asyncio
 import logging
-from contextlib import AsyncExitStack, asynccontextmanager
+from collections.abc import AsyncIterator, Callable
+from contextlib import AbstractAsyncContextManager, AsyncExitStack, asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
-from app.agents.domain_agent import build_domain_agents
-from app.agents.knowledge_agent import KNOWLEDGE_DOMAIN, build_knowledge_agent
-from app.agents.mcp_tools import build_all_domain_tools
+from app.api.errors import register_error_handlers
+from app.api.middleware import RequestContextMiddleware
 from app.api.routes import admin, auth, chat, data, health, rag
-from app.auth.security import check_auth_configuration
 from app.core.config import settings
-from app.database.models import create_app_tables
-from app.mcp.client import MCPClient
-from app.orchestration.checkpointer import create_checkpointer
-from app.orchestration.supervisor_graph import build_supervisor_graph
-from app.rag.vector_store import initialize_vector_store
-from app.services.chat_service import ChatService
-from app.services.rag_service import RAGService
+from app.core.logging import setup_logging
+from app.core.tracing import configure_tracing
 
 
 logger = logging.getLogger(__name__)
 
+API_PREFIX = "/api/v1"
+
+Lifespan = Callable[[FastAPI], AbstractAsyncContextManager[None]]
+
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
+async def runtime_lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Build the agent runtime once at startup and close it on shutdown.
 
     Startup order matters: the MCP server must be connected before its
     tools are discovered, the tools before the agents, and the agents
     and checkpointer before the supervisor graph. AsyncExitStack closes
     whatever was opened, in reverse order, even if startup fails midway.
+
+    Imports are local so tests can build the app (create_app with a
+    fake lifespan) without loading models or starting the MCP server.
     """
+
+    from app.agents.domain_agent import build_domain_agents
+    from app.agents.knowledge_agent import KNOWLEDGE_DOMAIN, build_knowledge_agent
+    from app.agents.mcp_tools import build_all_domain_tools
+    from app.auth.security import check_auth_configuration
+    from app.database.models import create_app_tables
+    from app.mcp.client import MCPClient
+    from app.orchestration.checkpointer import create_checkpointer
+    from app.orchestration.supervisor_graph import build_supervisor_graph
+    from app.rag.vector_store import initialize_vector_store
+    from app.services.chat_service import ChatService
+    from app.services.rag_service import RAGService
 
     # Refuse to start without a usable JWT secret.
     check_auth_configuration()
+    configure_tracing()
 
     async with AsyncExitStack() as stack:
         create_app_tables()
@@ -74,29 +89,48 @@ async def lifespan(app: FastAPI):
 
         app.state.chat_service = None
         app.state.rag_service = None
+        app.state.mcp_client = None
         logger.info("NEXORA agent runtime stopping")
 
 
-app = FastAPI(
-    title=settings.APP_NAME,
-    version=settings.APP_VERSION,
-    debug=settings.DEBUG,
-    lifespan=lifespan
-)
+def create_app(lifespan: Lifespan = runtime_lifespan) -> FastAPI:
+    app = FastAPI(
+        title=settings.APP_NAME,
+        version=settings.APP_VERSION,
+        debug=settings.DEBUG,
+        lifespan=lifespan,
+    )
+
+    register_error_handlers(app)
+
+    # Middleware added later wraps the earlier ones. CORS is outermost,
+    # so even the 500 produced by RequestContextMiddleware carries CORS
+    # headers and the browser can read it.
+    app.add_middleware(RequestContextMiddleware)
+    # Bearer tokens, not cookies, so credentials are not needed.
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.CORS_ORIGINS,
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
+        expose_headers=["X-Request-ID", "Retry-After"],
+    )
+
+    for router in (health.router, auth.router, chat.router, rag.router, data.router, admin.router):
+        app.include_router(router, prefix=API_PREFIX)
+
+    @app.get("/", include_in_schema=False)
+    def root():
+        return {
+            "message": "Welcome to NEXORA Enterprise AI Platform",
+            "version": settings.APP_VERSION,
+            "api": API_PREFIX,
+            "docs": "/docs",
+        }
+
+    return app
 
 
-app.include_router(health.router)
-app.include_router(data.router)
-app.include_router(auth.router, prefix="/api/v1")
-app.include_router(rag.router, prefix="/api/v1")
-app.include_router(chat.router, prefix="/api/v1")
-app.include_router(admin.router, prefix="/api/v1")
-
-
-@app.get("/")
-def root():
-
-    return {
-        "message": "Welcome to NEXORA Enterprise AI Platform",
-        "version": settings.APP_VERSION
-    }
+setup_logging(settings.LOG_LEVEL, settings.LOG_JSON)
+app = create_app()
