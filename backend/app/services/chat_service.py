@@ -53,6 +53,7 @@ def _summarize_turn(conversation_id: str, state: dict[str, Any]) -> dict[str, An
     """The public result of one chat turn, taken from the final graph state."""
 
     plan = state.get("execution_plan") or {}
+    knowledge = (state.get("domain_results") or {}).get("knowledge") or {}
 
     return {
         "conversation_id": conversation_id,
@@ -62,6 +63,8 @@ def _summarize_turn(conversation_id: str, state: dict[str, Any]) -> dict[str, An
         "agent_status": dict(state.get("agent_status") or {}),
         "errors": dict(state.get("errors") or {}),
         "needs_clarification": bool(state.get("pending_clarification")),
+        # Documents behind the knowledge agent's part of the answer.
+        "sources": list(knowledge.get("sources") or []),
     }
 
 

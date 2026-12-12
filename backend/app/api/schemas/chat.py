@@ -17,6 +17,15 @@ class ChatRequest(BaseModel):
     )
 
 
+class DocumentSource(BaseModel):
+    """A company document page used for the answer."""
+
+    document_name: str | None
+    source_path: str | None
+    page_number: int | None
+    category: str | None
+
+
 class ChatResponse(BaseModel):
     conversation_id: str
     answer: str
@@ -25,6 +34,7 @@ class ChatResponse(BaseModel):
     agent_status: dict[str, str]
     errors: dict[str, str]
     needs_clarification: bool
+    sources: list[DocumentSource] = []
 
 
 class ConversationSummary(BaseModel):

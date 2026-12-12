@@ -1,7 +1,22 @@
+import re
+
 from langchain_core.output_parsers import StrOutputParser
 from langchain_core.runnables import Runnable
 
 from app.rag.generation.prompt import ANSWER_PROMPT
+
+
+NO_CONTEXT_ANSWER = (
+    "I couldn't find this in the company documents you have access to."
+)
+
+# Tags that wrap untrusted text in the prompt. Removed from documents
+# and questions so they cannot close a section early.
+_DATA_TAG = re.compile(r"</?\s*(documents|question)\s*>", re.IGNORECASE)
+
+
+def _strip_tags(value: str) -> str:
+    return _DATA_TAG.sub("", value)
 
 
 class AnswerGenerator:
@@ -15,24 +30,21 @@ class AnswerGenerator:
             | StrOutputParser()
         )
 
-    def generate(
-        self,
-        question: str,
-        context: str,
-    ) -> str:
+    def _inputs(self, question: str, context: str) -> dict:
+        return {
+            "question": _strip_tags(question),
+            "context": _strip_tags(context),
+        }
 
+    def generate(self, question: str, context: str) -> str:
         if not context.strip():
-            return (
-                "I couldn't find sufficient information "
-                "in the available company documents "
-                "to answer this question."
-            )
+            return NO_CONTEXT_ANSWER
 
-        answer = self.chain.invoke(
-            {
-                "question": question,
-                "context": context,
-            }
-        )
+        return self.chain.invoke(self._inputs(question, context)).strip()
 
+    async def agenerate(self, question: str, context: str) -> str:
+        if not context.strip():
+            return NO_CONTEXT_ANSWER
+
+        answer = await self.chain.ainvoke(self._inputs(question, context))
         return answer.strip()

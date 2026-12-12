@@ -15,14 +15,19 @@ code at several layers; the language model never decides access:
 An unknown role gets no permissions.
 """
 
-# Domain data, one per domain agent.
+# Domain data, one per data agent. domain_permission() maps each
+# supervisor agent (including "knowledge") to its permission.
 SALES_READ = "sales:read"
 FINANCE_READ = "finance:read"
 OPERATIONS_READ = "operations:read"
 INVENTORY_READ = "inventory:read"
 
-# Company documents through RAG.
+# Company documents through RAG. knowledge:read opens the knowledge
+# agent and company-wide documents; department documents also need
+# that department's data permission (see app/rag/access.py).
 KNOWLEDGE_READ = "knowledge:read"
+# Documents in folders not yet classified (administrators only).
+KNOWLEDGE_RESTRICTED = "knowledge:restricted"
 
 # Customer and vendor contact details (email, phone) in tool results.
 PII_READ = "pii:read"
@@ -38,6 +43,7 @@ ALL_PERMISSIONS = frozenset(
         OPERATIONS_READ,
         INVENTORY_READ,
         KNOWLEDGE_READ,
+        KNOWLEDGE_RESTRICTED,
         PII_READ,
         DATA_READ,
         AUDIT_READ,

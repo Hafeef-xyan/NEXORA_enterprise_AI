@@ -1,72 +1,94 @@
+"""Question answering over company documents, limited to what the user may read.
 
-from pathlib import Path
+Built once at startup (it loads the embedding and reranker models) and
+shared by the /rag/query endpoint and the knowledge agent.
+"""
 
-from app.core.llms import rag_generation_llm
-from app.rag.retrieval.pipeline import RetrievalPipeline
+import asyncio
+from collections.abc import Iterable
+from typing import Any
+
+from app.llm.factory import get_llm
 from app.rag.generation.answer_generator import AnswerGenerator
 from app.rag.generation.pipeline import GenerationPipeline
+from app.rag.retrieval.pipeline import RetrievalPipeline
 
 
-class RAGService:
+def _unique_sources(sources: list[dict]) -> list[dict]:
+    """One entry per document page, in ranking order."""
 
-    def __init__(self, top_k: int = 5):
+    seen = set()
+    unique = []
 
-        # Initialize retrieval pipeline
-        self.retrieval_pipeline = RetrievalPipeline(
-            top_k=top_k
-        )
+    for source in sources:
+        key = (source.get("source_path"), source.get("page_number"))
 
-
-        # Initialize answer generator
-        answer_generator = AnswerGenerator(
-            llm=rag_generation_llm
-        )
-
-        # Initialize generation pipeline
-        self.generation_pipeline = GenerationPipeline(
-            answer_generator=answer_generator
-        )
-
-    def query(self, query: str) -> dict:
-
-        # Step 1: Retrieve and rerank documents
-        result = self.retrieval_pipeline.run(query)
-
-        documents = result["documents"]
-
-        # Step 2: Generate answer using retrieved documents
-        answer = self.generation_pipeline.run(
-            question=query,
-            documents=documents,
-        )
-
-        # Step 3: Prepare source information
-        sources = []
-
-        for source in result["sources"]:
-
-            source_path = (
-                source.get("source_path") or source.get("source")
-            )
-
-            document_name = source.get("document_name") or (
-                Path(str(source_path).replace("\\", "/")).name
-                if source_path
-                else None
-            )
-
-            sources.append(
+        if key not in seen:
+            seen.add(key)
+            unique.append(
                 {
-                    "document_name": document_name,
-                    "source_path": source_path,
+                    "document_name": source.get("document_name"),
+                    "source_path": source.get("source_path"),
                     "page_number": source.get("page_number"),
                     "category": source.get("category"),
                 }
             )
 
+    return unique
+
+
+class RAGService:
+
+    def __init__(self, top_k: int = 5):
+        self.retrieval_pipeline = RetrievalPipeline(top_k=top_k)
+        self.generation_pipeline = GenerationPipeline(
+            answer_generator=AnswerGenerator(llm=get_llm("rag"))
+        )
+
+    def retrieve(self, query: str, permissions: Iterable[str]) -> dict:
+        return self.retrieval_pipeline.run(query, permissions)
+
+    @staticmethod
+    def _result(query: str, retrieved: dict, answer: str) -> dict[str, Any]:
         return {
             "query": query,
             "answer": answer,
-            "retrieved_count": len(documents),
-            "sources": sources,
+            "retrieved_count": len(retrieved["documents"]),
+            "sources": _unique_sources(retrieved["sources"]),
         }
+
+    def query(
+        self,
+        query: str,
+        permissions: Iterable[str],
+        question: str | None = None,
+    ) -> dict[str, Any]:
+        """Retrieve with `query` and answer `question` (default: the query)."""
+
+        retrieved = self.retrieve(query, permissions)
+        answer = self.generation_pipeline.run(
+            question=question or query,
+            documents=retrieved["documents"],
+        )
+
+        return self._result(query, retrieved, answer)
+
+    async def aquery(
+        self,
+        query: str,
+        permissions: Iterable[str],
+        question: str | None = None,
+    ) -> dict[str, Any]:
+        """Async version. Retrieval (models, blocking SQL) runs in a thread."""
+
+        retrieved = await asyncio.to_thread(
+            self.retrieve,
+            query,
+            list(permissions),
+        )
+        answer = await self.generation_pipeline.arun(
+            question=question or query,
+            documents=retrieved["documents"],
+        )
+
+        return self._result(query, retrieved, answer)

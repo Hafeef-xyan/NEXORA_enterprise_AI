@@ -1,9 +1,11 @@
+import asyncio
 import logging
 from contextlib import AsyncExitStack, asynccontextmanager
 
 from fastapi import FastAPI
 
 from app.agents.domain_agent import build_domain_agents
+from app.agents.knowledge_agent import KNOWLEDGE_DOMAIN, build_knowledge_agent
 from app.agents.mcp_tools import build_all_domain_tools
 from app.api.routes import admin, auth, chat, data, health, rag
 from app.auth.security import check_auth_configuration
@@ -12,7 +14,9 @@ from app.database.models import create_app_tables
 from app.mcp.client import MCPClient
 from app.orchestration.checkpointer import create_checkpointer
 from app.orchestration.supervisor_graph import build_supervisor_graph
+from app.rag.vector_store import initialize_vector_store
 from app.services.chat_service import ChatService
+from app.services.rag_service import RAGService
 
 
 logger = logging.getLogger(__name__)
@@ -44,12 +48,20 @@ async def lifespan(app: FastAPI):
         tools_by_domain = await build_all_domain_tools(mcp_client)
         domain_agents = build_domain_agents(tools_by_domain)
 
+        # Company documents: check the chunk table (fails on an old
+        # layout without access columns), then load the embedding and
+        # reranker models once. Blocking work, so it runs in a thread.
+        await asyncio.to_thread(initialize_vector_store)
+        rag_service = await asyncio.to_thread(RAGService)
+        domain_agents[KNOWLEDGE_DOMAIN] = build_knowledge_agent(rag_service)
+
         supervisor_graph = build_supervisor_graph(
             domain_agents,
             checkpointer=checkpointer,
         )
 
         app.state.mcp_client = mcp_client
+        app.state.rag_service = rag_service
         app.state.supervisor_graph = supervisor_graph
         app.state.chat_service = ChatService(
             graph=supervisor_graph,
@@ -61,6 +73,7 @@ async def lifespan(app: FastAPI):
         yield
 
         app.state.chat_service = None
+        app.state.rag_service = None
         logger.info("NEXORA agent runtime stopping")
 
 

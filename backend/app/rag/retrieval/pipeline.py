@@ -1,3 +1,4 @@
+from collections.abc import Iterable
 from pathlib import Path
 
 from app.rag.retrieval.retriever import DocumentRetriever
@@ -26,8 +27,8 @@ class RetrievalPipeline:
     def __init__(self, top_k: int = 5):
         self.retriever = DocumentRetriever(top_k=top_k)
 
-    def run(self, query: str) -> dict:
-        documents = self.retriever.retrieve(query)
+    def run(self, query: str, permissions: Iterable[str]) -> dict:
+        documents = self.retriever.retrieve(query, permissions)
 
         context = "\n\n".join(
             document.page_content

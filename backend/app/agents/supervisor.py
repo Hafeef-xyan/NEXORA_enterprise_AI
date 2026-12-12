@@ -39,6 +39,7 @@ Domain = Literal[
     "finance",
     "operations",
     "inventory",
+    "knowledge",
 ]
 
 SUPERVISOR_SYSTEM_PROMPT = """
@@ -51,20 +52,27 @@ and select the domain agents required to answer it.
 Available domain agents:
 
 1. sales
-   Handles sales transactions, revenue, sales summaries,
-   branch revenue, sales performance, and sales trends.
+   Sales orders and revenue: branch revenue, sales summaries,
+   order details, top-selling products, branch comparisons.
 
 2. finance
-   Handles financial records, expenses, costs, profit,
-   financial performance, and financial summaries.
+   Accounting records: account activity, invoices, bills,
+   payments and journal entries.
 
 3. operations
-   Handles operational performance, shipments, deliveries,
-   fulfillment, and operational KPIs.
+   Procurement and production: purchase orders, vendor
+   procurement, production orders and production summaries.
 
 4. inventory
-   Handles warehouse stock, available quantities,
-   inventory levels, stock movements, and reorder levels.
+   Warehouse stock: current stock levels, stock per product or
+   warehouse, inventory transactions and stock movements.
+
+5. knowledge
+   Company documents: policies, SOPs, procedures and the employee
+   handbook (for example leave, attendance, expense claims, travel,
+   refunds and returns, purchase approval, stock audits, IT security,
+   code of conduct). Use it for "what is the policy / procedure /
+   rule" questions, not for numbers from business data.
 
 Routing rules:
 
@@ -103,6 +111,13 @@ Agents: operations, inventory
 User: Give me a complete business performance report.
 Agents: sales, finance, operations, inventory
 
+User: How many days of annual leave do employees get?
+Agents: knowledge
+
+User: What is the refund procedure, and how many orders were
+refunded in January 2017?
+Agents: knowledge, sales
+
 User: What is the weather in Kochi?
 Agents: none
 
@@ -126,6 +141,13 @@ Execution strategy:
 
 For every selected agent, provide a separate focused task in agent_tasks.
 Each task must describe only that agent's responsibility, not the entire user request.
+
+The knowledge task is used to search the documents and is answered
+directly, so write it as the user's own question about policy or
+procedure, self-contained, keeping the user's key words. Do not turn it
+into an instruction about documents.
+- Good: "How many days of annual leave do employees get?"
+- Bad: "Retrieve the leave policy document."
 
 For sequential requests, describe the dependency explicitly.
 For example, if Sales must identify products before Inventory checks stock:
@@ -152,6 +174,8 @@ Clarification:
 - Current-state questions (current stock, available quantity,
   inventory summary) and lookups by ID (order, purchase order,
   journal entry) do not need a time period.
+- Questions about policies and procedures (knowledge) never need a
+  time period.
 - Example: "Show me the revenue of the Kochi branch." needs
   clarification: ask for the period.
 - Example: "Show me the available stock in the Kochi warehouse."
@@ -690,9 +714,9 @@ async def route_request(
                 decision.unsupported_response
                 or (
                     "I can help with NEXORA's sales, finance, "
-                    "operations, and inventory information. "
-                    "Please ask a question related to one "
-                    "of these business domains."
+                    "operations and inventory data, and with "
+                    "company policies and procedures. Please ask "
+                    "a question about one of these."
                 )
             ),
         }

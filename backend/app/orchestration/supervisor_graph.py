@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 from collections.abc import Mapping
 from typing import Any
 
@@ -20,6 +21,8 @@ from app.agents.supervisor import (
 
 
 
+logger = logging.getLogger(__name__)
+
 MAX_HANDOFFS = 3
 
 DOMAIN_NAMES = {
@@ -27,7 +30,11 @@ DOMAIN_NAMES = {
     "finance",
     "operations",
     "inventory",
+    "knowledge",
 }
+
+# The data agents. The API always adds "knowledge" too.
+REQUIRED_AGENTS = DOMAIN_NAMES - {"knowledge"}
 
 def build_agent_input(
     state: AgentState,
@@ -303,6 +310,10 @@ def run_sequential_agent(domain_agents):
                 task=task,
                 task_input=task_input,
             )
+            # The message carries the instructions above; "task" stays
+            # the supervisor's focused task (the knowledge agent
+            # searches with it).
+            agent_input["task"] = state["agent_tasks"][agent_name]
 
             result = await invoke_domain_agent(
                 agent,
@@ -390,11 +401,20 @@ def build_supervisor_graph(
     if checkpointer is None:
         checkpointer = MemorySaver()
 
-    if set(domain_agents) != DOMAIN_NAMES:
+    unknown = set(domain_agents) - DOMAIN_NAMES
+    missing = REQUIRED_AGENTS - set(domain_agents)
+
+    if unknown or missing:
         raise ValueError(
-            "Exactly four domain agents are required: "
-            "sales, finance, operations, inventory."
+            f"Invalid agents. Missing: {sorted(missing)}. "
+            f"Unknown: {sorted(unknown)}."
         )
+
+    if "knowledge" not in domain_agents:
+        # Scripts that only test the data agents may skip the
+        # knowledge agent (it loads large models). A request routed
+        # to it then fails like any unavailable agent.
+        logger.warning("Supervisor graph built without the knowledge agent")
 
     graph = StateGraph(AgentState)
 
