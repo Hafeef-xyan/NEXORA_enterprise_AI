@@ -60,6 +60,20 @@ def _numbers(text: str) -> set[str]:
     return {_normalize(match) for match in NUMBER.findall(text)}
 
 
+# Indian amount words: "13 lakh" in a question and "13,00,000" in the
+# answer are the same number.
+_INDIAN_UNITS = {"lakh": 100_000, "lakhs": 100_000, "crore": 10_000_000, "crores": 10_000_000}
+_AMOUNT_WORDS = re.compile(r"(\d+(?:\.\d+)?)\s*(lakhs?|crores?)\b", re.IGNORECASE)
+
+
+def _amount_words(text: str) -> set[str]:
+    values = set()
+    for number, unit in _AMOUNT_WORDS.findall(text):
+        value = float(number) * _INDIAN_UNITS[unit.lower()]
+        values.add(_normalize(f"{value:.2f}"))
+    return values
+
+
 def check_grounding(answer: str, sources: list[str], question: str = "") -> GroundingResult:
     """sources: the text of each source, in the order the model saw them."""
 
@@ -67,7 +81,8 @@ def check_grounding(answer: str, sources: list[str], question: str = "") -> Grou
     unknown = sorted(n for n in cited if not 1 <= n <= len(sources))
 
     claims = LIST_MARKER.sub(" ", REFERENCE.sub(" ", answer))
-    known = _numbers(" ".join(sources)) | _numbers(question)
+    everything = " ".join([*sources, question])
+    known = _numbers(everything) | _amount_words(everything)
     unsupported = sorted(
         {match for match in NUMBER.findall(claims) if _normalize(match) not in known}
     )

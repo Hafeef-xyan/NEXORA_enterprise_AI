@@ -1,5 +1,6 @@
 import hashlib
 import logging
+import re
 from pathlib import Path
 
 import pymupdf
@@ -73,9 +74,32 @@ def _render_table(rows: list[list[str | None]]) -> str:
     return "\n".join(lines)
 
 
+# The documents' generator draws the rupee sign with a ZapfDingbats
+# glyph whose character code is "I", so text extraction reads "₹3,00,000"
+# as "I3,00,000" (and a model then read it as 13,00,000). Restore it, but
+# only on pages that use that font and only before an amount.
+_RUPEE_GLYPH_FONT = "ZapfDingbats"
+_MISREAD_RUPEE = re.compile(r"(?<![A-Za-z0-9])I(?=\d{1,3}(?:,\d{2,3})+(?:\.\d+)?\b)")
+
+
+def _uses_symbol_font(page: pymupdf.Page) -> bool:
+    return any(_RUPEE_GLYPH_FONT in font[3] for font in page.get_fonts())
+
+
+def restore_rupee_signs(text: str) -> str:
+    return _MISREAD_RUPEE.sub("₹", text)
+
+
 def page_text(page: pymupdf.Page) -> str:
     """Page text in reading order, with tables rendered by _render_table."""
 
+    text = _page_text(page)
+    if _uses_symbol_font(page):
+        text = restore_rupee_signs(text)
+    return text
+
+
+def _page_text(page: pymupdf.Page) -> str:
     tables = page.find_tables().tables
 
     if not tables:

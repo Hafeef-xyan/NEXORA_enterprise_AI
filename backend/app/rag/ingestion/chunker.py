@@ -32,7 +32,7 @@ logger = logging.getLogger(__name__)
 
 # Part of every document's fingerprint: changing the chunking logic and
 # bumping this re-ingests all documents on the next run.
-CHUNKER_VERSION = "sections-v2-tables"
+CHUNKER_VERSION = "sections-v3-rupee"
 
 MAX_SECTION_CHARS = 1400
 SPLIT_CHUNK_SIZE = 1000
