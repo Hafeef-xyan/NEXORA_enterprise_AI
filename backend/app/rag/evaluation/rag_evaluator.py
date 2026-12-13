@@ -3,9 +3,16 @@
 Dataset: evaluation/datasets/rag_eval.json. Each item has a query and
 either
   - expected_sources (any of them is a correct source) and must_include
-    (groups of phrases; every group needs one phrase in the answer), or
+    (groups of phrases; every group needs one phrase in the answer),
+    optionally must_not_include (phrases the answer must not contain;
+    not for false premises, where a correct answer quotes the wrong
+    value to reject it - the judge grades those), or
   - "answerable": false, where the answer must say the information is
     not available instead of inventing one.
+Optional "reference" is the full correct answer, for the judge.
+
+Phrases with numbers match whole numbers only: "3,00,000" does not
+match inside "13,00,000" (it used to, which hid a wrong answer).
 
 Reported metrics:
   retrieval  hit@k (a correct source retrieved), MRR, chunk precision,
@@ -14,18 +21,24 @@ Reported metrics:
              its source runs the same search; any returned chunk the
              role may not read is a leak (must be 0)
   answers    fact accuracy on answerable questions, correct refusals on
-             unanswerable ones
+             unanswerable ones, forbidden phrases, and the runtime
+             grounding check (app/guardrails/grounding.py)
+  judge      with --judge: an LLM grades faithfulness to the sources and
+             correctness against the reference (judge.py)
 
 Run from the backend folder:
     python -m app.rag.evaluation.rag_evaluator                 # everything
     python -m app.rag.evaluation.rag_evaluator --retrieval-only
     python -m app.rag.evaluation.rag_evaluator --out report.json
     python -m app.rag.evaluation.rag_evaluator --from CO-09   # resume
+    python -m app.rag.evaluation.rag_evaluator --judge        # + LLM judge
+    python -m app.rag.evaluation.rag_evaluator --only HD      # one group
 """
 
 import argparse
 import json
 import logging
+import re
 import time
 from pathlib import Path
 
@@ -33,6 +46,7 @@ from sqlalchemy import text
 
 from app.auth.rbac import ALL_PERMISSIONS, ROLE_PERMISSIONS
 from app.database.connection import engine
+from app.guardrails.grounding import check_grounding
 from app.rag.vector_store import TABLE_NAME
 
 
@@ -58,6 +72,10 @@ REFUSAL_MARKERS = (
     "not provide",
     "no mention",
     "not address",
+    "not specify",
+    "does not specify",
+    "do not specify",
+    "not stated",
 )
 
 
@@ -88,10 +106,28 @@ def _names(documents) -> list[str]:
     return [document.metadata["document_name"].lower() for document in documents]
 
 
+def _phrase_pattern(phrase: str) -> re.Pattern:
+    """Case-insensitive phrase match; numbers only match whole numbers."""
+
+    pattern = re.escape(phrase.lower())
+    if phrase[:1].isdigit():
+        pattern = r"(?<![\d,.])" + pattern
+    if phrase[-1:].isdigit():
+        pattern += r"(?![\d]|[,.]\d)"
+    return re.compile(pattern)
+
+
+def _contains(answer: str, phrase: str) -> bool:
+    return bool(_phrase_pattern(phrase).search(answer.lower()))
+
+
 def _facts_ok(answer: str, groups: list[list[str]]) -> tuple[bool, list[list[str]]]:
-    lowered = answer.lower()
-    missing = [group for group in groups if not any(p.lower() in lowered for p in group)]
+    missing = [group for group in groups if not any(_contains(answer, p) for p in group)]
     return not missing, missing
+
+
+def _forbidden(answer: str, phrases: list[str]) -> list[str]:
+    return [phrase for phrase in phrases if _contains(answer, phrase)]
 
 
 def _is_refusal(answer: str) -> bool:
@@ -104,14 +140,24 @@ def evaluate(
     retrieval_only: bool,
     k: int,
     start_id: str | None = None,
+    judge: bool = False,
+    only: str | None = None,
 ) -> dict:
+    from app.rag.generation.context_formatter import format_context
     from app.services.rag_service import RAGService
 
     items = json.loads(dataset_path.read_text(encoding="utf-8"))
+    if only:
+        items = [item for item in items if item["id"].split("-")[0] == only]
     if start_id:
         ids = [item["id"] for item in items]
         items = items[ids.index(start_id):]
     service = RAGService(top_k=k)
+    grader = None
+    if judge and not retrieval_only:
+        from app.rag.evaluation.judge import Judge
+
+        grader = Judge()
     doc_permissions = _document_permissions()
     results = []
 
@@ -165,10 +211,28 @@ def evaluate(
 
             if answerable:
                 ok, missing = _facts_ok(answer, item.get("must_include", []))
-                result["facts_ok"] = ok
+                forbidden = _forbidden(answer, item.get("must_not_include", []))
+                result["facts_ok"] = ok and not forbidden
                 result["missing_facts"] = missing
+                result["forbidden_found"] = forbidden
             else:
                 result["refused"] = _is_refusal(answer)
+
+            # The same check the live API runs on every document answer.
+            grounding = check_grounding(
+                answer,
+                [document.page_content for document in retrieved["documents"]],
+                item["query"],
+            )
+            result["grounded"] = grounding.grounded
+            result["grounding"] = grounding.as_dict()
+
+            if grader is not None and answer:
+                try:
+                    verdict = grader.grade(item, format_context(retrieved["documents"]), answer)
+                    result["judge"] = verdict.model_dump()
+                except Exception as exc:
+                    result["judge_error"] = f"{type(exc).__name__}: {exc}"[:300]
 
         result["seconds"] = round(time.perf_counter() - started, 1)
         results.append(result)
@@ -185,9 +249,22 @@ def _print_item(result: dict) -> None:
         if result.get("access_leaks"):
             flags.append(f"LEAK {result['access_leaks']}")
         if "facts_ok" in result:
-            flags.append("facts ok" if result["facts_ok"] else f"FACTS MISSING {result['missing_facts']}")
+            if result["facts_ok"]:
+                flags.append("facts ok")
+            elif result.get("forbidden_found"):
+                flags.append(f"FORBIDDEN {result['forbidden_found']}")
+            else:
+                flags.append(f"FACTS MISSING {result['missing_facts']}")
     elif "refused" in result:
         flags.append("refused ok" if result["refused"] else "DID NOT REFUSE")
+    if result.get("grounded") is False:
+        flags.append("UNGROUNDED")
+    if "judge" in result:
+        verdict = result["judge"]
+        flags.append(
+            "judge " + ("faithful" if verdict["faithful"] else "UNFAITHFUL")
+            + "/" + ("correct" if verdict["correct"] else "WRONG")
+        )
 
     print(f"{result['id']:6} {' | '.join(flags):40} {result['retrieved'][:3]}", flush=True)
 
@@ -216,6 +293,17 @@ def _summarize(results: list[dict], k: int, retrieval_only: bool) -> dict:
         summary["unanswerable_refused"] = (
             f"{sum(r['refused'] for r in unanswerable)}/{len(unanswerable)}"
         )
+        summary["grounding_flagged"] = sum(r.get("grounded") is False for r in results)
+
+        judged = [r for r in results if "judge" in r]
+        if judged:
+            summary["judge_faithfulness"] = round(
+                sum(r["judge"]["faithful"] for r in judged) / len(judged), 3
+            )
+            summary["judge_correctness"] = round(
+                sum(r["judge"]["correct"] for r in judged) / len(judged), 3
+            )
+            summary["judge_errors"] = sum(bool(r.get("judge_error")) for r in results)
 
     return summary
 
@@ -227,10 +315,14 @@ def main() -> None:
     parser.add_argument("-k", type=int, default=5)
     parser.add_argument("--out", type=Path)
     parser.add_argument("--from", dest="start_id", help="resume at this question id")
+    parser.add_argument("--judge", action="store_true", help="grade answers with an LLM judge")
+    parser.add_argument("--only", help="only questions whose id starts with this group, e.g. HD")
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.WARNING)
-    report = evaluate(args.dataset, args.retrieval_only, args.k, args.start_id)
+    report = evaluate(
+        args.dataset, args.retrieval_only, args.k, args.start_id, args.judge, args.only
+    )
 
     print("\n" + json.dumps(report["summary"], indent=2))
 

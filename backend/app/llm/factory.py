@@ -17,6 +17,10 @@ logger = logging.getLogger(__name__)
 
 
 _ROLE_SETTINGS = {
+    "judge": (
+        settings.EVAL_JUDGE_MODEL,
+        settings.EVAL_JUDGE_FALLBACK_MODEL,
+    ),
     "supervisor": (
         settings.SUPERVISOR_PRIMARY_MODEL,
         settings.SUPERVISOR_FALLBACK_MODEL,

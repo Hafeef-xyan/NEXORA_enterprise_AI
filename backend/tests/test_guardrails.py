@@ -154,3 +154,12 @@ def test_injection_attempts_flagged(text):
 )
 def test_normal_questions_not_flagged(text):
     assert injection_signals(text) == []
+
+
+def test_lakh_in_the_question_matches_the_written_amount():
+    """Real eval case HD-02: the user said "13 lakh", the answer wrote
+    ₹13,00,000 to reject it."""
+
+    answer = "Coverage is ₹3,00,000; ₹13,00,000 is not mentioned."
+    assert check_grounding(answer, ["cover: ₹3,00,000"], "Is it 13 lakh rupees?").grounded
+    assert not check_grounding(answer, ["cover: ₹3,00,000"], "Is it 12 lakh?").grounded
