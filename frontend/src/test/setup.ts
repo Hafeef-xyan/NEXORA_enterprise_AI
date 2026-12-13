@@ -1,5 +1,10 @@
 import "@testing-library/jest-dom/vitest";
 
+import { queryClient } from "@/app/queryClient";
+import { session } from "@/features/auth/session";
+
+import { server } from "./server";
+
 // jsdom has no matchMedia. Tests that need "dark system" set
 // window.__prefersDark before rendering.
 declare global {
@@ -27,3 +32,23 @@ beforeEach(() => {
   localStorage.clear();
   delete document.documentElement.dataset.theme;
 });
+
+// Browser APIs jsdom lacks, used by cmdk (scrollIntoView), Radix menus
+// (pointer capture, ResizeObserver) and the router (scrollTo).
+Element.prototype.scrollIntoView ??= function scrollIntoView() {};
+Element.prototype.hasPointerCapture ??= () => false;
+Element.prototype.releasePointerCapture ??= () => {};
+window.scrollTo = () => {};
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
+
+beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
+afterEach(() => {
+  server.resetHandlers();
+  session.reset();
+  queryClient.clear();
+});
+afterAll(() => server.close());

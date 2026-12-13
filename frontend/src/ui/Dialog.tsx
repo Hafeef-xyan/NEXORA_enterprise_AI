@@ -20,6 +20,8 @@ interface OverlayContentProps {
   className?: string;
 }
 
+const drawerWidths = { sm: "max-w-[300px]", md: "max-w-[480px]", lg: "max-w-[640px]" };
+
 const overlay =
   "fixed inset-0 z-50 bg-overlay data-[state=open]:animate-fade-in data-[state=closed]:animate-fade-out";
 
@@ -69,8 +71,9 @@ export function DialogContent({
   );
 }
 
-/** A side panel for details next to a list (an audit row, a table
- * record). Same behaviour as a dialog. */
+/** A side panel: details next to a list (an audit row, a table
+ * record) from the right, or the navigation on small screens from the
+ * left. Same behaviour as a dialog. */
 export function DrawerContent({
   title,
   description,
@@ -78,38 +81,51 @@ export function DrawerContent({
   children,
   className,
   width = "md",
-}: OverlayContentProps & { width?: "md" | "lg" }) {
+  side = "right",
+  hideHeader = false,
+}: OverlayContentProps & {
+  width?: "sm" | "md" | "lg";
+  side?: "left" | "right";
+  /** Keep the title for screen readers only, when the content brings
+   * its own heading (the navigation drawer). */
+  hideHeader?: boolean;
+}) {
   return (
     <RadixDialog.Portal>
       <RadixDialog.Overlay className={overlay} />
       <RadixDialog.Content
         {...(description ? {} : { "aria-describedby": undefined })}
         className={cx(
-          "fixed inset-y-0 right-0 z-50 flex w-full flex-col bg-surface text-ink shadow-float",
-          width === "md" ? "max-w-[480px]" : "max-w-[640px]",
-          "focus:outline-none data-[state=open]:animate-slide-in-right",
-          "data-[state=closed]:animate-slide-out-right",
+          "fixed inset-y-0 z-50 flex w-full flex-col bg-surface text-ink shadow-float focus:outline-none",
+          drawerWidths[width],
+          side === "right"
+            ? "right-0 data-[state=open]:animate-slide-in-right data-[state=closed]:animate-slide-out-right"
+            : "left-0 data-[state=open]:animate-slide-in-left data-[state=closed]:animate-slide-out-left",
           className,
         )}
       >
-        <header className="flex items-start gap-3 border-b border-rule px-5 py-4">
-          <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <RadixDialog.Title className="text-title font-semibold">{title}</RadixDialog.Title>
-            {description && (
-              <RadixDialog.Description className="text-ui text-ink-2">
-                {description}
-              </RadixDialog.Description>
-            )}
-          </div>
-          <RadixDialog.Close asChild>
-            <IconButton
-              size="sm"
-              label="Close"
-              icon={<X aria-hidden="true" className="size-4" />}
-            />
-          </RadixDialog.Close>
-        </header>
-        <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
+        {hideHeader ? (
+          <RadixDialog.Title className="sr-only">{title}</RadixDialog.Title>
+        ) : (
+          <header className="flex items-start gap-3 border-b border-rule px-5 py-4">
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <RadixDialog.Title className="text-title font-semibold">{title}</RadixDialog.Title>
+              {description && (
+                <RadixDialog.Description className="text-ui text-ink-2">
+                  {description}
+                </RadixDialog.Description>
+              )}
+            </div>
+            <RadixDialog.Close asChild>
+              <IconButton
+                size="sm"
+                label="Close"
+                icon={<X aria-hidden="true" className="size-4" />}
+              />
+            </RadixDialog.Close>
+          </header>
+        )}
+        <div className={cx("flex-1 overflow-y-auto", !hideHeader && "px-5 py-4")}>{children}</div>
         {footer && (
           <footer className="flex justify-end gap-2 border-t border-rule px-5 py-4">
             {footer}

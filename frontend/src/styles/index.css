@@ -83,6 +83,8 @@
   --animate-pop-out: fade-out 120ms var(--ease-standard);
   --animate-slide-in-right: slide-in-right 200ms var(--ease-standard);
   --animate-slide-out-right: slide-out-right 160ms var(--ease-standard);
+  --animate-slide-in-left: slide-in-left 200ms var(--ease-standard);
+  --animate-slide-out-left: slide-out-left 160ms var(--ease-standard);
   --animate-pulse-soft: pulse-soft 1.6s ease-in-out infinite;
   --animate-spin: spin 0.8s linear infinite;
 
@@ -111,6 +113,18 @@
   @keyframes slide-out-right {
     to {
       transform: translateX(24px);
+      opacity: 0;
+    }
+  }
+  @keyframes slide-in-left {
+    from {
+      transform: translateX(-24px);
+      opacity: 0;
+    }
+  }
+  @keyframes slide-out-left {
+    to {
+      transform: translateX(-24px);
       opacity: 0;
     }
   }

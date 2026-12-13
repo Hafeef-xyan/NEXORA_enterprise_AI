@@ -17,16 +17,68 @@ export type Schema<Name extends keyof components["schemas"]> = components["schem
 export const API_BASE_URL: string = import.meta.env.VITE_API_BASE_URL || globalThis.location.origin;
 
 /**
- * Typed client: paths, parameters and bodies come from the backend's
- * OpenAPI schema (npm run api:sync). Auth is added in F1 as a
- * middleware (api.use).
+ * How the client gets bearer tokens, without importing the session
+ * (the session itself calls the API through this client). Set once by
+ * features/auth/session.ts.
+ */
+export interface AuthBridge {
+  /** A token that stays valid for a while (refreshed first if close to
+   * expiry), or null when signed out. */
+  accessToken(): Promise<string | null>;
+  /** After a 401 for a request sent with `rejected`: a fresh token to
+   * replay it with, or null when the session has ended. */
+  recover(rejected: string): Promise<string | null>;
+}
+
+let authBridge: AuthBridge | null = null;
+
+export function setAuthBridge(bridge: AuthBridge | null): void {
+  authBridge = bridge;
+}
+
+// The calls that manage the session: they never carry a bearer token
+// and are never replayed.
+const SESSION_PATHS = new Set(["/api/v1/auth/login", "/api/v1/auth/refresh"]);
+
+/**
+ * fetch with the session's bearer token. A 401 (expired or revoked
+ * token) gets one refresh, shared with every other request that failed
+ * at the same time, then one replay; a second 401 is returned as is.
  *
- * fetch is looked up on each call, not captured once, so tests can
- * stub globalThis.fetch.
+ * globalThis.fetch is looked up on each call, not captured once, so
+ * tests can stub it.
+ */
+export async function authFetch(request: Request): Promise<Response> {
+  const bridge = authBridge;
+  if (!bridge || SESSION_PATHS.has(new URL(request.url).pathname)) {
+    return globalThis.fetch(request);
+  }
+
+  const token = await bridge.accessToken();
+  if (!token) return globalThis.fetch(request);
+
+  // Clone before sending: a sent request's body cannot be read again.
+  const replay = request.clone();
+  request.headers.set("Authorization", `Bearer ${token}`);
+  const response = await globalThis.fetch(request);
+  if (response.status !== 401) return response;
+
+  const fresh = await bridge.recover(token);
+  if (!fresh) return response;
+  replay.headers.set("Authorization", `Bearer ${fresh}`);
+  return globalThis.fetch(replay);
+}
+
+/**
+ * Typed client: paths, parameters and bodies come from the backend's
+ * OpenAPI schema (npm run api:sync). credentials "include" sends the
+ * refresh cookie when the API is on another origin too; the cookie's
+ * path limits it to /api/v1/auth either way.
  */
 export const api = createClient<paths>({
   baseUrl: API_BASE_URL,
-  fetch: (request) => globalThis.fetch(request),
+  credentials: "include",
+  fetch: authFetch,
 });
 
 /**
