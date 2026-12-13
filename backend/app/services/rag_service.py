@@ -8,6 +8,8 @@ import asyncio
 from collections.abc import Iterable
 from typing import Any
 
+from langchain_core.runnables import RunnableConfig
+
 from app.llm.factory import get_llm
 from app.rag.generation.answer_generator import AnswerGenerator
 from app.rag.generation.pipeline import GenerationPipeline
@@ -78,8 +80,12 @@ class RAGService:
         query: str,
         permissions: Iterable[str],
         question: str | None = None,
+        config: RunnableConfig | None = None,
     ) -> dict[str, Any]:
-        """Async version. Retrieval (models, blocking SQL) runs in a thread."""
+        """Async version. Retrieval (models, blocking SQL) runs in a thread.
+
+        config: the caller's run config, so the answer can be streamed.
+        """
 
         retrieved = await asyncio.to_thread(
             self.retrieve,
@@ -89,6 +95,7 @@ class RAGService:
         answer = await self.generation_pipeline.arun(
             question=question or query,
             documents=retrieved["documents"],
+            config=config,
         )
 
         return self._result(query, retrieved, answer)

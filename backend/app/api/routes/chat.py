@@ -61,7 +61,9 @@ async def chat_stream(
 ):
     """Ask a question and receive progress as Server-Sent Events.
 
-    Events: conversation, plan, agent, answer, error.
+    Events: conversation, plan, token, token_reset, agent, answer, error.
+    token events carry the answer as it is written; answer carries the
+    final text, which replaces the draft.
     Multi-agent answers can take a minute or more on a local model,
     so the client can show which agents are running meanwhile.
     """

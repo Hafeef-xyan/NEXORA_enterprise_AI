@@ -1,7 +1,7 @@
 import re
 
 from langchain_core.output_parsers import StrOutputParser
-from langchain_core.runnables import Runnable
+from langchain_core.runnables import Runnable, RunnableConfig
 
 from app.rag.generation.prompt import ANSWER_PROMPT
 
@@ -42,9 +42,21 @@ class AnswerGenerator:
 
         return self.chain.invoke(self._inputs(question, context)).strip()
 
-    async def agenerate(self, question: str, context: str) -> str:
+    async def agenerate(
+        self,
+        question: str,
+        context: str,
+        config: RunnableConfig | None = None,
+    ) -> str:
+        """config: the caller's run config, so a chat stream receives the
+        answer word by word (passed explicitly: Python 3.10 async code
+        does not inherit it)."""
+
         if not context.strip():
             return NO_CONTEXT_ANSWER
 
-        answer = await self.chain.ainvoke(self._inputs(question, context))
+        answer = await self.chain.ainvoke(
+            self._inputs(question, context),
+            config=config,
+        )
         return answer.strip()

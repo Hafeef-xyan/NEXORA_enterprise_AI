@@ -12,10 +12,12 @@ from collections.abc import AsyncIterator
 from datetime import datetime, timezone
 from typing import Any
 
-from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage
 from sqlalchemy import select
 
 from app.agents.errors import public_agent_error
+from app.agents.supervisor import SYNTHESIS_TAG
+from app.orchestration.supervisor_graph import AGENT_TAG_PREFIX
 from app.auth.context import UserContext
 from app.core.config import settings
 from app.core.logging import current_request_id
@@ -355,9 +357,17 @@ class ChatService:
         Events, in order:
           conversation  - the conversation id (new or existing)
           plan          - which agents will run and how
+          token         - the next piece of the answer as it is written
+          token_reset   - discard the token text so far (see below)
           agent         - one agent finished or failed
           answer        - the final answer and turn summary
           error         - the turn failed (last event)
+
+        Tokens are a live draft. token_reset means the text so far was
+        not the answer after all (the model went on to call a tool, or a
+        fallback model started again). The answer event always carries
+        the complete, final text: clients should replace the draft with
+        it (it may add notes, such as which data the user cannot see).
         """
 
         conversation_id = await asyncio.to_thread(
@@ -375,8 +385,12 @@ class ChatService:
         updates = self.graph.astream(
             self._graph_input(user, message, conversation_id),
             config=config,
-            stream_mode="updates",
+            stream_mode=["updates", "messages"],
+            # Domain agents run as nested graphs; their model tokens
+            # are reported only with subgraphs on.
+            subgraphs=True,
         )
+        tokens = _AnswerTokens()
 
         try:
             while True:
@@ -393,8 +407,21 @@ class ChatService:
                 except StopAsyncIteration:
                     break
 
-                for node, update in chunk.items():
+                namespace, mode, payload = chunk
+
+                if mode == "messages":
+                    for event in tokens.events_for(*payload):
+                        yield event
+                    continue
+
+                # Progress comes from the supervisor graph's own nodes.
+                if namespace:
+                    continue
+
+                for node, update in payload.items():
                     for event in self._events_for(node, update or {}):
+                        if event[0] == "plan":
+                            tokens.set_plan(event[1]["agents"])
                         yield event
 
             state = (await self.graph.aget_state(config)).values
@@ -453,3 +480,54 @@ class ChatService:
                     data["error"] = public_agent_error(str(errors[agent]))
 
                 yield "agent", data
+
+
+class _AnswerTokens:
+    """Picks, from every model token in a turn, those of the final answer.
+
+    A one-agent plan's answer is that agent's last model call (the
+    supervisor passes it through unchanged). A multi-agent plan's answer
+    is written by the synthesis step; the agents' own answers are
+    intermediate. Routing and handoff planning are structured output,
+    never shown.
+    """
+
+    def __init__(self) -> None:
+        self.source_tag: str | None = None
+        self.source_name = ""
+        self.message_id: str | None = None
+        self.has_text = False
+
+    def set_plan(self, agents: list[str]) -> None:
+        if len(agents) == 1:
+            self.source_tag = f"{AGENT_TAG_PREFIX}{agents[0]}"
+            self.source_name = agents[0]
+        elif agents:
+            self.source_tag = SYNTHESIS_TAG
+            self.source_name = "supervisor"
+
+    def events_for(self, chunk: Any, metadata: dict[str, Any]):
+        if self.source_tag is None or not isinstance(chunk, AIMessageChunk):
+            return
+        if self.source_tag not in (metadata.get("tags") or []):
+            return
+
+        if chunk.id != self.message_id:
+            # A new model call. If the previous one already showed text,
+            # that text was not the final answer.
+            if self.has_text:
+                yield "token_reset", {}
+            self.message_id = chunk.id
+            self.has_text = False
+
+        if chunk.tool_call_chunks:
+            # This call asks for tools: whatever it wrote is not the answer.
+            if self.has_text:
+                yield "token_reset", {}
+                self.has_text = False
+            return
+
+        text = chunk.content if isinstance(chunk.content, str) else ""
+        if text:
+            self.has_text = True
+            yield "token", {"agent": self.source_name, "text": text}

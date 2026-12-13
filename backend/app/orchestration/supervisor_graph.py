@@ -9,6 +9,7 @@ from langgraph.types import Send
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.memory import MemorySaver
 from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.runnables import RunnableConfig
 
 from app.agents.result_budget import compact_agent_results
 from app.agents.state import AgentState
@@ -25,6 +26,9 @@ from app.agents.supervisor import (
 logger = logging.getLogger(__name__)
 
 MAX_HANDOFFS = 3
+
+# Tag on every LLM call made inside a domain agent: "nexora_agent:sales".
+AGENT_TAG_PREFIX = "nexora_agent:"
 
 DOMAIN_NAMES = {
     "sales",
@@ -108,10 +112,34 @@ def require_agent_access(state: AgentState, agent_name: str) -> None:
         )
 
 
+def domain_agent_config(
+    agent_name: str,
+    parent_config: RunnableConfig | None,
+) -> RunnableConfig:
+    """Config for one domain agent run.
+
+    Carries the parent run's callbacks, so LangGraph's message stream
+    (and tracing) sees the agent's LLM calls and can stream its answer
+    word by word. Not the parent's "configurable": the agent graph has
+    no checkpointer and must not write into the conversation's thread.
+    """
+
+    config: RunnableConfig = {
+        "recursion_limit": 15,
+        "tags": [f"{AGENT_TAG_PREFIX}{agent_name}"],
+        "metadata": {"nexora_agent": agent_name},
+    }
+    callbacks = (parent_config or {}).get("callbacks")
+    if callbacks is not None:
+        config["callbacks"] = callbacks
+    return config
+
+
 async def invoke_domain_agent(
     agent: Any,
     agent_name: str,
     agent_input: dict[str, Any],
+    parent_config: RunnableConfig | None = None,
 ) -> dict[str, Any]:
     """Run one domain agent with a time limit.
 
@@ -123,7 +151,7 @@ async def invoke_domain_agent(
         return await asyncio.wait_for(
             agent.ainvoke(
                 agent_input,
-                config={"recursion_limit": 15},
+                config=domain_agent_config(agent_name, parent_config),
             ),
             timeout=settings.AGENT_TIMEOUT_SECONDS,
         )
@@ -159,6 +187,7 @@ def create_domain_worker(domain_agents):
 
     async def run_domain_agent(
         state: AgentState,
+        config: RunnableConfig,
     ) -> dict[str, Any]:
         agent_name = state["_agent_name"]
 
@@ -178,6 +207,7 @@ def create_domain_worker(domain_agents):
                 agent,
                 agent_name,
                 agent_input,
+                parent_config=config,
             )
 
             domain_result = result.get(
@@ -214,9 +244,10 @@ def create_domain_worker(domain_agents):
 
 async def collect_results(
     state: AgentState,
+    config: RunnableConfig,
 ) -> dict[str, Any]:
     """Collect domain results and synthesize the final response."""
-    return await synthesize_results(state)
+    return await synthesize_results(state, config)
 
 
 EMPTY_TURN_RESPONSE = (
@@ -269,7 +300,7 @@ def start_sequential(state: AgentState) -> dict[str, Any]:
 def run_sequential_agent(domain_agents):
     """Run the current sequential agent, passing prior results forward."""
 
-    async def run(state: AgentState) -> dict[str, Any]:
+    async def run(state: AgentState, config: RunnableConfig) -> dict[str, Any]:
         order = list(state.get("sequential_order", []))
         step = state.get("current_step", 0)
 
@@ -327,6 +358,7 @@ def run_sequential_agent(domain_agents):
                 agent,
                 agent_name,
                 agent_input,
+                parent_config=config,
             )
 
             domain_result = (

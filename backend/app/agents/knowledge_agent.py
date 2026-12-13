@@ -15,6 +15,7 @@ Access control:
 from typing import Any
 
 from langchain_core.messages import HumanMessage
+from langchain_core.runnables import RunnableConfig
 from langgraph.graph import END, StateGraph
 
 from app.agents.domain_agent import user_from_state
@@ -47,7 +48,7 @@ def _task_text(state: AgentState) -> tuple[str, str]:
 
 
 def build_knowledge_agent(rag_service: RAGService):
-    async def answer(state: AgentState) -> dict[str, Any]:
+    async def answer(state: AgentState, config: RunnableConfig) -> dict[str, Any]:
         query, question = _task_text(state)
         user = user_from_state(state)
 
@@ -55,6 +56,7 @@ def build_knowledge_agent(rag_service: RAGService):
             query,
             user["permissions"],
             question=question,
+            config=config,
         )
 
         await audit_service.audit_event(

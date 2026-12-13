@@ -4,6 +4,7 @@ from typing import Any, Literal
 
 from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.prompts import ChatPromptTemplate
+from langchain_core.runnables import RunnableConfig
 from pydantic import BaseModel, Field
 
 from app.agents.errors import public_agent_errors
@@ -965,7 +966,11 @@ synthesis_prompt = ChatPromptTemplate.from_messages(
     ]
 )
 
-synthesis_chain = synthesis_prompt | get_llm("supervisor")
+# Tagged so the chat stream can tell the final answer's tokens apart.
+SYNTHESIS_TAG = "nexora_synthesis"
+synthesis_chain = (synthesis_prompt | get_llm("supervisor")).with_config(
+    tags=[SYNTHESIS_TAG]
+)
 
 
 def _extract_response_text(response: Any) -> str:
@@ -1028,7 +1033,10 @@ def _format_fallback_response(
     return "\n\n".join(response_parts)
 
 
-async def synthesize_results(state: AgentState) -> dict[str, Any]:
+async def synthesize_results(
+    state: AgentState,
+    config: RunnableConfig | None = None,
+) -> dict[str, Any]:
     """Synthesize domain agent outputs into one accurate final response."""
     plan = state.get("execution_plan", {})
     strategy = plan.get("strategy", "none")
@@ -1100,7 +1108,8 @@ async def synthesize_results(state: AgentState) -> dict[str, Any]:
                         ensure_ascii=False,
                     )
                 ),
-            }
+            },
+            config=config,
         )
         synthesized = _extract_response_text(response)
         if synthesized:
