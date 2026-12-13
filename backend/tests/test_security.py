@@ -44,14 +44,14 @@ def test_weak_passwords_rejected(password):
 # --- Tokens ------------------------------------------------------------------
 
 def test_token_round_trip():
-    token, expires_in = create_access_token("42", CHANGED_AT)
+    token, expires_in = create_access_token("42", CHANGED_AT, "session-1")
     claims = decode_access_token(token)
     assert claims["sub"] == "42"
     assert expires_in == settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60
 
 
 def test_tampered_token_rejected():
-    token, _ = create_access_token("42", CHANGED_AT)
+    token, _ = create_access_token("42", CHANGED_AT, "session-1")
     header, payload, signature = token.split(".")
     forged = f"{header}.{payload}.{signature[:-2]}AA"
     with pytest.raises(TokenError):
@@ -59,7 +59,7 @@ def test_tampered_token_rejected():
 
 
 def test_token_with_wrong_key_or_audience_rejected():
-    claims = decode_access_token(create_access_token("42", CHANGED_AT)[0])
+    claims = decode_access_token(create_access_token("42", CHANGED_AT, "session-1")[0])
 
     other_key = jwt.encode(claims, "x" * 48, algorithm=settings.JWT_ALGORITHM)
     with pytest.raises(TokenError):
@@ -75,7 +75,7 @@ def test_token_with_wrong_key_or_audience_rejected():
 
 
 def test_expired_token_rejected():
-    claims = decode_access_token(create_access_token("42", CHANGED_AT)[0])
+    claims = decode_access_token(create_access_token("42", CHANGED_AT, "session-1")[0])
     expired = jwt.encode(
         {**claims, "exp": 1_000_000_000},
         settings.JWT_SECRET_KEY,
@@ -86,7 +86,7 @@ def test_expired_token_rejected():
 
 
 def test_unsigned_token_rejected():
-    claims = decode_access_token(create_access_token("42", CHANGED_AT)[0])
+    claims = decode_access_token(create_access_token("42", CHANGED_AT, "session-1")[0])
     unsigned = jwt.encode(claims, None, algorithm="none")
     with pytest.raises(TokenError):
         decode_access_token(unsigned)

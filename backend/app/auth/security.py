@@ -1,5 +1,7 @@
 """Password hashing (Argon2id) and JWT access tokens."""
 
+import hashlib
+import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -79,6 +81,7 @@ def check_auth_configuration() -> None:
 def create_access_token(
     user_id: str,
     password_changed_at: datetime,
+    session_id: str,
 ) -> tuple[str, int]:
     """Return (token, lifetime in seconds).
 
@@ -101,6 +104,9 @@ def create_access_token(
         # Password version: tokens issued before a password change
         # stop working.
         "pwv": int(password_changed_at.timestamp()),
+        # Sign-in session: revoking it (logout) rejects this token at
+        # once, before it expires.
+        "sid": session_id,
     }
 
     token = jwt.encode(claims, _secret(), algorithm=settings.JWT_ALGORITHM)
@@ -119,7 +125,25 @@ def decode_access_token(token: str) -> dict[str, Any]:
             algorithms=[settings.JWT_ALGORITHM],
             audience=settings.JWT_AUDIENCE,
             issuer=settings.JWT_ISSUER,
-            options={"require": ["sub", "exp", "iat", "iss", "aud", "pwv"]},
+            options={
+                "require": ["sub", "exp", "iat", "iss", "aud", "pwv", "sid"]
+            },
         )
     except jwt.PyJWTError as exc:
         raise TokenError(str(exc)) from exc
+
+
+def new_refresh_token() -> tuple[str, str]:
+    """Return (token for the client, hash to store).
+
+    256 random bits, so a fast hash is enough: unlike a password the
+    token cannot be guessed, and storing only the hash means a database
+    leak does not leak usable tokens.
+    """
+
+    token = secrets.token_urlsafe(32)
+    return token, hash_refresh_token(token)
+
+
+def hash_refresh_token(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()

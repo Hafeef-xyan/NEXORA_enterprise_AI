@@ -16,6 +16,7 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     DateTime,
+    ForeignKey,
     Index,
     Integer,
     String,
@@ -155,4 +156,84 @@ class AuditLog(Base):
         Index("ix_app_audit_log_created", "created_at"),
         Index("ix_app_audit_log_user_created", "user_id", "created_at"),
         Index("ix_app_audit_log_action_created", "action", "created_at"),
+    )
+
+
+class AuthSession(Base):
+    """One sign-in: a login and every token refreshed from it.
+
+    Access tokens carry the session id (sid) and are rejected once the
+    session is revoked, so logout takes effect immediately instead of
+    when the access token expires.
+    """
+
+    __tablename__ = "app_auth_sessions"
+
+    id: Mapped[str] = mapped_column(
+        String(36),
+        primary_key=True,
+        default=lambda: str(uuid.uuid4()),
+    )
+    user_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=_utcnow,
+    )
+    last_used_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=_utcnow,
+    )
+    # Absolute end of the session, however often it is refreshed.
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+    )
+    revoked_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+    # logout, logout_all, password_change, account_disabled, token_reuse
+    revoke_reason: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    ip_address: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    user_agent: Mapped[str | None] = mapped_column(String(255), nullable=True)
+
+    __table_args__ = (
+        Index("ix_app_auth_sessions_user", "user_id"),
+    )
+
+
+class RefreshToken(Base):
+    """A refresh token. Only its SHA-256 hash is stored.
+
+    Each token is used once: refreshing marks it used and issues the
+    next one in the same session. A used token presented again means it
+    was copied, so the whole session is revoked.
+    """
+
+    __tablename__ = "app_refresh_tokens"
+
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    session_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("app_auth_sessions.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=_utcnow,
+    )
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+    )
+    used_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    __table_args__ = (
+        Index("ix_app_refresh_tokens_session", "session_id"),
     )

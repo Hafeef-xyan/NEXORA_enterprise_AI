@@ -18,7 +18,20 @@ class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
     expires_in: int
+    # Also set as an httpOnly cookie. Browser apps should rely on the
+    # cookie and ignore this field; other clients (CLI, MCP) use it.
+    refresh_token: str
+    refresh_expires_in: int
     user: UserProfile
+
+
+class RefreshRequest(BaseModel):
+    # Omit to use the refresh cookie.
+    refresh_token: str | None = Field(default=None, max_length=256)
+
+
+class LogoutAllResponse(BaseModel):
+    sessions_revoked: int
 
 
 class ChangePasswordRequest(BaseModel):

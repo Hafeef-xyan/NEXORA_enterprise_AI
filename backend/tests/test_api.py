@@ -94,6 +94,19 @@ def test_cors_allows_frontend_only(client):
     assert "access-control-allow-origin" not in blocked.headers
 
 
+def test_cors_lets_the_frontend_send_the_refresh_cookie(client):
+    response = client.options(
+        "/api/v1/auth/refresh",
+        headers={
+            "Origin": "http://localhost:5173",
+            "Access-Control-Request-Method": "POST",
+        },
+    )
+
+    assert response.headers["access-control-allow-origin"] == "http://localhost:5173"
+    assert response.headers["access-control-allow-credentials"] == "true"
+
+
 def test_readiness_reports_each_component(client, monkeypatch):
     async def ok():
         return {}
@@ -170,7 +183,8 @@ def test_rate_limiter_window_expires():
         limiter = RateLimiter(per_minute=1, max_concurrent=1, window_seconds=0.05)
         async with limiter.slot("alice"):
             pass
-        await asyncio.sleep(0.06)
+        # Generous margin: Windows timers are ~15 ms coarse.
+        await asyncio.sleep(0.2)
         async with limiter.slot("alice"):
             pass
 
@@ -201,14 +215,14 @@ def test_login_throttle_window_expires():
     throttle = FailedLoginThrottle(max_failures=1, window_seconds=0.05)
     throttle.record_failure("1.1.1.1")
     assert throttle.retry_after("1.1.1.1") >= 1
-    time.sleep(0.06)
+    time.sleep(0.2)  # generous margin: coarse Windows timers
     assert throttle.retry_after("1.1.1.1") == 0
 
 
 def test_login_refused_per_ip_before_password_check(client, monkeypatch):
     checked = []
 
-    def wrong_password(login, password, ip_address=None):
+    def wrong_password(login, password, **kwargs):
         checked.append(login)
         raise auth_service.AuthenticationError("wrong password")
 
