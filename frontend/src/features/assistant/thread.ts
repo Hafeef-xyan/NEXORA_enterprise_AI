@@ -10,6 +10,11 @@ export type StoredMessage = Schema<"ConversationMessage">;
  * it. A clarifying question counts as that question's answer, and the
  * person's reply starts the next turn. A question with no answer after
  * it (stopped, or failed) is "unanswered".
+ *
+ * While the conversation waits for the person, its last answer says
+ * what for (pending), and that turn is "paused" as it was live: a
+ * clarifying question, or an answer preview (not stored yet, so no id)
+ * waiting for the contact-details choice.
  */
 export function storedTurns(messages: StoredMessage[], conversationId: string): Turn[] {
   const turns: Turn[] = [];
@@ -35,6 +40,7 @@ function storedTurn(
   position: number,
 ): Turn {
   const details = reply?.details ?? null;
+  const pending = reply?.pending ?? null;
   const lanes: Lane[] = (details?.agents ?? []).map((agent) => ({
     agent,
     status: details?.agent_status[agent] === "completed" ? "done" : "failed",
@@ -52,8 +58,8 @@ function storedTurn(
         strategy: details?.strategy ?? "none",
         agent_status: details?.agent_status ?? {},
         errors: details?.errors ?? {},
-        needs_clarification: false,
-        interrupt: null,
+        needs_clarification: pending?.type === "clarification",
+        interrupt: pending,
         sources: details?.sources ?? [],
         duration_ms: details?.duration_ms ?? null,
       }
@@ -64,7 +70,7 @@ function storedTurn(
     question: question.content,
     conversationId,
     live: false,
-    phase: reply ? "done" : "unanswered",
+    phase: reply ? (pending ? "paused" : "done") : "unanswered",
     askedAt: null,
     finishedAt: null,
     strategy: details ? (details.strategy as Strategy | "none") : null,
@@ -72,6 +78,7 @@ function storedTurn(
     draft: "",
     answer,
     error: null,
+    decision: null,
   };
 }
 
@@ -84,7 +91,8 @@ function storedTurn(
  * (the live turn has the timings and the draft):
  * - matched by answer message id once its answer is stored;
  * - otherwise (running, paused, stopped, failed) by question text,
- *   against a stored turn with no answer of its own, and only among
+ *   against a stored turn with no stored answer of its own (none,
+ *   paused, or a clarifying question), and only among
  *   the most recent stored turns, one per live turn. An older answer
  *   to the same question is never taken for a copy.
  * Live turns with no stored copy go at the end.
@@ -106,7 +114,7 @@ export function buildThread(stored: Turn[], live: Turn[]): Turn[] {
           position >= searchFrom &&
           !entry.live &&
           entry.question === turn.question &&
-          (entry.phase === "unanswered" || entry.strategy === null),
+          (entry.phase === "unanswered" || entry.phase === "paused" || entry.strategy === null),
       );
     }
 

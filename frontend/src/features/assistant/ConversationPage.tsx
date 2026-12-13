@@ -23,11 +23,19 @@ import {
 } from "@/ui";
 
 import { chatStore } from "./chat-store";
-import { Composer } from "./Composer";
-import { useAsk, useConversations, useDeleteConversation, useMessages, useThread } from "./queries";
+import { Composer, type ComposerHandle } from "./Composer";
+import { ComposerNotice } from "./ComposerNotice";
+import {
+  useConversations,
+  useDeleteConversation,
+  useMessages,
+  useResume,
+  useThread,
+} from "./queries";
 import { RunTrace } from "./RunTrace";
 import { isSettled, type Turn } from "./turn";
-import { TurnView } from "./TurnView";
+import { TurnView, type Interrupt } from "./TurnView";
+import { useAskFlow } from "./useAskFlow";
 
 /** Wide enough for the run trace beside the thread (Tailwind xl). */
 const WIDE = "(min-width: 80rem)";
@@ -41,6 +49,14 @@ export function ConversationRoute() {
   return <ConversationScreen key={conversationId} conversationId={conversationId} />;
 }
 
+const isClarification = (turn: Turn | undefined) =>
+  turn?.answer?.interrupt?.type === "clarification";
+
+/** Turns with something to show in the run trace: not a bare clarifying
+ * question, which ran no agents. */
+const hasRunTrace = (turn: Turn) =>
+  (turn.live || turn.strategy !== null) && !(isClarification(turn) && turn.lanes.length === 0);
+
 function nearBottom(): boolean {
   const { scrollTop, scrollHeight, clientHeight } = document.documentElement;
   return scrollHeight - (scrollTop + clientHeight) < FOLLOW_SLACK_PX;
@@ -50,25 +66,38 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
   const messages = useMessages(conversationId);
   const conversations = useConversations();
   const thread = useThread(conversationId, messages.data);
-  const ask = useAsk();
+  const { draft, setDraft, send, rejection, notice, dismiss, waitSeconds } =
+    useAskFlow(conversationId);
+  const resume = useResume();
   const wide = useMediaQuery(WIDE);
-  const [draft, setDraft] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const composerRef = useRef<ComposerHandle | null>(null);
 
   const title =
     conversations.data?.find((entry) => entry.id === conversationId)?.title ??
     thread?.[0]?.question ??
     "Conversation";
   const runningTurn = thread?.find((turn) => turn.live && !isSettled(turn));
-  const traced = thread?.filter((turn) => turn.live || turn.strategy !== null) ?? [];
+  const traced = thread?.filter(hasRunTrace) ?? [];
   const selected = traced.find((turn) => turn.id === selectedId) ?? traced.at(-1);
 
   // Follow the newest turn: jump to it when it is asked, and keep the
   // streaming answer in view while the reader stays at the end.
   const last = thread?.at(-1);
   const lastId = last?.id;
-  const lastSize =
-    (last?.draft.length ?? 0) + (last?.answer?.answer.length ?? 0) + (last?.lanes.length ?? 0);
+  // The server refused the next message because the last question waits
+  // on a contact-details choice this tab never saw (asked elsewhere, or
+  // before a reload).
+  const awaiting: Interrupt | null =
+    rejection?.code === "conflict"
+      ? { type: "confirm_sensitive", message: rejection.message }
+      : null;
+  const replyExpected = last?.phase === "paused" && isClarification(last);
+  // Changes whenever the newest turn grows or moves on: a pause card
+  // can appear with the same text length as the draft it replaces.
+  const lastShape = `${last?.phase}:${
+    (last?.draft.length ?? 0) + (last?.answer?.answer.length ?? 0) + (last?.lanes.length ?? 0)
+  }`;
   const following = useRef(true);
   useEffect(() => {
     following.current = true;
@@ -83,12 +112,21 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
   }, []);
   useEffect(() => {
     if (following.current) window.scrollTo({ top: document.documentElement.scrollHeight });
-  }, [lastSize]);
+  }, [lastShape]);
 
   function submit(question: string) {
-    ask(question, conversationId);
-    setDraft("");
+    send(question);
     setSelectedId(null);
+  }
+
+  function retry(question: string) {
+    send(question, { retry: true });
+    setSelectedId(null);
+  }
+
+  function decide(turn: Turn, approve: boolean) {
+    dismiss();
+    resume(turn, approve);
   }
 
   if (messages.isError) {
@@ -121,13 +159,19 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
             <p className="mt-8 text-ui text-ink-3">No questions yet. Ask one below.</p>
           ) : (
             <ol className="mt-8 flex flex-col gap-12">
-              {thread.map((turn) => (
+              {thread.map((turn, index) => (
                 <li key={turn.id}>
                   <TurnView
                     turn={turn}
                     sidePanel={wide}
                     selected={selected?.id === turn.id}
                     onSelect={() => setSelectedId(turn.id)}
+                    latest={index === thread.length - 1}
+                    isReply={isClarification(thread[index - 1])}
+                    awaiting={awaiting}
+                    onRetry={runningTurn ? undefined : () => retry(turn.question)}
+                    onDecide={(approve) => decide(turn, approve)}
+                    onReply={() => composerRef.current?.focus()}
                   />
                 </li>
               ))}
@@ -136,13 +180,19 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
         </div>
 
         <div className="sticky bottom-0 border-t border-rule bg-bg/95 backdrop-blur-sm">
-          <div className="mx-auto w-full max-w-3xl px-5 py-3 sm:px-8 lg:px-10">
+          <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 px-5 py-3 sm:px-8 lg:px-10">
+            {notice && (
+              <ComposerNotice error={notice} waitSeconds={waitSeconds} onDismiss={dismiss} />
+            )}
             <Composer
+              ref={composerRef}
               value={draft}
               onChange={setDraft}
               onSubmit={submit}
               running={Boolean(runningTurn)}
               onStop={() => runningTurn && chatStore.stop(runningTurn.id)}
+              waitSeconds={waitSeconds}
+              placeholder={replyExpected ? "Your reply…" : undefined}
               autoFocus
             />
           </div>
