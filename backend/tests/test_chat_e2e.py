@@ -115,6 +115,8 @@ def fake_agent(name: str, rec: Recorder):
                 "source_path": "nexora_internal/hr/Leave_Policy.pdf",
                 "page_number": 1,
                 "category": "hr",
+                # Passages 1 and 3 the answer saw came from this page.
+                "passages": [1, 3],
             }]
         return {"domain_results": {name: result}}
 
@@ -167,6 +169,7 @@ def test_knowledge_question_answered_with_sources(client, recorder):
     assert body["answer"] == "knowledge answer"
     assert body["agents"] == ["knowledge"]
     assert body["sources"][0]["document_name"] == "Leave_Policy.pdf"
+    assert body["sources"][0]["passages"] == [1, 3]
     assert response.headers["x-request-id"]
 
     # The agent got the routed task and the caller's trusted identity.
@@ -673,6 +676,37 @@ def test_reopened_answer_keeps_its_details(client):
         for field in ("agents", "strategy", "agent_status", "errors", "sources", "duration_ms")
     }
     assert answer["details"]["sources"][0]["document_name"] == "Leave_Policy.pdf"
+    assert answer["details"]["sources"][0]["passages"] == [1, 3]
+
+
+def test_answer_saved_before_passages_were_recorded_still_opens(client):
+    from sqlalchemy import text
+
+    from app.database.connection import engine
+
+    sign_in(client, "hr")
+    body = ask(client, "How many days of annual leave do I get?").json()
+    # Stored the way answers were before sources listed their passages.
+    older = [{
+        "document_name": "Leave_Policy.pdf",
+        "source_path": "nexora_internal/hr/Leave_Policy.pdf",
+        "page_number": 1,
+        "category": "hr",
+    }]
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "UPDATE app_answer_details SET sources = CAST(:sources AS JSONB) "
+                "WHERE message_id = :message_id"
+            ),
+            {"sources": json.dumps(older), "message_id": body["message_id"]},
+        )
+
+    answer = client.get(
+        f"/api/v1/conversations/{body['conversation_id']}/messages"
+    ).json()[-1]
+
+    assert answer["details"]["sources"] == [{**older[0], "passages": []}]
 
 
 def test_details_of_a_multi_agent_answer_and_a_failed_agent(client):

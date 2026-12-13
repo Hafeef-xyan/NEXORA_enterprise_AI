@@ -18,26 +18,31 @@ from app.rag.retrieval.pipeline import RetrievalPipeline
 
 
 def _unique_sources(sources: list[dict]) -> list[dict]:
-    """One entry per document page, in ranking order."""
+    """One entry per document page, in ranking order.
 
-    seen = set()
-    unique = []
+    sources: one per retrieved passage, in the order the answer model
+    saw them (the retrieval pipeline builds them from the same
+    documents the context numbers). Each page lists its passages: the
+    "Source N" numbers the answer can cite for it, as the context
+    formatter numbers them (from 1).
+    """
 
-    for source in sources:
+    by_page: dict[tuple, dict] = {}
+
+    for number, source in enumerate(sources, start=1):
         key = (source.get("source_path"), source.get("page_number"))
 
-        if key not in seen:
-            seen.add(key)
-            unique.append(
-                {
-                    "document_name": source.get("document_name"),
-                    "source_path": source.get("source_path"),
-                    "page_number": source.get("page_number"),
-                    "category": source.get("category"),
-                }
-            )
+        if key not in by_page:
+            by_page[key] = {
+                "document_name": source.get("document_name"),
+                "source_path": source.get("source_path"),
+                "page_number": source.get("page_number"),
+                "category": source.get("category"),
+                "passages": [],
+            }
+        by_page[key]["passages"].append(number)
 
-    return unique
+    return list(by_page.values())
 
 
 class RAGService:
