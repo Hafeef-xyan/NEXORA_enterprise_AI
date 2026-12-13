@@ -38,6 +38,7 @@ async def runtime_lifespan(app: FastAPI) -> AsyncIterator[None]:
     from app.agents.knowledge_agent import KNOWLEDGE_DOMAIN, build_knowledge_agent
     from app.agents.mcp_tools import build_all_domain_tools
     from app.auth.security import check_auth_configuration
+    from app.core.shared_store import check_shared_store
     from app.database.migrations import check_schema_current
     from app.mcp.client import MCPClient
     from app.orchestration.checkpointer import create_checkpointer
@@ -49,6 +50,8 @@ async def runtime_lifespan(app: FastAPI) -> AsyncIterator[None]:
     # Refuse to start without a usable JWT secret.
     check_auth_configuration()
     configure_tracing()
+    # With REDIS_URL set, refuse to start without Redis (see shared_store).
+    check_shared_store()
 
     async with AsyncExitStack() as stack:
         # Migrations are a deploy step (alembic upgrade head); refuse

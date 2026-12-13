@@ -12,17 +12,22 @@ Only failures count, and a successful login does not clear them, so
 an attacker cannot reset the counter by signing in to their own
 account in between.
 
-State is in process memory, like the chat rate limiter: correct for
-one API process. Several workers or replicas need a shared store
-(Redis) instead.
+State is shared through Redis when REDIS_URL is set, so every API
+process counts the same failures; otherwise it is in process memory
+(one process). See app/core/shared_store.py.
 """
 
+import logging
 import math
 import threading
 import time
+import uuid
 from collections import defaultdict, deque
 
+from app.core import shared_store
 from app.core.config import settings
+
+logger = logging.getLogger(__name__)
 
 
 class FailedLoginThrottle:
@@ -64,7 +69,74 @@ class FailedLoginThrottle:
             self._failures.clear()
 
 
-login_throttle = FailedLoginThrottle(
+_RETRY_AFTER = """
+local t = redis.call('TIME')
+local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
+local window = tonumber(ARGV[1])
+redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now - window)
+if redis.call('ZCARD', KEYS[1]) < tonumber(ARGV[2]) then
+  return 0
+end
+local oldest = redis.call('ZRANGE', KEYS[1], 0, 0, 'WITHSCORES')
+return math.max(math.ceil((tonumber(oldest[2]) + window - now) / 1000), 1)
+"""
+
+_RECORD = """
+local t = redis.call('TIME')
+local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
+redis.call('ZADD', KEYS[1], now, ARGV[2])
+redis.call('PEXPIRE', KEYS[1], tonumber(ARGV[1]))
+"""
+
+
+class RedisFailedLoginThrottle:
+    """The same throttle, counted in Redis across all API processes.
+
+    If Redis fails, sign-ins are not throttled (account lockout still
+    applies) and an error is logged.
+    """
+
+    def __init__(self, client, max_failures: int, window_seconds: float):
+        self.client = client
+        self.max_failures = max_failures
+        self.window_ms = int(window_seconds * 1000)
+        self._retry_after = client.register_script(_RETRY_AFTER)
+        self._record = client.register_script(_RECORD)
+
+    @staticmethod
+    def _key(ip: str) -> str:
+        return shared_store.key("login_failures", ip)
+
+    def retry_after(self, key: str | None) -> int:
+        if not key:
+            return 0
+        try:
+            return int(self._retry_after(keys=[self._key(key)], args=[self.window_ms, self.max_failures]))
+        except Exception:
+            logger.exception("Login throttle: Redis unavailable, not throttling")
+            return 0
+
+    def record_failure(self, key: str | None) -> None:
+        if not key:
+            return
+        try:
+            self._record(keys=[self._key(key)], args=[self.window_ms, uuid.uuid4().hex])
+        except Exception:
+            logger.exception("Login throttle: could not record a failure in Redis")
+
+    def reset(self) -> None:
+        for found in self.client.scan_iter(match=shared_store.key("login_failures", "*")):
+            self.client.delete(found)
+
+
+def build_login_throttle(max_failures: int, window_seconds: float):
+    client = shared_store.get_redis()
+    if client is None:
+        return FailedLoginThrottle(max_failures, window_seconds)
+    return RedisFailedLoginThrottle(client, max_failures, window_seconds)
+
+
+login_throttle = build_login_throttle(
     max_failures=settings.AUTH_MAX_FAILED_LOGINS_PER_IP,
     window_seconds=settings.AUTH_IP_WINDOW_MINUTES * 60,
 )

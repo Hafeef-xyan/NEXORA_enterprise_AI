@@ -74,6 +74,16 @@ async def _check_ollama() -> dict[str, Any]:
     return {"models": sorted(_required_ollama_models())}
 
 
+def _check_redis() -> dict[str, Any]:
+    from app.core.shared_store import get_redis
+
+    client = get_redis()
+    if client is None:
+        return {"mode": "in-memory (REDIS_URL not set)"}
+    client.ping()
+    return {"mode": "redis"}
+
+
 async def _check_mcp(request: Request) -> dict[str, Any]:
     client = getattr(request.app.state, "mcp_client", None)
     if client is None:
@@ -115,6 +125,7 @@ async def readiness(request: Request):
         "ollama": _check_ollama,
         "mcp": lambda: _check_mcp(request),
         "rag": lambda: _check_rag(request),
+        "redis": lambda: asyncio.to_thread(_check_redis),
     }
 
     results = await asyncio.gather(*(_run(check) for check in checks.values()))
