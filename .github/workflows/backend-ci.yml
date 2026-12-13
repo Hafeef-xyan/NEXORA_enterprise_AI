@@ -1,0 +1,91 @@
+name: Backend CI
+
+# Runs on every pull request and on pushes to main. Builds the database
+# from the repo (ERP schema + generator + Alembic) and runs the test
+# suite. Tests marked "slow" (they download ~2 GB of RAG models) and the
+# LLM evals (they need Ollama or a Gemini key) are not run here; run
+# them locally before merging changes to RAG or the agents.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: backend-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: nexora
+          POSTGRES_PASSWORD: nexora-ci
+          POSTGRES_DB: nexora_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U nexora -d nexora_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      # Throwaway values for the CI database and token signing only.
+      DATABASE_URL: postgresql+psycopg://nexora:nexora-ci@localhost:5432/nexora_ci
+      JWT_SECRET_KEY: ci-only-secret-key-not-used-anywhere-else-0123456789
+      DEBUG: "false"
+      TRACING_ENABLED: "false"
+      PGPASSWORD: nexora-ci
+
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements-dev.txt
+            data_generation/requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          # CPU-only torch: the default Linux wheel bundles CUDA (~2.5 GB).
+          pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements-dev.txt -r ../data_generation/requirements.txt
+          pip check
+
+      - name: Build the database from the repo
+        run: |
+          psql -h localhost -U nexora -d nexora_ci -v ON_ERROR_STOP=1 \
+            -c "CREATE EXTENSION IF NOT EXISTS vector" \
+            -c "CREATE EXTENSION IF NOT EXISTS pg_trgm"
+          psql -h localhost -U nexora -d nexora_ci -v ON_ERROR_STOP=1 -q \
+            -f ../data_generation/erp_schema.sql
+          python ../data_generation/generate_python_generator.py
+          alembic upgrade head
+          alembic check
+        env:
+          DB_HOST: localhost
+          DB_PORT: "5432"
+          DB_NAME: nexora_ci
+          DB_USER: nexora
+          DB_PASSWORD: nexora-ci
+
+      - name: Run tests
+        run: pytest -m "not slow"
