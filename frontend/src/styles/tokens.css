@@ -1,0 +1,101 @@
+/*
+ * NEXORA design tokens: "Ledger & Signal".
+ *
+ * The only place raw colour values live. Components use them through
+ * the Tailwind theme (index.css), never as hex.
+ *
+ * Themes apply to any element with data-theme, not only <html>, so a
+ * subtree can render in the other theme (the kit page compares both).
+ *
+ * Colour carries meaning only:
+ *   brand      spruce: primary actions, selection, the mark
+ *   signal     lime-white: "live now" (streaming text, new items)
+ *   good / attention / trouble: status, always with an icon and label
+ *   agent-*    categorical identity of the five agents, fixed order;
+ *              validated for colour-vision deficiency in both themes
+ *              (adjacent-pair CVD dE >= 11.5, >= 3:1 on the surface)
+ *
+ * Every text colour clears WCAG AA (4.5:1) on bg, surface and sunk in
+ * both themes; status text also on its own -soft background.
+ */
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+
+  --nx-bg: #fafaf7;
+  --nx-surface: #ffffff;
+  --nx-sunk: #f2f2ec;
+  --nx-rule: #e4e4dc;
+  --nx-rule-strong: #cfcfc5;
+  --nx-overlay: rgb(20 24 26 / 0.32);
+
+  --nx-ink: #14181a;
+  --nx-ink-2: #4e5754;
+  --nx-ink-3: #646d69;
+
+  --nx-brand: #00463c;
+  --nx-brand-hover: #0a5a4e;
+  --nx-brand-soft: #e3efe9;
+  --nx-on-brand: #ffffff;
+  --nx-focus: #00463c;
+
+  --nx-signal: #e6f5c8;
+  --nx-signal-ink: #2f4a10;
+
+  --nx-good: #1e7a4c;
+  --nx-good-soft: #e7f4ec;
+  --nx-attention: #8a5a00;
+  --nx-attention-soft: #fff6e0;
+  --nx-trouble: #c43d2b;
+  --nx-trouble-fill: #ff6f59;
+  --nx-trouble-soft: #fff0ed;
+
+  --nx-agent-sales: #2d6be0;
+  --nx-agent-finance: #e46f24;
+  --nx-agent-operations: #0a9c85;
+  --nx-agent-inventory: #6a4ce2;
+  --nx-agent-knowledge: #d9468f;
+
+  --nx-shadow-float: 0 16px 40px -16px rgb(20 24 26 / 0.28), 0 0 0 1px var(--nx-rule);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --nx-bg: #0e1412;
+  --nx-surface: #151c1a;
+  --nx-sunk: #111816;
+  --nx-rule: #26302d;
+  --nx-rule-strong: #36423e;
+  --nx-overlay: rgb(0 0 0 / 0.55);
+
+  --nx-ink: #e8ecea;
+  --nx-ink-2: #a3ada9;
+  --nx-ink-3: #808b87;
+
+  --nx-brand: #3fb89a;
+  --nx-brand-hover: #5cc9ad;
+  --nx-brand-soft: #16332c;
+  --nx-on-brand: #06231e;
+  --nx-focus: #5cc9ad;
+
+  --nx-signal: #2a3a1f;
+  --nx-signal-ink: #d4ecb0;
+
+  --nx-good: #4cc38a;
+  --nx-good-soft: #15291f;
+  --nx-attention: #e7b04a;
+  --nx-attention-soft: #33270f;
+  --nx-trouble: #ff8a77;
+  --nx-trouble-fill: #ff6f59;
+  --nx-trouble-soft: #3a1d18;
+
+  --nx-agent-sales: #4a86ee;
+  --nx-agent-finance: #e2752e;
+  --nx-agent-operations: #14ad94;
+  --nx-agent-inventory: #9a88f0;
+  --nx-agent-knowledge: #e25e9c;
+
+  --nx-shadow-float: 0 16px 40px -16px rgb(0 0 0 / 0.6), 0 0 0 1px var(--nx-rule);
+}
