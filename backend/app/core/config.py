@@ -115,6 +115,12 @@ class Settings(BaseSettings):
     # see the answer with those details masked.
     PII_CONFIRMATION_REQUIRED: bool = True
 
+    # Shared store for rate limits and the login throttle across API
+    # processes. Empty: in-memory (one process only). Example:
+    # redis://localhost:6379/0
+    REDIS_URL: str = ""
+    REDIS_KEY_PREFIX: str = "nexora:"
+
     # MCP over HTTP for external clients (python -m app.mcp.http_server).
     # Callers sign in with a NEXORA access token issued by the API.
     MCP_HTTP_HOST: str = "127.0.0.1"

@@ -37,6 +37,15 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
 
     env:
       # Throwaway values for the CI database and token signing only.
@@ -88,4 +97,7 @@ jobs:
           DB_PASSWORD: nexora-ci
 
       - name: Run tests
+        env:
+          # Runs the shared rate-limit tests against a real Redis.
+          TEST_REDIS_URL: redis://localhost:6379/0
         run: pytest -m "not slow"
