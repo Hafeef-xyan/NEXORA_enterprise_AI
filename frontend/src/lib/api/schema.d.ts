@@ -580,6 +580,12 @@ export interface components {
             page_number: number | null;
             /** Category */
             category: string | null;
+            /**
+             * Passages
+             * @description The "Source N" numbers the answer can cite for this page: the passages from it that the answer was written from, numbered from 1 in the order the answer model saw them. Empty for answers saved before passages were recorded.
+             * @default []
+             */
+            passages: number[];
         };
         /** FeedbackEntry */
         FeedbackEntry: {
@@ -619,6 +625,27 @@ export interface components {
             rating: "up" | "down";
             /** Comment */
             comment?: string | null;
+        };
+        /**
+         * Grounding
+         * @description Deterministic check of the answer against the retrieved passages
+         *     (app/guardrails/grounding.py).
+         */
+        Grounding: {
+            /** Grounded */
+            grounded: boolean;
+            /**
+             * Unknown Citations
+             * @description "Source N" citations to passages the answer was not given.
+             * @default []
+             */
+            unknown_citations: number[];
+            /**
+             * Unsupported Numbers
+             * @description Numbers in the answer found in neither the passages nor the question.
+             * @default []
+             */
+            unsupported_numbers: string[];
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -663,14 +690,9 @@ export interface components {
             answer: string;
             /** Retrieved Count */
             retrieved_count: number;
-            /** Grounding */
-            grounding: {
-                [key: string]: unknown;
-            };
+            grounding: components["schemas"]["Grounding"];
             /** Sources */
-            sources: {
-                [key: string]: unknown;
-            }[];
+            sources: components["schemas"]["DocumentSource"][];
         };
         /** RefreshRequest */
         RefreshRequest: {
