@@ -34,6 +34,9 @@ export type TurnPhase =
   | "done"
   /** Answered, but waiting on the person (clarification, contact details). */
   | "paused"
+  /** The person chose to show or hide contact details; the answer is
+   * being finished. */
+  | "resuming"
   | "stopped"
   | "failed"
   /** A stored question with no stored answer (stopped or failed earlier). */
@@ -63,10 +66,15 @@ export interface Turn {
   draft: string;
   answer: ChatAnswer | null;
   error: TurnError | null;
+  /** The person's choice on a contact-details pause: show (true) or
+   * keep hidden (false); null until they choose. */
+  decision: boolean | null;
 }
 
 export type TurnAction =
   | { type: "event"; event: ChatEvent; now: number }
+  /** Continue a turn paused on contact details. */
+  | { type: "resumed"; approve: boolean; now: number }
   | { type: "stopped"; now: number }
   | { type: "failed"; error: ApiError | TurnError; now: number };
 
@@ -89,6 +97,7 @@ export function newTurn(
     draft: "",
     answer: null,
     error: null,
+    decision: null,
   };
 }
 
@@ -134,7 +143,12 @@ function finishLanes(lanes: Lane[], answer: ChatAnswer, now: number): Lane[] {
 function applyEvent(turn: Turn, event: ChatEvent, now: number): Turn {
   switch (event.event) {
     case "conversation":
-      return { ...turn, conversationId: event.data.conversation_id, phase: "planning" };
+      return {
+        ...turn,
+        conversationId: event.data.conversation_id,
+        // A resumed turn is past planning already.
+        phase: turn.phase === "sending" ? "planning" : turn.phase,
+      };
 
     case "plan": {
       const { strategy, agents, execution_order } = event.data;
@@ -190,6 +204,8 @@ function applyEvent(turn: Turn, event: ChatEvent, now: number): Turn {
       return { ...turn, draft: "" };
 
     case "answer": {
+      // After a contact-details choice the server reports the whole
+      // answer's time, the part before the choice included.
       const answer = event.data;
       return {
         ...turn,
@@ -209,6 +225,11 @@ function applyEvent(turn: Turn, event: ChatEvent, now: number): Turn {
 }
 
 function failTurn(turn: Turn, error: TurnError, now: number): Turn {
+  // Finishing a paused answer failed: it is still paused on the server,
+  // so offer the same choice again, with what went wrong.
+  if (turn.phase === "resuming") {
+    return { ...turn, phase: "paused", decision: null, error: error.message ? error : null };
+  }
   return {
     ...turn,
     phase: "failed",
@@ -230,7 +251,12 @@ function toTurnError(error: ApiError | TurnError): TurnError {
 }
 
 export function turnReducer(turn: Turn, action: TurnAction): Turn {
-  // Nothing changes a turn that has ended.
+  if (action.type === "resumed") {
+    return turn.phase === "paused"
+      ? { ...turn, phase: "resuming", decision: action.approve, error: null }
+      : turn;
+  }
+  // Nothing else changes a turn that has ended.
   if (isSettled(turn)) return turn;
 
   switch (action.type) {
@@ -238,12 +264,10 @@ export function turnReducer(turn: Turn, action: TurnAction): Turn {
       return applyEvent(turn, action.event, action.now);
     case "failed":
       return failTurn(turn, toTurnError(action.error), action.now);
-    case "stopped":
-      return {
-        ...failTurn(turn, { message: "", code: null, requestId: null }, action.now),
-        phase: "stopped",
-        error: null,
-      };
+    case "stopped": {
+      const ended = failTurn(turn, { message: "", code: null, requestId: null }, action.now);
+      return ended.phase === "paused" ? ended : { ...ended, phase: "stopped", error: null };
+    }
   }
 }
 

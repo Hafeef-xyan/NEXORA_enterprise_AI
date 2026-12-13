@@ -1,4 +1,13 @@
-import { CircleCheck, CircleDashed, CircleSlash, CircleX, FileText, PenLine } from "lucide-react";
+import {
+  CircleCheck,
+  CircleDashed,
+  CircleSlash,
+  CircleX,
+  FileText,
+  Hand,
+  PenLine,
+  ShieldCheck,
+} from "lucide-react";
 import { useId, type ReactNode } from "react";
 
 import { findAgent } from "@/lib/agents";
@@ -48,6 +57,7 @@ function writingState(turn: Turn): StepState {
       return "working";
     case "done":
     case "paused":
+    case "resuming":
       return "done";
     case "stopped":
     case "failed":
@@ -55,6 +65,19 @@ function writingState(turn: Turn): StepState {
     default:
       return "waiting";
   }
+}
+
+/** The contact-details step of a live turn that paused for it. */
+function contactStep(turn: Turn): { icon: ReactNode; text: string } | null {
+  if (turn.phase === "paused" && turn.answer?.interrupt?.type === "confirm_sensitive") {
+    return {
+      icon: <Hand aria-hidden="true" className="size-3.5 text-attention" />,
+      text: "waiting for you",
+    };
+  }
+  if (turn.phase === "resuming") return { icon: stepIcons.working, text: "finishing" };
+  if (turn.decision === null) return null;
+  return { icon: stepIcons.done, text: turn.decision ? "shown" : "kept hidden" };
 }
 
 /**
@@ -70,6 +93,7 @@ export function RunTrace({ turn, className }: { turn: Turn; className?: string }
   const sources = uniqueSources(turn.answer?.sources);
   const writing = writingState(turn);
   const showWriting = turn.live || turn.lanes.length > 0;
+  const contacts = contactStep(turn);
 
   return (
     <section aria-labelledby={headingId} className={cx("text-ui", className)}>
@@ -125,6 +149,16 @@ export function RunTrace({ turn, className }: { turn: Turn; className?: string }
                     <span className="text-label text-ink-2">{writing}</span>
                   </>
                 )}
+              </div>
+            </li>
+          )}
+          {contacts && (
+            <li className="border-t border-rule py-2">
+              <div className="flex items-center gap-2">
+                <ShieldCheck aria-hidden="true" className="size-3.5 shrink-0 text-ink-3" />
+                <span className="flex-1 font-medium text-ink">Contact details</span>
+                {contacts.icon}
+                <span className="text-label text-ink-2">{contacts.text}</span>
               </div>
             </li>
           )}

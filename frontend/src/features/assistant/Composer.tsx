@@ -6,6 +6,7 @@ import {
   useRef,
   type FormEvent,
   type KeyboardEvent,
+  type ReactNode,
   type Ref,
 } from "react";
 
@@ -29,8 +30,20 @@ interface ComposerProps {
   running?: boolean;
   onStop?: () => void;
   autoFocus?: boolean;
+  /** Seconds before the server accepts another question (rate limit). */
+  waitSeconds?: number;
+  /** Replaces the role's "Ask about…" line, e.g. when a reply is expected. */
+  placeholder?: string;
+  /** The field's name for screen readers. */
+  label?: string;
+  /** The submit button: its words and icon. */
+  action?: { label: string; icon: ReactNode };
+  /** The longest text the API accepts here. */
+  maxLength?: number;
   ref?: Ref<ComposerHandle>;
 }
+
+const SEND = { label: "Send", icon: <ArrowUp aria-hidden="true" className="size-4" /> };
 
 /** Where questions are written. Enter sends, Shift+Enter adds a line. */
 export function Composer({
@@ -40,15 +53,22 @@ export function Composer({
   running = false,
   onStop,
   autoFocus,
+  waitSeconds = 0,
+  placeholder: placeholderOverride,
+  label = "Ask NEXORA",
+  action = SEND,
+  maxLength = MAX_QUESTION_LENGTH,
   ref,
 }: ComposerProps) {
   const inputId = useId();
   const counterId = useId();
-  const placeholder = usePlaceholder();
+  const rolePlaceholder = usePlaceholder();
+  const placeholder = placeholderOverride ?? rolePlaceholder;
+  const waiting = waitSeconds > 0;
   const ownRef = useRef<HTMLTextAreaElement | null>(null);
   useImperativeHandle(ref, () => ({ focus: () => ownRef.current?.focus() }), []);
   const question = value.trim();
-  const nearLimit = value.length > MAX_QUESTION_LENGTH * 0.9;
+  const nearLimit = value.length > maxLength * 0.9;
 
   // Grow with the text, up to a limit; then scroll inside.
   useEffect(() => {
@@ -60,7 +80,7 @@ export function Composer({
 
   function submit(event?: FormEvent) {
     event?.preventDefault();
-    if (!question || running) return;
+    if (!question || running || waiting) return;
     onSubmit(question);
   }
 
@@ -81,14 +101,14 @@ export function Composer({
       )}
     >
       <label htmlFor={inputId} className="sr-only">
-        Ask NEXORA
+        {label}
       </label>
       <textarea
         ref={ownRef}
         id={inputId}
         rows={1}
         value={value}
-        maxLength={MAX_QUESTION_LENGTH}
+        maxLength={maxLength}
         placeholder={placeholder}
         autoFocus={autoFocus}
         aria-describedby={nearLimit ? counterId : undefined}
@@ -98,7 +118,7 @@ export function Composer({
       />
       {nearLimit && (
         <span id={counterId} className="self-center text-caption text-ink-3 tabular-nums">
-          {value.length} / {MAX_QUESTION_LENGTH}
+          {value.length} / {maxLength}
         </span>
       )}
       {running ? (
@@ -110,13 +130,8 @@ export function Composer({
           Stop
         </Button>
       ) : (
-        <Button
-          type="submit"
-          variant="primary"
-          disabled={!question}
-          icon={<ArrowUp aria-hidden="true" className="size-4" />}
-        >
-          Send
+        <Button type="submit" variant="primary" disabled={!question || waiting} icon={action.icon}>
+          {action.label}
         </Button>
       )}
     </form>

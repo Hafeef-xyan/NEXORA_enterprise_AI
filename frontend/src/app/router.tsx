@@ -7,9 +7,9 @@ import {
   notFound,
   Outlet,
   redirect,
+  type RouteComponent,
   type RouterHistory,
 } from "@tanstack/react-router";
-import type { ReactNode } from "react";
 
 import { AccountPage } from "@/features/account/AccountPage";
 import { AssistantHome } from "@/features/assistant/AssistantHome";
@@ -89,7 +89,7 @@ function guard(path: NavPath) {
 
 // Generic in the path, so each route keeps its literal path: a union
 // here would give every route id the type string and untype the router.
-function screen<TPath extends NavPath>(path: TPath, component: () => ReactNode) {
+function screen<TPath extends NavPath>(path: TPath, component: RouteComponent) {
   return createRoute({
     getParentRoute: () => appRoute,
     path,
@@ -123,12 +123,14 @@ const routeTree = rootRoute.addChildren([
         "ConversationRoute",
       ),
     }),
-    screen("/documents", () => (
-      <UpcomingScreen
-        path="/documents"
-        summary="Ask company documents directly, without the agents, and see whether each answer is backed by its sources."
-      />
-    )),
+    // Loaded on first visit, like the conversation screen.
+    screen(
+      "/documents",
+      lazyRouteComponent(
+        () => import("@/features/documents/DocumentSearchPage"),
+        "DocumentSearchPage",
+      ),
+    ),
     screen("/admin/usage", () => (
       <UpcomingScreen
         path="/admin/usage"

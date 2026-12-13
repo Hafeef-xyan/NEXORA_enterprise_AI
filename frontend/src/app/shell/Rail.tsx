@@ -47,6 +47,8 @@ export function Rail({ onSearch, onNavigate }: RailProps) {
         <button
           type="button"
           onClick={onSearch}
+          // Named for what it searches: a screen may have its own Search.
+          aria-label="Search NEXORA"
           aria-keyshortcuts={`${MOD_KEY_ARIA}+K`}
           className="flex h-9 w-full items-center gap-2 rounded-md border border-rule bg-surface px-2.5 text-ui text-ink-3 transition-colors hover:border-rule-strong hover:text-ink-2 pointer-coarse:h-11"
         >
