@@ -10,6 +10,7 @@ from typing import Any
 
 from langchain_core.runnables import RunnableConfig
 
+from app.guardrails.grounding import check_grounding
 from app.llm.factory import get_llm
 from app.rag.generation.answer_generator import AnswerGenerator
 from app.rag.generation.pipeline import GenerationPipeline
@@ -51,11 +52,28 @@ class RAGService:
         return self.retrieval_pipeline.run(query, permissions)
 
     @staticmethod
-    def _result(query: str, retrieved: dict, answer: str) -> dict[str, Any]:
+    def _result(
+        query: str,
+        retrieved: dict,
+        answer: str,
+        question: str | None = None,
+    ) -> dict[str, Any]:
+        documents = retrieved["documents"]
+        grounding = (
+            check_grounding(
+                answer,
+                [document.page_content for document in documents],
+                question=question or query,
+            ).as_dict()
+            # Nothing retrieved: the fixed "not available" answer.
+            if documents
+            else {"grounded": True, "unknown_citations": [], "unsupported_numbers": []}
+        )
         return {
             "query": query,
             "answer": answer,
-            "retrieved_count": len(retrieved["documents"]),
+            "grounding": grounding,
+            "retrieved_count": len(documents),
             "sources": _unique_sources(retrieved["sources"]),
         }
 
@@ -73,7 +91,7 @@ class RAGService:
             documents=retrieved["documents"],
         )
 
-        return self._result(query, retrieved, answer)
+        return self._result(query, retrieved, answer, question)
 
     async def aquery(
         self,
@@ -98,4 +116,4 @@ class RAGService:
             config=config,
         )
 
-        return self._result(query, retrieved, answer)
+        return self._result(query, retrieved, answer, question)

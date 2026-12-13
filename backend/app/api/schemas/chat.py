@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -28,6 +29,8 @@ class DocumentSource(BaseModel):
 
 class ChatResponse(BaseModel):
     conversation_id: str
+    # Id of the stored answer message; send feedback against it.
+    message_id: str | None = None
     answer: str
     agents: list[str]
     strategy: str
@@ -40,6 +43,24 @@ class ChatResponse(BaseModel):
 class ConversationSummary(BaseModel):
     id: str
     title: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class FeedbackRequest(BaseModel):
+    rating: Literal["up", "down"]
+    comment: str | None = Field(default=None, max_length=1000)
+
+
+class FeedbackEntry(BaseModel):
+    id: int
+    rating: str
+    comment: str | None
+    question: str
+    answer: str
+    user_id: str
+    conversation_id: str
+    message_id: str
     created_at: datetime
     updated_at: datetime
 
