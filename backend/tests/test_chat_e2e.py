@@ -327,11 +327,14 @@ from langchain_core.messages import AIMessageChunk, HumanMessage
 from app.services.chat_service import _AnswerTokens
 
 
-def stream_events(client, message):
-    """(event, data) pairs from /chat/stream."""
+def stream_events(client, message, **body):
+    """(event, data) pairs from /chat/stream. body: other request fields
+    (conversation_id, approve)."""
 
     events, current = [], None
-    with client.stream("POST", "/api/v1/chat/stream", json={"message": message}) as response:
+    with client.stream(
+        "POST", "/api/v1/chat/stream", json={"message": message, **body}
+    ) as response:
         assert response.status_code == 200
         for line in response.iter_lines():
             if line.startswith("event:"):
@@ -719,6 +722,95 @@ def test_paused_turn_has_no_details_until_it_finishes(client):
     assert stored_details_count(first["conversation_id"]) == 1
     assert messages[-1]["id"] == shown["message_id"]
     assert messages[-1]["details"]["agents"] == ["sales"]
+
+
+DETAIL_FIELDS = ("agents", "strategy", "agent_status", "errors", "sources", "duration_ms")
+
+
+def paused_ms(conversation_id: str) -> int | None:
+    from sqlalchemy import text
+
+    from app.database.connection import engine
+
+    with engine.connect() as conn:
+        return conn.execute(
+            text("SELECT paused_ms FROM app_conversations WHERE id = :c"),
+            {"c": conversation_id},
+        ).scalar_one()
+
+
+def test_resumed_answer_reports_the_whole_time(client, monkeypatch):
+    # Every run takes 1.5 s, so the paused part and the resume add up.
+    monkeypatch.setattr("app.services.chat_service._elapsed_ms", lambda started: 1500)
+    sign_in(client, "sales")
+    first = ask(client, "What is the customer phone for Ravi?").json()
+
+    assert first["duration_ms"] == 1500
+    assert paused_ms(first["conversation_id"]) == 1500
+
+    events = stream_events(
+        client, "yes", conversation_id=first["conversation_id"], approve=True
+    )
+    answer = next(data for event, data in events if event == "answer")
+    messages = client.get(
+        f"/api/v1/conversations/{first['conversation_id']}/messages"
+    ).json()
+
+    assert answer["duration_ms"] == 3000
+    assert messages[-1]["details"]["duration_ms"] == 3000
+    # Nothing waits any more: the next answer starts from zero.
+    assert paused_ms(first["conversation_id"]) is None
+    follow_up = ask(client, "And how many orders did Ravi place?", first["conversation_id"])
+    assert follow_up.json()["duration_ms"] == 1500
+
+
+def test_reopened_conversation_shows_the_answer_waiting_for_a_choice(client):
+    sign_in(client, "sales")
+    first = ask(client, "What is the customer phone for Ravi?").json()
+
+    question, waiting = client.get(
+        f"/api/v1/conversations/{first['conversation_id']}/messages"
+    ).json()
+
+    assert question["pending"] is None
+    # What the live turn showed: the preview, how it was produced and
+    # what it waits for. It is not stored yet, so it has no id.
+    assert waiting == {
+        "id": None,
+        "role": "assistant",
+        "content": first["answer"],
+        "details": {field: first[field] for field in DETAIL_FIELDS},
+        "pending": first["interrupt"],
+    }
+    # Masked even for a role that may see contact details.
+    assert "98765" not in json.dumps(waiting)
+
+    shown = ask(client, "yes", first["conversation_id"]).json()
+    messages = client.get(
+        f"/api/v1/conversations/{first['conversation_id']}/messages"
+    ).json()
+
+    assert [m["pending"] for m in messages] == [None, None]
+    assert messages[-1]["id"] == shown["message_id"]
+
+
+def test_reopened_conversation_shows_the_question_waiting_for_a_reply(client):
+    sign_in(client, "admin")
+    first = ask(client, "Show me revenue please").json()
+
+    messages = client.get(
+        f"/api/v1/conversations/{first['conversation_id']}/messages"
+    ).json()
+
+    assert messages[-1]["content"] == "Which period should I use?"
+    assert messages[-1]["pending"] == first["interrupt"]
+
+    ask(client, "revenue and payments for January 2017", first["conversation_id"])
+    messages = client.get(
+        f"/api/v1/conversations/{first['conversation_id']}/messages"
+    ).json()
+
+    assert [m["pending"] for m in messages] == [None, None, None, None]
 
 
 def test_deleting_a_conversation_deletes_its_details(client):

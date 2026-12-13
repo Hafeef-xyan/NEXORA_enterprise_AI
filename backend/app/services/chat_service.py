@@ -140,6 +140,13 @@ def _elapsed_ms(started: float) -> int:
     return round((time.monotonic() - started) * 1000)
 
 
+def _interrupt_of(snapshot: Any) -> dict[str, Any] | None:
+    """What a paused conversation waits for, from its graph state."""
+
+    interrupts = getattr(snapshot, "interrupts", None) or ()
+    return dict(interrupts[0].value) if interrupts else None
+
+
 class ChatService:
 
     def __init__(self, graph: Any, checkpointer: Any):
@@ -178,6 +185,19 @@ class ChatService:
 
             if conversation is not None:
                 conversation.updated_at = _utcnow()
+                db.commit()
+
+    def _paused_ms_sync(self, conversation_id: str) -> int | None:
+        with SessionLocal() as db:
+            conversation = db.get(Conversation, conversation_id)
+            return conversation.paused_ms if conversation is not None else None
+
+    def _set_paused_ms_sync(self, conversation_id: str, paused_ms: int | None) -> None:
+        with SessionLocal() as db:
+            conversation = db.get(Conversation, conversation_id)
+
+            if conversation is not None and conversation.paused_ms != paused_ms:
+                conversation.paused_ms = paused_ms
                 db.commit()
 
     def _list_sync(self, user: UserContext) -> list[dict[str, Any]]:
@@ -261,6 +281,49 @@ class ChatService:
                 "Could not save answer details for %s", summary["conversation_id"]
             )
 
+    async def _remember_pause(self, summary: dict[str, Any]) -> None:
+        """Keep how long an answer took before it paused for a
+        contact-details choice, so the resumed answer reports the whole
+        time; clear it once nothing waits.
+
+        A clarifying question is its own turn (the reply starts the
+        next one), so its time is not carried over.
+        """
+
+        interrupt = summary.get("interrupt") or {}
+        paused_ms = (
+            summary.get("duration_ms")
+            if interrupt.get("type") == CONFIRM_SENSITIVE
+            else None
+        )
+        try:
+            await asyncio.to_thread(
+                self._set_paused_ms_sync, summary["conversation_id"], paused_ms
+            )
+        except Exception:
+            logger.exception(
+                "Could not record the paused time for %s", summary["conversation_id"]
+            )
+
+    async def _finish_turn(
+        self,
+        conversation_id: str,
+        state: dict[str, Any],
+        started: float,
+        earlier_ms: int,
+    ) -> dict[str, Any]:
+        """The turn summary, with its time and details recorded."""
+
+        summary = _summarize_turn(
+            conversation_id,
+            state,
+            await self._pending_interrupt(conversation_id),
+            duration_ms=earlier_ms + _elapsed_ms(started),
+        )
+        await self._remember_pause(summary)
+        await self._save_details(summary)
+        return summary
+
     async def list_conversations(self, user: UserContext) -> list[dict[str, Any]]:
         return await asyncio.to_thread(self._list_sync, user)
 
@@ -272,8 +335,10 @@ class ChatService:
         await asyncio.to_thread(self._require_owned_sync, user, conversation_id)
 
         snapshot = await self.graph.aget_state(self._config(conversation_id))
-        messages = (snapshot.values or {}).get("messages", [])
+        values = snapshot.values or {}
+        messages = values.get("messages", [])
         details = await asyncio.to_thread(self._details_sync, conversation_id)
+        pending = _interrupt_of(snapshot)
 
         result = []
         for message in messages:
@@ -294,8 +359,39 @@ class ChatService:
                     "role": role,
                     "content": content,
                     "details": details.get(message.id) if role == "assistant" else None,
+                    "pending": None,
                 }
             )
+
+        if pending is None:
+            return result
+
+        interrupt = {"type": pending["type"], "message": pending.get("message", "")}
+
+        if pending["type"] == CONFIRM_SENSITIVE:
+            # The answer is not stored until the user chooses: show the
+            # preview the live turn showed (contact details masked for
+            # everyone) with how it was produced.
+            summary = _summarize_turn(
+                conversation_id,
+                values,
+                pending,
+                duration_ms=await asyncio.to_thread(
+                    self._paused_ms_sync, conversation_id
+                ),
+            )
+            result.append(
+                {
+                    "id": None,
+                    "role": "assistant",
+                    "content": summary["answer"],
+                    "details": {field: summary[field] for field in DETAIL_FIELDS},
+                    "pending": interrupt,
+                }
+            )
+        elif result and result[-1]["role"] == "assistant":
+            # Clarification: the question is the last stored message.
+            result[-1]["pending"] = interrupt
 
         return result
 
@@ -404,8 +500,7 @@ class ChatService:
 
     async def _pending_interrupt(self, conversation_id: str) -> dict[str, Any] | None:
         snapshot = await self.graph.aget_state(self._config(conversation_id))
-        interrupts = getattr(snapshot, "interrupts", None) or ()
-        return dict(interrupts[0].value) if interrupts else None
+        return _interrupt_of(snapshot)
 
     async def _turn_input(
         self,
@@ -413,14 +508,18 @@ class ChatService:
         message: str,
         conversation_id: str,
         approve: bool | None,
-    ) -> Any:
-        """A new turn, or the resume of a paused one (LangGraph Command)."""
+    ) -> tuple[Any, int]:
+        """A new turn, or the resume of a paused one (LangGraph Command).
+
+        Also returns the time already spent on the answer: a resumed
+        contact-details choice finishes an answer that ran before.
+        """
 
         pending = await self._pending_interrupt(conversation_id)
         fresh = self._graph_input(user, message, conversation_id)
 
         if pending is None:
-            return fresh
+            return fresh, 0
 
         # Identity is refreshed on resume too (a role may have changed).
         identity = {key: value for key, value in fresh.items() if key != "messages"}
@@ -436,10 +535,11 @@ class ChatService:
                 resource=conversation_id,
                 detail={"approved": decision},
             )
-            return Command(resume=decision, update=identity)
+            earlier_ms = await asyncio.to_thread(self._paused_ms_sync, conversation_id)
+            return Command(resume=decision, update=identity), earlier_ms or 0
 
         # Clarification: the message is the user's answer.
-        return Command(resume=message, update=identity)
+        return Command(resume=message, update=identity), 0
 
     @staticmethod
     async def _flag_injection(
@@ -525,7 +625,9 @@ class ChatService:
         await self._flag_injection(user, conversation_id, message)
 
         started = time.monotonic()
-        turn_input = await self._turn_input(user, message, conversation_id, approve)
+        turn_input, earlier_ms = await self._turn_input(
+            user, message, conversation_id, approve
+        )
 
         try:
             state = await asyncio.wait_for(
@@ -556,15 +658,7 @@ class ChatService:
             await asyncio.to_thread(self._touch_sync, conversation_id)
 
         await self._audit_turn(user, conversation_id, message, started, state)
-
-        summary = _summarize_turn(
-            conversation_id,
-            state,
-            await self._pending_interrupt(conversation_id),
-            duration_ms=_elapsed_ms(started),
-        )
-        await self._save_details(summary)
-        return summary
+        return await self._finish_turn(conversation_id, state, started, earlier_ms)
 
     async def chat_stream(
         self,
@@ -599,7 +693,9 @@ class ChatService:
         )
         await self._flag_injection(user, conversation_id, message)
 
-        turn_input = await self._turn_input(user, message, conversation_id, approve)
+        turn_input, earlier_ms = await self._turn_input(
+            user, message, conversation_id, approve
+        )
 
         yield "conversation", {"conversation_id": conversation_id}
 
@@ -659,15 +755,11 @@ class ChatService:
             await self._audit_turn(
                 user, conversation_id, message, started, state
             )
-            summary = _summarize_turn(
-                conversation_id,
-                state,
-                await self._pending_interrupt(conversation_id),
-                duration_ms=_elapsed_ms(started),
-            )
-            # Saved before the answer event, so reopening the
+            # Recorded before the answer event, so reopening the
             # conversation right away already shows the details.
-            await self._save_details(summary)
+            summary = await self._finish_turn(
+                conversation_id, state, started, earlier_ms
+            )
             yield "answer", summary
 
         except asyncio.TimeoutError:

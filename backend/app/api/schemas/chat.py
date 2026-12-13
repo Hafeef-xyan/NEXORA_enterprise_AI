@@ -105,3 +105,8 @@ class ConversationMessage(BaseModel):
     # Set on assistant answers. None for questions, clarifying
     # questions, and answers saved before details were recorded.
     details: AnswerDetails | None = None
+    # Set on the last message while the conversation waits for the user:
+    # the clarifying question (answer it in the next message), or an
+    # answer waiting for the contact-details choice. That answer is not
+    # stored yet, so it has no id and shows contact details masked.
+    pending: Interrupt | None = None

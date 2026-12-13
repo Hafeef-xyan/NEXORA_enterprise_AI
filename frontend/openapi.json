@@ -377,7 +377,7 @@
           "Chat"
         ],
         "summary": "Get Conversation Messages",
-        "description": "Return the user and assistant messages of one conversation.\n\nAssistant answers carry details (agents, their status, sources and\nduration) as the live response showed them; answers saved before\ndetails were recorded have none.",
+        "description": "Return the user and assistant messages of one conversation.\n\nAssistant answers carry details (agents, their status, sources and\nduration) as the live response showed them; answers saved before\ndetails were recorded have none.\n\nWhile the conversation waits for the user, the last message says\nwhat for (pending): a clarifying question, or an answer waiting for\nthe contact-details choice. That answer is not stored yet: it has no\nid and its contact details are masked.",
         "operationId": "get_conversation_messages_api_v1_conversations__conversation_id__messages_get",
         "security": [
           {
@@ -1323,6 +1323,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/AnswerDetails"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pending": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Interrupt"
               },
               {
                 "type": "null"
