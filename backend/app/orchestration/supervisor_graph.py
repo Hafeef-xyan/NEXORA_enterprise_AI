@@ -5,17 +5,38 @@ from collections.abc import Mapping
 from typing import Any
 
 from langgraph.graph import END, START, StateGraph
-from langgraph.types import Send
+from langgraph.types import Send, interrupt
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.memory import MemorySaver
 from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig
+from langchain_core.runnables.config import set_config_context
 
 from app.agents.result_budget import compact_agent_results
 from app.agents.state import AgentState
 from app.auth.rbac import domain_permission
 from app.core.config import settings
 from app.guardrails.output import mask_sensitive
+
+# Interrupt types: what the paused graph is waiting for.
+CLARIFICATION = "clarification"
+CONFIRM_SENSITIVE = "confirm_sensitive"
+def pause_for_user(value: dict[str, Any], config: RunnableConfig) -> Any:
+    """LangGraph interrupt(): pause the graph and return the user's reply.
+
+    interrupt() reads the run config from a context variable. Python
+    3.10 does not carry that context into node code, so it is set here
+    from the config LangGraph passes to the node.
+    """
+
+    with set_config_context(config) as context:
+        return context.run(interrupt, value)
+
+
+CONFIRM_SENSITIVE_MESSAGE = (
+    "This answer contains personal contact details (emails or phone "
+    "numbers). Do you want to see them? Reply yes or no."
+)
 from app.agents.supervisor import (
     route_request,
     plan_sequential_handoff,
@@ -256,7 +277,7 @@ EMPTY_TURN_RESPONSE = (
 )
 
 
-def finalize_turn(state: AgentState) -> dict[str, Any]:
+async def finalize_turn(state: AgentState, config: RunnableConfig) -> dict[str, Any]:
     """Record the final answer in the conversation.
 
     Every path through the graph ends here, so each turn stores the
@@ -283,12 +304,49 @@ def finalize_turn(state: AgentState) -> dict[str, Any]:
 
     # Last check before the answer is stored and returned: personal
     # data the user may not see (see app/guardrails/output.py).
-    response = mask_sensitive(response, state.get("permissions") or [])
+    permissions = state.get("permissions") or []
+    allowed = mask_sensitive(response, permissions)
+    without_contacts = mask_sensitive(response, [])
+
+    if settings.PII_CONFIRMATION_REQUIRED and allowed != without_contacts:
+        # The user may see contact details, but they are shown only
+        # after the user confirms. The graph pauses here; the reply
+        # (True / False) resumes it. This node is cheap and
+        # deterministic, so LangGraph re-running it on resume is fine.
+        approved = pause_for_user(
+            {
+                "type": CONFIRM_SENSITIVE,
+                "message": CONFIRM_SENSITIVE_MESSAGE,
+                "preview": without_contacts,
+            },
+            config,
+        )
+        response = allowed if approved is True else without_contacts
+    else:
+        response = allowed
 
     return {
         "final_response": response,
         "messages": [AIMessage(content=response)],
     }
+
+async def ask_clarification(state: AgentState, config: RunnableConfig) -> dict[str, Any]:
+    """Pause until the user answers the Supervisor's question.
+
+    route_request already stored the question. The user's reply comes
+    back as the resume value and is added to the conversation; the
+    graph then routes again with the original request plus the reply.
+    """
+
+    reply = pause_for_user(
+        {
+            "type": CLARIFICATION,
+            "message": state.get("pending_clarification") or "",
+        },
+        config,
+    )
+    return {"messages": [HumanMessage(content=str(reply))]}
+
 
 def start_sequential(state: AgentState) -> dict[str, Any]:
     """Initialize ordered execution."""
@@ -479,12 +537,16 @@ def build_supervisor_graph(
     )
     graph.add_node("collect_results", collect_results)
     graph.add_node("finalize_turn", finalize_turn)
+    graph.add_node("ask_clarification", ask_clarification)
 
     graph.add_edge(START, "route_request")
 
     def choose_execution_path(state: AgentState):
         plan = state.get("execution_plan", {})
         strategy = plan.get("strategy", "none")
+
+        if plan.get("clarify"):
+            return "ask_clarification"
 
         if strategy == "parallel":
             return dispatch_agents(state)
@@ -496,7 +558,7 @@ def build_supervisor_graph(
             # Use the existing Send-based worker for one selected agent.
             return dispatch_agents(state)
 
-        # Unsupported, clarification, or routing failure:
+        # Unsupported or routing failure:
         # the router already wrote final_response.
         return "finalize_turn"
 
@@ -529,6 +591,9 @@ def build_supervisor_graph(
             "collect_results": "collect_results",
         },
     )
+
+    # The user's answer to a clarification question: route again.
+    graph.add_edge("ask_clarification", "route_request")
 
     graph.add_edge("collect_results", "finalize_turn")
     graph.add_edge("finalize_turn", END)

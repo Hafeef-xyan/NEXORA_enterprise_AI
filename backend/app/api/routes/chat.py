@@ -17,6 +17,7 @@ from app.api.schemas.chat import (
 from app.services.chat_service import (
     ChatService,
     ChatTimeoutError,
+    ApprovalRequiredError,
     ConversationNotFoundError,
     MessageNotFoundError,
 )
@@ -42,9 +43,12 @@ async def chat(
             user=user,
             message=request.message,
             conversation_id=request.conversation_id,
+            approve=request.approve,
         )
     except ConversationNotFoundError:
         raise HTTPException(status_code=404, detail=CONVERSATION_NOT_FOUND)
+    except ApprovalRequiredError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
     except ChatTimeoutError as exc:
         raise HTTPException(status_code=504, detail=str(exc))
     except Exception:
@@ -79,6 +83,7 @@ async def chat_stream(
         user=user,
         message=request.message,
         conversation_id=request.conversation_id,
+        approve=request.approve,
     )
 
     # Fetch the first event now, so an unknown conversation id is a
@@ -88,6 +93,9 @@ async def chat_stream(
     except ConversationNotFoundError:
         await chat_limiter.release(limiter_key)
         raise HTTPException(status_code=404, detail=CONVERSATION_NOT_FOUND)
+    except ApprovalRequiredError as exc:
+        await chat_limiter.release(limiter_key)
+        raise HTTPException(status_code=409, detail=str(exc))
     except BaseException:
         await chat_limiter.release(limiter_key)
         raise

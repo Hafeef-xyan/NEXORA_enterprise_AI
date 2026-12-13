@@ -108,6 +108,13 @@ class Settings(BaseSettings):
     # other users out (see app/auth/throttle.py).
     AUTH_MAX_FAILED_LOGINS_PER_IP: int = 20
     AUTH_IP_WINDOW_MINUTES: int = 15
+
+    # Human in the loop: when an answer contains personal contact
+    # details (emails, phones) for a user allowed to see them, pause
+    # and ask the user to confirm before showing them. Until then they
+    # see the answer with those details masked.
+    PII_CONFIRMATION_REQUIRED: bool = True
+
     PASSWORD_MIN_LENGTH: int = 12
 
     # Optional LangSmith tracing (see app/core/tracing.py). Traces
