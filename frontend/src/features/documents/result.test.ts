@@ -8,41 +8,25 @@ const page = (document_name: string, page_number: number | null, category = "hr"
   source_path: `documents/${category}/${document_name}`,
   page_number,
   category,
+  passages: [1],
 });
 
-describe("toSearchResult", () => {
-  it("reads the loosely typed check and sources field by field", () => {
-    const result = toSearchResult({
+it("puts the API's result in the screen's words", () => {
+  const sources = [{ ...page("Leave_Policy.pdf", 2), passages: [1] }];
+  expect(
+    toSearchResult({
       query: "Leave days",
       answer: "24 days (Source 1).",
       retrieved_count: 2,
-      grounding: { grounded: false, unknown_citations: [4, "x"], unsupported_numbers: ["30%", 7] },
-      sources: [{ document_name: "Leave_Policy.pdf", page_number: "2", category: 5 }],
-    });
-
-    expect(result.grounding).toEqual({
-      grounded: false,
-      unknownCitations: [4],
-      unsupportedNumbers: ["30%", "7"],
-    });
-    expect(result.sources).toEqual([
-      { document_name: "Leave_Policy.pdf", source_path: null, page_number: null, category: null },
-    ]);
-  });
-
-  it("never reads a missing verdict as backed", () => {
-    const result = toSearchResult({
-      query: "q",
-      answer: "a",
-      retrieved_count: 1,
-      grounding: {},
-      sources: [],
-    });
-    expect(result.grounding).toEqual({
-      grounded: false,
-      unknownCitations: [],
-      unsupportedNumbers: [],
-    });
+      grounding: { grounded: false, unknown_citations: [4], unsupported_numbers: ["30%"] },
+      sources,
+    }),
+  ).toEqual({
+    query: "Leave days",
+    answer: "24 days (Source 1).",
+    retrievedCount: 2,
+    grounding: { grounded: false, unknownCitations: [4], unsupportedNumbers: ["30%"] },
+    sources,
   });
 });
 

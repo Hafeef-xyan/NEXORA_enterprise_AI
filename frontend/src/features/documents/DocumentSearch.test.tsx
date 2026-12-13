@@ -32,6 +32,7 @@ const source = (document_name: string, page_number: number, category: string) =>
   source_path: `knowledge_base/${category}/${document_name}`,
   page_number,
   category,
+  passages: [1],
 });
 
 /** A result as the API sends it. */

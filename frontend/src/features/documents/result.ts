@@ -36,36 +36,18 @@ export interface SourceDocument {
   pages: number[];
 }
 
-type RawResult = Schema<"RAGQueryResponse">;
-
-const text = (value: unknown): string | null => (typeof value === "string" ? value : null);
-
-/**
- * The API types grounding and sources loosely (as dictionaries), so
- * read them field by field: a missing or odd field never breaks the
- * screen, and an unreadable verdict is never shown as "backed".
- */
-export function toSearchResult(raw: RawResult): SearchResult {
-  const grounding = raw.grounding;
+/** The API's result, in the screen's words. */
+export function toSearchResult(raw: Schema<"RAGQueryResponse">): SearchResult {
   return {
     query: raw.query,
     answer: raw.answer,
     retrievedCount: raw.retrieved_count,
     grounding: {
-      grounded: grounding.grounded === true,
-      unknownCitations: Array.isArray(grounding.unknown_citations)
-        ? grounding.unknown_citations.filter((entry): entry is number => typeof entry === "number")
-        : [],
-      unsupportedNumbers: Array.isArray(grounding.unsupported_numbers)
-        ? grounding.unsupported_numbers.map(String)
-        : [],
+      grounded: raw.grounding.grounded,
+      unknownCitations: raw.grounding.unknown_citations,
+      unsupportedNumbers: raw.grounding.unsupported_numbers,
     },
-    sources: raw.sources.map((source) => ({
-      document_name: text(source.document_name),
-      source_path: text(source.source_path),
-      page_number: typeof source.page_number === "number" ? source.page_number : null,
-      category: text(source.category),
-    })),
+    sources: raw.sources,
   };
 }
 
