@@ -30,7 +30,7 @@ from app.core.logging import current_request_id
 from app.guardrails.injection import injection_signals
 from app.guardrails.output import StreamMasker, mask_sensitive
 from app.database.connection import SessionLocal
-from app.database.models import Conversation
+from app.database.models import AnswerDetails, Conversation
 from app.services import audit_service, feedback_service
 
 
@@ -86,6 +86,7 @@ def _summarize_turn(
     conversation_id: str,
     state: dict[str, Any],
     pending: dict[str, Any] | None = None,
+    duration_ms: int | None = None,
 ) -> dict[str, Any]:
     """The public result of one chat turn, taken from the final graph state.
 
@@ -127,7 +128,16 @@ def _summarize_turn(
         ),
         # Documents behind the knowledge agent's part of the answer.
         "sources": list(knowledge.get("sources") or []),
+        "duration_ms": duration_ms,
     }
+
+
+# The parts of a turn summary stored with the answer (AnswerDetails).
+DETAIL_FIELDS = ("agents", "strategy", "agent_status", "errors", "sources", "duration_ms")
+
+
+def _elapsed_ms(started: float) -> int:
+    return round((time.monotonic() - started) * 1000)
 
 
 class ChatService:
@@ -210,6 +220,47 @@ class ChatService:
                 db.delete(conversation)
                 db.commit()
 
+    def _save_details_sync(self, summary: dict[str, Any]) -> None:
+        with SessionLocal() as db:
+            db.merge(
+                AnswerDetails(
+                    message_id=summary["message_id"],
+                    conversation_id=summary["conversation_id"],
+                    **{field: summary[field] for field in DETAIL_FIELDS},
+                )
+            )
+            db.commit()
+
+    def _details_sync(self, conversation_id: str) -> dict[str, dict[str, Any]]:
+        with SessionLocal() as db:
+            rows = db.scalars(
+                select(AnswerDetails).where(
+                    AnswerDetails.conversation_id == conversation_id
+                )
+            ).all()
+
+            return {
+                row.message_id: {field: getattr(row, field) for field in DETAIL_FIELDS}
+                for row in rows
+            }
+
+    async def _save_details(self, summary: dict[str, Any]) -> None:
+        """Keep how a finished answer was produced, for reopening it.
+
+        Only finished answers have a message id (a paused turn has
+        none). The answer itself is already stored, so a failure here
+        is logged and the turn still succeeds.
+        """
+
+        if not summary.get("message_id"):
+            return
+        try:
+            await asyncio.to_thread(self._save_details_sync, summary)
+        except Exception:
+            logger.exception(
+                "Could not save answer details for %s", summary["conversation_id"]
+            )
+
     async def list_conversations(self, user: UserContext) -> list[dict[str, Any]]:
         return await asyncio.to_thread(self._list_sync, user)
 
@@ -222,6 +273,7 @@ class ChatService:
 
         snapshot = await self.graph.aget_state(self._config(conversation_id))
         messages = (snapshot.values or {}).get("messages", [])
+        details = await asyncio.to_thread(self._details_sync, conversation_id)
 
         result = []
         for message in messages:
@@ -241,6 +293,7 @@ class ChatService:
                     "id": message.id,
                     "role": role,
                     "content": content,
+                    "details": details.get(message.id) if role == "assistant" else None,
                 }
             )
 
@@ -441,7 +494,7 @@ class ChatService:
                 "access_denied": denied,
                 "agent_status": dict(state.get("agent_status") or {}),
                 "error": error,
-                "duration_ms": round((time.monotonic() - started) * 1000),
+                "duration_ms": _elapsed_ms(started),
             },
         )
 
@@ -504,11 +557,14 @@ class ChatService:
 
         await self._audit_turn(user, conversation_id, message, started, state)
 
-        return _summarize_turn(
+        summary = _summarize_turn(
             conversation_id,
             state,
             await self._pending_interrupt(conversation_id),
+            duration_ms=_elapsed_ms(started),
         )
+        await self._save_details(summary)
+        return summary
 
     async def chat_stream(
         self,
@@ -603,11 +659,16 @@ class ChatService:
             await self._audit_turn(
                 user, conversation_id, message, started, state
             )
-            yield "answer", _summarize_turn(
+            summary = _summarize_turn(
                 conversation_id,
                 state,
                 await self._pending_interrupt(conversation_id),
+                duration_ms=_elapsed_ms(started),
             )
+            # Saved before the answer event, so reopening the
+            # conversation right away already shows the details.
+            await self._save_details(summary)
+            yield "answer", summary
 
         except asyncio.TimeoutError:
             await self._audit_turn(

@@ -58,6 +58,8 @@ class ChatResponse(BaseModel):
     needs_clarification: bool
     interrupt: Interrupt | None = None
     sources: list[DocumentSource] = []
+    # How long the turn took, from the request to the final answer.
+    duration_ms: int | None = None
 
 
 class ConversationSummary(BaseModel):
@@ -85,7 +87,21 @@ class FeedbackEntry(BaseModel):
     updated_at: datetime
 
 
+class AnswerDetails(BaseModel):
+    """How a stored answer was produced, as the live response showed it."""
+
+    agents: list[str]
+    strategy: str
+    agent_status: dict[str, str]
+    errors: dict[str, str]
+    sources: list[DocumentSource] = []
+    duration_ms: int | None = None
+
+
 class ConversationMessage(BaseModel):
     id: str | None
     role: str
     content: str
+    # Set on assistant answers. None for questions, clarifying
+    # questions, and answers saved before details were recorded.
+    details: AnswerDetails | None = None

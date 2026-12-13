@@ -241,6 +241,10 @@ export interface paths {
         /**
          * Get Conversation Messages
          * @description Return the user and assistant messages of one conversation.
+         *
+         *     Assistant answers carry details (agents, their status, sources and
+         *     duration) as the live response showed them; answers saved before
+         *     details were recorded have none.
          */
         get: operations["get_conversation_messages_api_v1_conversations__conversation_id__messages_get"];
         put?: never;
@@ -397,6 +401,31 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AnswerDetails
+         * @description How a stored answer was produced, as the live response showed it.
+         */
+        AnswerDetails: {
+            /** Agents */
+            agents: string[];
+            /** Strategy */
+            strategy: string;
+            /** Agent Status */
+            agent_status: {
+                [key: string]: string;
+            };
+            /** Errors */
+            errors: {
+                [key: string]: string;
+            };
+            /**
+             * Sources
+             * @default []
+             */
+            sources: components["schemas"]["DocumentSource"][];
+            /** Duration Ms */
+            duration_ms?: number | null;
+        };
         /** AuditEvent */
         AuditEvent: {
             /** Id */
@@ -502,6 +531,8 @@ export interface components {
              * @default []
              */
             sources: components["schemas"]["DocumentSource"][];
+            /** Duration Ms */
+            duration_ms?: number | null;
         };
         /** ConversationMessage */
         ConversationMessage: {
@@ -511,6 +542,7 @@ export interface components {
             role: string;
             /** Content */
             content: string;
+            details?: components["schemas"]["AnswerDetails"] | null;
         };
         /** ConversationSummary */
         ConversationSummary: {

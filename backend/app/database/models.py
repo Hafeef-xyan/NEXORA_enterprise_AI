@@ -277,3 +277,40 @@ class ChatFeedback(Base):
         UniqueConstraint("user_id", "message_id", name="uq_app_chat_feedback_user_message"),
         Index("ix_app_chat_feedback_rating_created", "rating", "created_at"),
     )
+
+
+class AnswerDetails(Base):
+    """How one stored answer was produced.
+
+    The answer text lives in the LangGraph checkpoint; this row keeps
+    what the live response showed alongside it (agents, their status,
+    sources, duration), so a reopened conversation can show it again.
+    Written when an answer finishes; answers from before this table
+    existed have no row.
+    """
+
+    __tablename__ = "app_answer_details"
+
+    # The answer's message id in the checkpoint (also the feedback target).
+    message_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    conversation_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("app_conversations.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    strategy: Mapped[str] = mapped_column(String(20), nullable=False)
+    agents: Mapped[list[str]] = mapped_column(JSONB, nullable=False)
+    agent_status: Mapped[dict[str, str]] = mapped_column(JSONB, nullable=False)
+    # Public error text per failed agent, never the internal error.
+    errors: Mapped[dict[str, str]] = mapped_column(JSONB, nullable=False)
+    sources: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
+    duration_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=_utcnow,
+    )
+
+    __table_args__ = (
+        Index("ix_app_answer_details_conversation", "conversation_id"),
+    )
