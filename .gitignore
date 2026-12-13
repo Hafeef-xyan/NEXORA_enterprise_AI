@@ -30,3 +30,5 @@ knowledge_base/processed/
 # Knowledge base documents and generated data
 knowledge_base/raw/
 knowledge_base/processed/
+# The versioned ERP schema is source, not a backup.
+!data_generation/erp_schema.sql

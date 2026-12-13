@@ -80,3 +80,15 @@ def cleanup_test_rows():
             text("DELETE FROM app_audit_log WHERE user_id LIKE :p OR username LIKE :p"),
             {"p": f"{TEST_USER_PREFIX}%"},
         )
+
+
+@pytest.fixture(autouse=True)
+def reset_login_throttle():
+    """Every TestClient request comes from one IP ("testclient"), so
+    failed logins in one test must not throttle the next."""
+
+    from app.auth.throttle import login_throttle
+
+    login_throttle.reset()
+    yield
+    login_throttle.reset()

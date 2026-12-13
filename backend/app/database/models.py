@@ -2,8 +2,9 @@
 
 The business tables (sales, inventory, ...) come from the ERP data and
 are reflected in tables.py. Tables defined here belong to the app
-itself. They are created at startup for now; schema migrations
-(Alembic) come with the hardening step.
+itself and are created and changed by Alembic migrations
+(backend/migrations): after editing a model, run
+`alembic revision --autogenerate -m "..."` and review the result.
 """
 
 import uuid
@@ -154,19 +155,4 @@ class AuditLog(Base):
         Index("ix_app_audit_log_created", "created_at"),
         Index("ix_app_audit_log_user_created", "user_id", "created_at"),
         Index("ix_app_audit_log_action_created", "action", "created_at"),
-    )
-
-
-def create_app_tables() -> None:
-    """Create the app-owned tables if they do not exist."""
-
-    from app.database.connection import engine
-
-    Base.metadata.create_all(
-        bind=engine,
-        tables=[
-            Conversation.__table__,
-            UserCredential.__table__,
-            AuditLog.__table__,
-        ],
     )

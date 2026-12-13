@@ -10,6 +10,7 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.memory import MemorySaver
 from langchain_core.messages import AIMessage, HumanMessage
 
+from app.agents.result_budget import compact_agent_results
 from app.agents.state import AgentState
 from app.auth.rbac import domain_permission
 from app.core.config import settings
@@ -54,9 +55,15 @@ def build_agent_input(
         message_content += (
             "\n\nResults from previous agent(s):\n"
             + json.dumps(
-                previous_results,
+                compact_agent_results(
+                    previous_results,
+                    settings.PREVIOUS_RESULTS_MAX_CHARS,
+                ),
                 indent=2,
                 default=str,
+                # Keep ₹ and other non-ASCII as is: escaped \u20b9
+                # gets copied into answers by the model.
+                ensure_ascii=False,
             )
         )
 
@@ -69,6 +76,7 @@ def build_agent_input(
                 handoff_request,
                 indent=2,
                 default=str,
+                ensure_ascii=False,
             )
         )
 

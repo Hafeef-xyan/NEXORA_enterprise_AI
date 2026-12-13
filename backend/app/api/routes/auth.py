@@ -9,11 +9,14 @@ from app.api.schemas.auth import (
 )
 from app.auth import service
 from app.auth.context import UserContext
+from app.auth.throttle import login_throttle
+from app.services import audit_service
 
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
 
 INVALID_LOGIN = "Incorrect username or password."
+TOO_MANY_ATTEMPTS = "Too many failed sign-in attempts. Please try again later."
 
 
 def _profile(user: UserContext) -> UserProfile:
@@ -39,21 +42,39 @@ def login(
     button works. Returns a bearer access token.
     """
 
+    ip_address = client_ip(request)
+
+    # Refuse before checking the password: a throttled client can
+    # neither guess nor add failures to other users' accounts.
+    retry_after = login_throttle.retry_after(ip_address)
+    if retry_after:
+        audit_service.record_event(
+            action="login",
+            status=audit_service.FAILURE,
+            user=None,
+            username=form.username[:255],
+            detail={"reason": "too many failed logins from this IP"},
+            ip_address=ip_address,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=TOO_MANY_ATTEMPTS,
+            headers={"Retry-After": str(retry_after)},
+        )
+
     try:
         result = service.authenticate(
             form.username,
             form.password,
-            ip_address=client_ip(request),
+            ip_address=ip_address,
         )
-    except service.AccountLockedError:
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail=(
-                "Too many failed sign-in attempts. "
-                "Please try again later."
-            ),
-        )
-    except service.AuthenticationError:
+    except service.AuthenticationError as exc:
+        login_throttle.record_failure(ip_address)
+        if isinstance(exc, service.AccountLockedError):
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=TOO_MANY_ATTEMPTS,
+            )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=INVALID_LOGIN,

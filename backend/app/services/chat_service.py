@@ -15,6 +15,7 @@ from typing import Any
 from langchain_core.messages import AIMessage, HumanMessage
 from sqlalchemy import select
 
+from app.agents.errors import public_agent_error
 from app.auth.context import UserContext
 from app.core.config import settings
 from app.core.logging import current_request_id
@@ -48,18 +49,6 @@ def _make_title(message: str) -> str:
 
 def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
-
-
-def public_agent_error(error: str) -> str:
-    """What the client sees about a failed agent.
-
-    Internal errors ("OperationalError: connection to server at ...")
-    stay in the logs and the audit log; the client gets a short reason.
-    """
-
-    if error.startswith("TimeoutError") or "did not finish within" in error:
-        return "The agent took too long to respond."
-    return "The agent could not complete its part of the request."
 
 
 def _summarize_turn(conversation_id: str, state: dict[str, Any]) -> dict[str, Any]:
