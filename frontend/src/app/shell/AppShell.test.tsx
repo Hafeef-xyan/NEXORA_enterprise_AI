@@ -7,7 +7,8 @@ import { ROLES, userWithRole, type Role } from "@/test/fixtures";
 import { renderApp } from "@/test/render-app";
 import { server } from "@/test/server";
 
-const ALL_USERS = ["Assistant", "Document search"];
+// "New conversation" (the assistant's home) sits above the main nav.
+const ALL_USERS = ["Document search"];
 const ADMIN = ["Usage", "Audit log", "Feedback", "System health", "Data browser"];
 
 // The done criterion for F1: each seed role sees exactly its own
@@ -58,7 +59,7 @@ describe("the shell", () => {
       "aria-current",
       "page",
     );
-    expect(within(nav).getByRole("link", { name: "Assistant" })).not.toHaveAttribute(
+    expect(within(nav).getByRole("link", { name: "Document search" })).not.toHaveAttribute(
       "aria-current",
     );
   });

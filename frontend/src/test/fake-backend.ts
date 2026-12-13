@@ -93,6 +93,11 @@ export function fakeBackend({
       return issue(account.user);
     }),
 
+    // Every screen's rail lists conversations; fakeChat() adds real ones.
+    http.get("*/api/v1/conversations", ({ request }) =>
+      caller(request) ? HttpResponse.json([]) : notAuthenticated(),
+    ),
+
     http.get("*/api/v1/auth/me", ({ request }) => {
       const user = caller(request);
       return user ? HttpResponse.json(user) : notAuthenticated();

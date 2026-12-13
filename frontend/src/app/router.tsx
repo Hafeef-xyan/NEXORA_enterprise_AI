@@ -113,6 +113,16 @@ const routeTree = rootRoute.addChildren([
   signInRoute,
   appRoute.addChildren([
     screen("/", AssistantHome),
+    // Everyone signed in has conversations; the API returns only their own.
+    createRoute({
+      getParentRoute: () => appRoute,
+      path: "/conversations/$conversationId",
+      // Loaded on first visit: it brings the Markdown renderer with it.
+      component: lazyRouteComponent(
+        () => import("@/features/assistant/ConversationPage"),
+        "ConversationRoute",
+      ),
+    }),
     screen("/documents", () => (
       <UpcomingScreen
         path="/documents"
