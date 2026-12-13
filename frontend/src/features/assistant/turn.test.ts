@@ -195,3 +195,77 @@ describe("turnReducer", () => {
     expect(elapsedMs(done, 99_000)).toBe(3_900);
   });
 });
+
+describe("resuming a paused turn", () => {
+  const paused = () =>
+    play([
+      [0, { event: "conversation", data: { conversation_id: "c1" } }],
+      [1, { event: "plan", data: { strategy: "single", agents: ["sales"], execution_order: [] } }],
+      [2_000, { event: "agent", data: { agent: "sales", status: "completed" } }],
+      [
+        3_000,
+        {
+          event: "answer",
+          data: answer({
+            message_id: null,
+            answer: "Malabar Traders, ••••@••••",
+            agents: ["sales"],
+            agent_status: { sales: "completed" },
+            interrupt: { type: "confirm_sensitive", message: "Show contact details?" },
+            duration_ms: 3_000,
+          }),
+        },
+      ],
+    ]);
+
+  it("finishes the same turn, with the person's choice and the whole wait", () => {
+    const resuming = turnReducer(paused(), { type: "resumed", approve: true, now: 9_000 });
+    expect(resuming).toMatchObject({ phase: "resuming", decision: true });
+
+    const done = play(
+      [
+        [9_100, { event: "conversation", data: { conversation_id: "c1" } }],
+        [
+          9_400,
+          {
+            event: "answer",
+            data: answer({
+              message_id: "m2",
+              answer: "Malabar Traders, ops@malabar.example",
+              agents: ["sales"],
+              agent_status: { sales: "completed" },
+              // The server's time for the whole answer.
+              duration_ms: 3_400,
+            }),
+          },
+        ],
+      ],
+      resuming,
+    );
+
+    expect(done).toMatchObject({ phase: "done", decision: true });
+    expect(done.answer).toMatchObject({ message_id: "m2", duration_ms: 3_400 });
+    expect(done.lanes.map((lane) => lane.status)).toEqual(["done"]);
+  });
+
+  it("offers the choice again when finishing fails or is stopped", () => {
+    const resuming = turnReducer(paused(), { type: "resumed", approve: false, now: 9_000 });
+
+    const failed = turnReducer(resuming, {
+      type: "failed",
+      error: { message: "The request failed. Please try again.", code: null, requestId: null },
+      now: 9_500,
+    });
+    expect(failed).toMatchObject({ phase: "paused", decision: null });
+    expect(failed.error?.message).toBe("The request failed. Please try again.");
+    expect(failed.answer?.interrupt?.type).toBe("confirm_sensitive");
+
+    const stopped = turnReducer(resuming, { type: "stopped", now: 9_500 });
+    expect(stopped).toMatchObject({ phase: "paused", decision: null, error: null });
+  });
+
+  it("only resumes a paused turn", () => {
+    const running = newTurn("t1", "Q", null, 0);
+    expect(turnReducer(running, { type: "resumed", approve: true, now: 1 })).toBe(running);
+  });
+});

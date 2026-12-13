@@ -68,11 +68,13 @@ export function fakeChat({
   replies?: (Reply | (() => Response))[];
 } = {}) {
   const state = {
+    // Deep copies: answers stored during one test must not leak into
+    // another test's conversation through a shared fixture.
     conversations: conversations.map((conversation) => ({
       updated_at: "2026-12-13T09:00:00Z",
-      ...conversation,
+      ...structuredClone(conversation),
     })),
-    asked: [] as { message: string; conversation_id: string | null }[],
+    asked: [] as { message: string; conversation_id: string | null; approve?: boolean | null }[],
     feedback: [] as { messageId: string; rating: string; comment: string | null }[],
     deleted: [] as string[],
   };
@@ -122,7 +124,11 @@ export function fakeChat({
 
     http.post("*/api/v1/chat/stream", async ({ request }) => {
       if (!signedIn(request)) return notAuthenticated();
-      const body = (await request.json()) as { message: string; conversation_id: string | null };
+      const body = (await request.json()) as {
+        message: string;
+        conversation_id: string | null;
+        approve?: boolean | null;
+      };
       state.asked.push(body);
       const reply = pending.shift();
       if (!reply) throw new Error("fakeChat: no reply left for this question");
@@ -146,22 +152,46 @@ export function fakeChat({
         };
         state.conversations.unshift(conversation);
       }
-      conversation.messages.push({ id: null, role: "user", content: body.message });
+      // A yes/no on a contact-details pause resumes the paused answer;
+      // the server stores no message for it.
+      if (body.approve == null) {
+        conversation.messages.push({ id: null, role: "user", content: body.message });
+      }
       const final = reply.frames.find((entry) => entry.event === "answer")?.data as
         ChatAnswer | undefined;
+      if (final) {
+        // Whatever the conversation waited for is answered: an answer
+        // waiting on contact details gives way to the final one, and a
+        // clarifying question stops waiting.
+        conversation.messages = conversation.messages
+          .filter((message) => !(message.pending && message.id === null))
+          .map((message) => (message.pending ? { ...message, pending: null } : message));
+      }
+      const details = final && {
+        agents: final.agents,
+        strategy: final.strategy,
+        agent_status: final.agent_status,
+        errors: final.errors,
+        sources: final.sources,
+        duration_ms: final.duration_ms ?? null,
+      };
       if (final?.message_id) {
         conversation.messages.push({
           id: final.message_id,
           role: "assistant",
           content: final.answer,
-          details: {
-            agents: final.agents,
-            strategy: final.strategy,
-            agent_status: final.agent_status,
-            errors: final.errors,
-            sources: final.sources,
-            duration_ms: final.duration_ms ?? null,
-          },
+          details,
+        });
+      } else if (final?.interrupt) {
+        const clarifying = final.interrupt.type === "clarification";
+        conversation.messages.push({
+          // A clarifying question is stored; an answer waiting on
+          // contact details is not yet, so it has no id.
+          id: clarifying ? `clarify-${conversation.messages.length}` : null,
+          role: "assistant",
+          content: final.answer,
+          details: clarifying ? null : details,
+          pending: final.interrupt,
         });
       }
 

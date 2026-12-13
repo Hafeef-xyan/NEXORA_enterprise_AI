@@ -78,7 +78,7 @@ describe("asking a question", () => {
     // The conversation opens at its own address, with the answer in it.
     const question = await screen.findByRole("heading", { name: QUESTION, level: 2 });
     await waitFor(() => expect(router.state.location.pathname).toBe("/conversations/c-new"));
-    expect(chat.asked).toEqual([{ message: QUESTION, conversation_id: null }]);
+    expect(chat.asked).toEqual([{ message: QUESTION, conversation_id: null, approve: null }]);
 
     const turn = question.closest("article")!;
     const table = await within(turn).findByRole("table");
@@ -117,19 +117,17 @@ describe("asking a question", () => {
   it("explains a refusal before the stream opens", async () => {
     fakeBackend({ signedInAs: userWithRole("sales") });
     fakeChat({
-      replies: [
-        () =>
-          apiError(429, "rate_limited", "Too many questions. Please wait a minute.", {
-            "Retry-After": "40",
-          }),
-      ],
+      replies: [() => apiError(503, "service_unavailable", "The chat service is not available.")],
     });
     const { user, router } = renderApp("/");
 
     await user.type(await screen.findByRole("textbox", { name: "Ask NEXORA" }), "Top customers");
     await user.click(screen.getByRole("button", { name: "Send" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Your question wasn’t sent");
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("The assistant isn’t available right now");
+    expect(alert).toHaveTextContent("The chat service is not available.");
+    expect(screen.getByRole("textbox", { name: "Ask NEXORA" })).toHaveValue("Top customers");
     expect(router.state.location.pathname).toBe("/");
   });
 

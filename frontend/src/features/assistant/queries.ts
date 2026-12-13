@@ -3,6 +3,8 @@ import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 
 import { api, unwrap, type Schema } from "@/lib/api/client";
+import type { ApiError } from "@/lib/api/errors";
+import { useNow } from "@/lib/useNow";
 
 import { chatStore } from "./chat-store";
 import { buildThread, storedTurns } from "./thread";
@@ -35,6 +37,18 @@ export function useMessages(conversationId: string) {
         }),
       ),
   });
+}
+
+/** Seconds until the server accepts another question (after a 429). */
+export function useAskWait(): number {
+  const retryAt = useSyncExternalStore(
+    chatStore.subscribe,
+    chatStore.getRetryAt,
+    chatStore.getRetryAt,
+  );
+  const now = useNow(retryAt !== null);
+  if (retryAt === null) return 0;
+  return Math.max(0, Math.ceil((retryAt - now) / 1000));
 }
 
 /** Every turn asked in this tab, re-rendering as they stream. */
@@ -70,22 +84,49 @@ export function useThread(
   }, [conversationId, messages, live]);
 }
 
+/** When a turn ends, refresh the list and the conversation's messages. */
+function useRefreshAfter() {
+  const queryClient = useQueryClient();
+  return useCallback(
+    (turn: Turn) => {
+      void queryClient.invalidateQueries({ queryKey: conversationKeys.all, exact: true });
+      if (turn.conversationId) {
+        void queryClient.invalidateQueries({
+          queryKey: conversationKeys.messages(turn.conversationId),
+        });
+      }
+    },
+    [queryClient],
+  );
+}
+
 /**
  * Ask a question. A new conversation (conversationId null) opens at
  * its own address as soon as the server names it, if the person is
  * still on the new-conversation screen. When the turn ends, the list
- * and the stored messages are refreshed.
+ * and the stored messages are refreshed. A question the server refuses
+ * before answering goes to `onRejected` and leaves no turn behind.
  */
 export function useAsk() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const router = useRouter();
+  const refresh = useRefreshAfter();
 
   return useCallback(
-    (question: string, conversationId: string | null) =>
+    ({
+      question,
+      conversationId,
+      onRejected,
+    }: {
+      question: string;
+      conversationId: string | null;
+      onRejected?: (error: ApiError) => void;
+    }) =>
       chatStore.ask({
         question,
         conversationId,
+        onRejected,
         onConversation: (id) => {
           if (conversationId) return;
           void queryClient.invalidateQueries({ queryKey: conversationKeys.all, exact: true });
@@ -93,16 +134,18 @@ export function useAsk() {
             void navigate({ to: "/conversations/$conversationId", params: { conversationId: id } });
           }
         },
-        onSettled: (turn) => {
-          void queryClient.invalidateQueries({ queryKey: conversationKeys.all, exact: true });
-          if (turn.conversationId) {
-            void queryClient.invalidateQueries({
-              queryKey: conversationKeys.messages(turn.conversationId),
-            });
-          }
-        },
+        onSettled: refresh,
       }),
-    [queryClient, navigate, router],
+    [queryClient, navigate, router, refresh],
+  );
+}
+
+/** Answer a contact-details pause: show (true) or keep hidden (false). */
+export function useResume() {
+  const refresh = useRefreshAfter();
+  return useCallback(
+    (turn: Turn, approve: boolean) => chatStore.resume({ turn, approve, onSettled: refresh }),
+    [refresh],
   );
 }
 

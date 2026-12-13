@@ -1,4 +1,4 @@
-import { Check, ChevronDown, Copy } from "lucide-react";
+import { Check, ChevronDown, Copy, RotateCcw } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 
 import { findAgent } from "@/lib/agents";
@@ -8,9 +8,12 @@ import { Button, Notice } from "@/ui";
 
 import { Feedback } from "./Feedback";
 import { agentLabel, askedTime, formatClock, formatDuration, listJoin } from "./format";
+import { ClarificationCard, ConfirmContactsCard } from "./Interrupts";
 import { Markdown } from "./Markdown";
 import { RunTrace } from "./RunTrace";
 import { elapsedMs, isSettled, type Turn } from "./turn";
+
+export type Interrupt = NonNullable<NonNullable<Turn["answer"]>["interrupt"]>;
 
 /** What the turn is doing, in words: shown while it runs and announced
  * to screen readers (once per change, not per token). */
@@ -32,6 +35,10 @@ function progressText(turn: Turn): string {
       return "Answer ready";
     case "paused":
       return "Waiting for your reply";
+    case "resuming":
+      return turn.decision
+        ? "Showing the contact details"
+        : "Finishing without the contact details";
     case "stopped":
       return "Stopped";
     case "failed":
@@ -75,6 +82,33 @@ function CopyAnswer({ text }: { text: string }) {
   );
 }
 
+/** Why a question that reached the server got no answer. */
+function failureTitle(turn: Turn): string {
+  const message = turn.error?.message ?? "";
+  if (/did not finish within/i.test(message)) return "NEXORA took too long to answer";
+  if (turn.error?.code === "network_error") return "The connection was lost";
+  return "This question wasn’t answered";
+}
+
+function AskAgain({
+  onRetry,
+  variant = "secondary",
+}: {
+  onRetry: () => void;
+  variant?: "secondary" | "ghost";
+}) {
+  return (
+    <Button
+      size="sm"
+      variant={variant}
+      onClick={onRetry}
+      icon={<RotateCcw aria-hidden="true" className="size-3.5" />}
+    >
+      Ask again
+    </Button>
+  );
+}
+
 interface TurnViewProps {
   turn: Turn;
   /** Wide screens show the trace beside the thread; this turn is the one shown there. */
@@ -83,10 +117,34 @@ interface TurnViewProps {
   onSelect: () => void;
   /** True when the side panel exists (wide screens). */
   sidePanel: boolean;
+  /** The last turn of the thread: only it can still be waiting on the person. */
+  latest?: boolean;
+  /** The previous turn asked for a detail: this question is the reply. */
+  isReply?: boolean;
+  /** A stored question the server says is still waiting (a 409 on the
+   * next message), when this tab did not see it pause. */
+  awaiting?: Interrupt | null;
+  /** Send the same question again, as a new turn. */
+  onRetry?: () => void;
+  /** Answer a contact-details pause. */
+  onDecide?: (approve: boolean) => void;
+  /** Put the cursor in the composer, to answer a clarification. */
+  onReply?: () => void;
 }
 
 /** One question and its answer, set as a short document. */
-export function TurnView({ turn, selected, onSelect, sidePanel }: TurnViewProps) {
+export function TurnView({
+  turn,
+  selected,
+  onSelect,
+  sidePanel,
+  latest = false,
+  isReply = false,
+  awaiting = null,
+  onRetry,
+  onDecide,
+  onReply,
+}: TurnViewProps) {
   const questionId = useId();
   const traceId = useId();
   const [traceOpen, setTraceOpen] = useState(false);
@@ -95,10 +153,22 @@ export function TurnView({ turn, selected, onSelect, sidePanel }: TurnViewProps)
   const time = askedTime(turn);
   const answer = turn.answer;
   const elapsed = elapsedMs(turn, now);
-  const hasTrace = turn.live || turn.strategy !== null;
+  const pausedHere = turn.phase === "paused" || turn.phase === "resuming";
+  const interrupt = pausedHere ? (answer?.interrupt ?? null) : latest ? awaiting : null;
+  const clarification = interrupt?.type === "clarification";
+  const confirming = interrupt?.type === "confirm_sensitive";
+  // A clarifying question has no agents to trace.
+  const hasTrace =
+    (turn.live || turn.strategy !== null) && !(clarification && turn.lanes.length === 0);
   const failedAgents = Object.entries(answer?.errors ?? {});
-  const text =
-    turn.phase === "done" || turn.phase === "paused" ? (answer?.answer ?? "") : turn.draft;
+  const doneAgents = turn.lanes
+    .filter((lane) => lane.status === "done")
+    .map((lane) => agentLabel(lane.agent));
+  const text = clarification
+    ? ""
+    : turn.phase === "done" || pausedHere
+      ? (answer?.answer ?? "")
+      : turn.draft;
 
   return (
     <article aria-labelledby={questionId} className="scroll-mt-20">
@@ -106,7 +176,10 @@ export function TurnView({ turn, selected, onSelect, sidePanel }: TurnViewProps)
         <h2 id={questionId} className="text-title font-semibold text-ink [overflow-wrap:anywhere]">
           {turn.question}
         </h2>
-        <p className="mt-1 text-label text-ink-3">{time ? `You · ${time}` : "You"}</p>
+        <p className="mt-1 text-label text-ink-3">
+          {isReply ? "Your reply" : "You"}
+          {time && ` · ${time}`}
+        </p>
       </header>
 
       {hasTrace && (
@@ -164,7 +237,7 @@ export function TurnView({ turn, selected, onSelect, sidePanel }: TurnViewProps)
         </div>
       )}
 
-      {running && (
+      {turn.live && (
         <p aria-live="polite" className="sr-only">
           {progressText(turn)}
         </p>
@@ -172,7 +245,12 @@ export function TurnView({ turn, selected, onSelect, sidePanel }: TurnViewProps)
 
       <div className="mt-4">
         {text ? (
-          <div className={cx(turn.phase === "stopped" && "opacity-70")}>
+          <div
+            className={cx(
+              "transition-opacity",
+              (turn.phase === "stopped" || turn.phase === "resuming") && "opacity-60",
+            )}
+          >
             <Markdown>{text}</Markdown>
             {turn.phase === "writing" && (
               <span
@@ -181,56 +259,94 @@ export function TurnView({ turn, selected, onSelect, sidePanel }: TurnViewProps)
               />
             )}
           </div>
-        ) : running ? (
-          <p className="flex items-center gap-2 text-ui text-ink-3">
+        ) : null}
+        {running && (!text || turn.phase === "resuming") && (
+          <p className={cx("flex items-center gap-2 text-ui text-ink-3", text && "mt-3")}>
             <span
               aria-hidden="true"
               className="size-1.5 animate-pulse-soft rounded-full bg-brand"
             />
             {progressText(turn)}…
           </p>
-        ) : null}
+        )}
       </div>
 
       <div className="mt-4 flex flex-col gap-3 empty:hidden">
-        {turn.phase === "paused" && answer?.interrupt && (
-          <Notice tone="info" title={answer.interrupt.message}>
-            Reply below to continue.
-          </Notice>
+        {clarification && interrupt && (
+          <ClarificationCard
+            question={answer?.answer || interrupt.message}
+            waiting={latest}
+            onReply={onReply}
+          />
+        )}
+
+        {confirming && latest && onDecide && (
+          <ConfirmContactsCard
+            hasPreview={Boolean(text)}
+            decision={turn.decision}
+            busy={turn.phase === "resuming"}
+            error={turn.error?.message ?? null}
+            onDecide={onDecide}
+          />
+        )}
+
+        {turn.phase === "done" && turn.decision !== null && (
+          <p className="text-label text-ink-3">
+            {turn.decision
+              ? "Contact details shown at your request."
+              : "Contact details kept hidden, as you chose."}
+          </p>
         )}
 
         {turn.phase === "done" && failedAgents.length > 0 && (
-          <Notice tone="attention" title="Part of this answer may be missing">
+          <Notice
+            tone="attention"
+            title="Part of this answer is missing"
+            action={onRetry && <AskAgain onRetry={onRetry} />}
+          >
             <ul className="flex flex-col gap-0.5">
               {failedAgents.map(([agent, message]) => (
                 <li key={agent}>
-                  {agentLabel(agent)}: {message}
+                  {agentLabel(agent)} didn’t finish: {message}
                 </li>
               ))}
             </ul>
+            {doneAgents.length > 0 && (
+              <p className="mt-1">
+                The {listJoin(doneAgents)} {doneAgents.length === 1 ? "part is" : "parts are"}{" "}
+                complete.
+              </p>
+            )}
           </Notice>
         )}
 
         {turn.phase === "failed" && turn.error && (
           <Notice
             tone="trouble"
-            title="This question wasn’t answered"
+            title={failureTitle(turn)}
             requestId={turn.error.requestId}
+            action={onRetry && <AskAgain onRetry={onRetry} />}
           >
             {turn.error.message}
           </Notice>
         )}
 
         {turn.phase === "stopped" && (
-          <p className="text-ui text-ink-3">
-            {turn.draft
-              ? "Stopped before the answer was finished."
-              : "Stopped before an answer was written."}
-          </p>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <p className="text-ui text-ink-3">
+              {turn.draft
+                ? "Stopped before the answer was finished."
+                : "Stopped before an answer was written."}
+            </p>
+            {onRetry && <AskAgain onRetry={onRetry} variant="ghost" />}
+          </div>
         )}
 
-        {turn.phase === "unanswered" && (
-          <p className="text-ui text-ink-3">No answer was saved for this question.</p>
+        {turn.phase === "unanswered" && !interrupt && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <p className="text-ui text-ink-3">No answer was saved for this question.</p>
+            {latest && onRetry && <AskAgain onRetry={onRetry} variant="ghost" />}
+          </div>
         )}
       </div>
 

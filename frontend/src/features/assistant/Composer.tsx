@@ -29,6 +29,10 @@ interface ComposerProps {
   running?: boolean;
   onStop?: () => void;
   autoFocus?: boolean;
+  /** Seconds before the server accepts another question (rate limit). */
+  waitSeconds?: number;
+  /** Replaces the role's "Ask about…" line, e.g. when a reply is expected. */
+  placeholder?: string;
   ref?: Ref<ComposerHandle>;
 }
 
@@ -40,11 +44,15 @@ export function Composer({
   running = false,
   onStop,
   autoFocus,
+  waitSeconds = 0,
+  placeholder: placeholderOverride,
   ref,
 }: ComposerProps) {
   const inputId = useId();
   const counterId = useId();
-  const placeholder = usePlaceholder();
+  const rolePlaceholder = usePlaceholder();
+  const placeholder = placeholderOverride ?? rolePlaceholder;
+  const waiting = waitSeconds > 0;
   const ownRef = useRef<HTMLTextAreaElement | null>(null);
   useImperativeHandle(ref, () => ({ focus: () => ownRef.current?.focus() }), []);
   const question = value.trim();
@@ -60,7 +68,7 @@ export function Composer({
 
   function submit(event?: FormEvent) {
     event?.preventDefault();
-    if (!question || running) return;
+    if (!question || running || waiting) return;
     onSubmit(question);
   }
 
@@ -113,7 +121,7 @@ export function Composer({
         <Button
           type="submit"
           variant="primary"
-          disabled={!question}
+          disabled={!question || waiting}
           icon={<ArrowUp aria-hidden="true" className="size-4" />}
         >
           Send

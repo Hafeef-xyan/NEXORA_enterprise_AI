@@ -10,8 +10,10 @@ import { EmptyState, Notice, Page, PageHeader } from "@/ui";
 import { agentAccess, CAPABILITIES } from "./capabilities";
 import { Composer, type ComposerHandle } from "./Composer";
 import { chatStore } from "./chat-store";
-import { useAsk, useLiveTurns } from "./queries";
+import { ComposerNotice } from "./ComposerNotice";
+import { useLiveTurns } from "./queries";
 import { isSettled } from "./turn";
+import { useAskFlow } from "./useAskFlow";
 
 /** "nikhil.nair.7" -> "Nikhil": usernames are first.last.n in the ERP. */
 function firstName(username: string): string {
@@ -52,12 +54,13 @@ export function AssistantHome() {
   const combinedId = useId();
   const { allowed, withheld, combined } = agentAccess(user);
   const role = roleSummary(user);
-  const ask = useAsk();
+  const { draft, setDraft, send, notice, dismiss, waitSeconds } = useAskFlow(null);
   const live = useLiveTurns();
-  const [draft, setDraft] = useState("");
   const [askedId, setAskedId] = useState<string | null>(null);
   const composerRef = useRef<ComposerHandle | null>(null);
-  // The question just asked here, until its conversation opens.
+  // The question just asked here, until its conversation opens. A
+  // refusal before the stream opens comes back as `notice`; this is
+  // the rarer stream that ended before naming a conversation.
   const asked = live.find((turn) => turn.id === askedId);
   const sending = asked !== undefined && !isSettled(asked) && !asked.conversationId;
   const failed = asked?.phase === "failed" ? asked.error : null;
@@ -68,8 +71,7 @@ export function AssistantHome() {
   }
 
   function submit(question: string) {
-    setAskedId(ask(question, null));
-    setDraft("");
+    setAskedId(send(question));
   }
 
   return (
@@ -175,10 +177,18 @@ export function AssistantHome() {
       {allowed.length > 0 && (
         <div className="sticky bottom-0 border-t border-rule bg-bg/95 backdrop-blur-sm">
           <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 px-5 py-3 sm:px-8 lg:px-10">
-            {failed && (
-              <Notice tone="trouble" title="Your question wasn’t sent" requestId={failed.requestId}>
-                {failed.message}
-              </Notice>
+            {notice ? (
+              <ComposerNotice error={notice} waitSeconds={waitSeconds} onDismiss={dismiss} />
+            ) : (
+              failed && (
+                <Notice
+                  tone="trouble"
+                  title="Your question wasn’t answered"
+                  requestId={failed.requestId}
+                >
+                  {failed.message}
+                </Notice>
+              )
             )}
             <Composer
               value={draft}
@@ -186,6 +196,7 @@ export function AssistantHome() {
               onSubmit={submit}
               running={sending}
               onStop={() => asked && chatStore.stop(asked.id)}
+              waitSeconds={waitSeconds}
               ref={composerRef}
               autoFocus
             />
