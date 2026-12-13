@@ -355,7 +355,7 @@ describe("failures", () => {
     await ask(user, "Pune revenue");
 
     const notice = await screen.findByText("Please wait a moment");
-    expect(screen.getByText(/You can ask again in 1 seconds/)).toBeInTheDocument();
+    expect(screen.getByText(/You can ask again in 1 second\b/)).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Ask NEXORA" })).toHaveValue("Pune revenue");
     expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
 

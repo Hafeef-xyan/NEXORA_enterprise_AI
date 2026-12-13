@@ -55,7 +55,7 @@ export function AppShell() {
           </Link>
           <span className="flex-1" />
           <IconButton
-            label="Search"
+            label="Search NEXORA"
             icon={<Search aria-hidden="true" className="size-5" />}
             onClick={openSearch}
           />

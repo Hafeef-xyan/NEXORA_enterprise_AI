@@ -81,6 +81,7 @@ export function ComposerNotice({
   if (error.code === "rate_limited" && !waiting) return null;
 
   const message = describe(error);
+  const seconds = error.retryAfterSeconds ?? waitSeconds;
   return (
     <Notice
       tone={message.tone}
@@ -110,7 +111,7 @@ export function ComposerNotice({
             <span className="tabular-nums">{formatClock(waitSeconds * 1000)}</span>.
           </span>
           <span className="sr-only">
-            You can ask again in {error.retryAfterSeconds ?? waitSeconds} seconds.
+            You can ask again in {seconds} {seconds === 1 ? "second" : "seconds"}.
           </span>
         </p>
       )}

@@ -1,11 +1,12 @@
-import { Check, ChevronDown, Copy, RotateCcw } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { ChevronDown, RotateCcw } from "lucide-react";
+import { useId, useState } from "react";
 
 import { findAgent } from "@/lib/agents";
 import { cx } from "@/lib/cx";
 import { useNow } from "@/lib/useNow";
 import { Button, Notice } from "@/ui";
 
+import { CopyAnswer } from "./CopyAnswer";
 import { Feedback } from "./Feedback";
 import { agentLabel, askedTime, formatClock, formatDuration, listJoin } from "./format";
 import { ClarificationCard, ConfirmContactsCard } from "./Interrupts";
@@ -46,40 +47,6 @@ function progressText(turn: Turn): string {
     case "unanswered":
       return "";
   }
-}
-
-function CopyAnswer({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false);
-
-  useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(false), 1600);
-    return () => clearTimeout(timer);
-  }, [copied]);
-
-  return (
-    <Button
-      size="sm"
-      variant="ghost"
-      icon={
-        copied ? (
-          <Check aria-hidden="true" className="size-4" />
-        ) : (
-          <Copy aria-hidden="true" className="size-4" />
-        )
-      }
-      onClick={async () => {
-        try {
-          await navigator.clipboard.writeText(text);
-          setCopied(true);
-        } catch {
-          // Clipboard refused: the text can still be selected by hand.
-        }
-      }}
-    >
-      {copied ? "Copied" : "Copy"}
-    </Button>
-  );
 }
 
 /** Why a question that reached the server got no answer. */
