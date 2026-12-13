@@ -1,4 +1,5 @@
 // The NEXORA component kit. Screens import from "@/ui" only.
+export { Avatar } from "./Avatar";
 export { AgentBadge, Badge, StatusBadge, type BadgeTone, type Status } from "./Badge";
 export {
   Button,
@@ -8,13 +9,25 @@ export {
   type ButtonVariant,
   type IconButtonProps,
 } from "./Button";
+export { buttonClass, iconButtonClass } from "./button-styles";
 export { Dialog, DialogClose, DialogContent, DialogTrigger, DrawerContent } from "./Dialog";
 export { EmptyState } from "./EmptyState";
 export { Field } from "./Field";
-export { Input, Textarea } from "./Input";
+export { Input, PasswordInput, Textarea } from "./Input";
 export { Kbd } from "./Kbd";
+export {
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuLabel,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuSeparator,
+  MenuTrigger,
+} from "./Menu";
 export { NexoraMark } from "./NexoraMark";
 export { Notice, type NoticeTone } from "./Notice";
+export { Page, PageHeader } from "./Page";
 export { SegmentedControl, type SegmentOption } from "./SegmentedControl";
 export { Skeleton, SkeletonText } from "./Skeleton";
 export { Spinner } from "./Spinner";
