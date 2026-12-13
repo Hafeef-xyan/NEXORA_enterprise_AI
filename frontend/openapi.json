@@ -1423,6 +1423,15 @@
               }
             ],
             "title": "Category"
+          },
+          "passages": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Passages",
+            "description": "The \"Source N\" numbers the answer can cite for this page: the passages from it that the answer was written from, numbered from 1 in the order the answer model saw them. Empty for answers saved before passages were recorded.",
+            "default": []
           }
         },
         "type": "object",
@@ -1531,6 +1540,38 @@
         ],
         "title": "FeedbackRequest"
       },
+      "Grounding": {
+        "properties": {
+          "grounded": {
+            "type": "boolean",
+            "title": "Grounded"
+          },
+          "unknown_citations": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Unknown Citations",
+            "description": "\"Source N\" citations to passages the answer was not given.",
+            "default": []
+          },
+          "unsupported_numbers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Unsupported Numbers",
+            "description": "Numbers in the answer found in neither the passages nor the question.",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "grounded"
+        ],
+        "title": "Grounding",
+        "description": "Deterministic check of the answer against the retrieved passages\n(app/guardrails/grounding.py)."
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -1611,14 +1652,11 @@
             "title": "Retrieved Count"
           },
           "grounding": {
-            "additionalProperties": true,
-            "type": "object",
-            "title": "Grounding"
+            "$ref": "#/components/schemas/Grounding"
           },
           "sources": {
             "items": {
-              "additionalProperties": true,
-              "type": "object"
+              "$ref": "#/components/schemas/DocumentSource"
             },
             "type": "array",
             "title": "Sources"

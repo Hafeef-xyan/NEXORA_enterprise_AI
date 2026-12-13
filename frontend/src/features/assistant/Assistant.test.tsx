@@ -56,6 +56,7 @@ const STORED = {
             source_path: "hr/Leave_Policy.pdf",
             page_number: 2,
             category: "hr",
+            passages: [1],
           },
         ],
         duration_ms: 4_200,

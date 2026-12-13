@@ -3,6 +3,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from app.api.schemas.rag import DocumentSource
+
 
 class ChatRequest(BaseModel):
     message: str = Field(
@@ -23,15 +25,6 @@ class ChatRequest(BaseModel):
             "(false) personal contact details. A plain yes/no message works too."
         ),
     )
-
-
-class DocumentSource(BaseModel):
-    """A company document page used for the answer."""
-
-    document_name: str | None
-    source_path: str | None
-    page_number: int | None
-    category: str | None
 
 
 class Interrupt(BaseModel):
