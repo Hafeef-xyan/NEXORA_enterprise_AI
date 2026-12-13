@@ -61,6 +61,11 @@ class Conversation(Base):
         nullable=False,
         default=_utcnow,
     )
+    # While the last answer waits for the user to choose whether to see
+    # contact details: how long that answer took so far. The resumed
+    # turn adds it to its own time, so the saved duration is the whole
+    # answer's. None when nothing is waiting.
+    paused_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     __table_args__ = (
         Index(

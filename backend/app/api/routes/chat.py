@@ -137,7 +137,12 @@ async def get_conversation_messages(
 
     Assistant answers carry details (agents, their status, sources and
     duration) as the live response showed them; answers saved before
-    details were recorded have none."""
+    details were recorded have none.
+
+    While the conversation waits for the user, the last message says
+    what for (pending): a clarifying question, or an answer waiting for
+    the contact-details choice. That answer is not stored yet: it has no
+    id and its contact details are masked."""
 
     try:
         return await service.get_messages(user, conversation_id)
