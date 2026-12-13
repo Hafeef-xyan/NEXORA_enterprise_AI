@@ -1,9 +1,16 @@
 import "@testing-library/jest-dom/vitest";
 
+import { configure } from "@testing-library/react";
+
 import { queryClient } from "@/app/queryClient";
+import { chatStore } from "@/features/assistant/chat-store";
 import { session } from "@/features/auth/session";
 
 import { server } from "./server";
+
+// Screens loaded on demand (the conversation page) can take over a
+// second to import on a busy machine; findBy* waits up to 3 s.
+configure({ asyncUtilTimeout: 3000 });
 
 // jsdom has no matchMedia. Tests that need "dark system" set
 // window.__prefersDark before rendering.
@@ -48,6 +55,7 @@ globalThis.ResizeObserver ??= class {
 beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
 afterEach(() => {
   server.resetHandlers();
+  chatStore.reset();
   session.reset();
   queryClient.clear();
 });

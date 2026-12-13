@@ -1,9 +1,20 @@
 import { useNavigate } from "@tanstack/react-router";
 import { Command } from "cmdk";
-import { Check, LogOut, Monitor, Moon, Search, Sun, type LucideIcon } from "lucide-react";
+import {
+  Check,
+  LogOut,
+  MessageSquare,
+  Monitor,
+  Moon,
+  Plus,
+  Search,
+  Sun,
+  type LucideIcon,
+} from "lucide-react";
 import { Dialog as RadixDialog } from "radix-ui";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
+import { useConversations } from "@/features/assistant/queries";
 import { useUser } from "@/features/auth/useSession";
 import { useSignOut } from "@/features/auth/useSignOut";
 import { Kbd, useTheme, type ThemePreference } from "@/ui";
@@ -34,8 +45,11 @@ function matchWordStarts(value: string, search: string, keywords: string[] = [])
   return matches(allWords) ? 0.5 : 0;
 }
 
-/** Ctrl K (⌘K): jump to any screen this user may open, switch theme,
- * sign out. Conversations join the list in F2. */
+/** Conversations listed before anything is typed; typing searches all. */
+const RECENT_CONVERSATIONS = 5;
+
+/** Ctrl K (⌘K): start a conversation, reopen one by its title, jump to
+ * any screen this user may open, switch theme, sign out. */
 export function CommandMenu({
   open,
   onOpenChange,
@@ -47,14 +61,26 @@ export function CommandMenu({
   const navigate = useNavigate();
   const signOut = useSignOut();
   const { preference, setPreference } = useTheme();
+  const conversations = useConversations();
+  const [search, setSearch] = useState("");
+  const listed = search.trim()
+    ? (conversations.data ?? [])
+    : (conversations.data ?? []).slice(0, RECENT_CONVERSATIONS);
 
   function run(action: () => void) {
     onOpenChange(false);
+    setSearch("");
     action();
   }
 
   return (
-    <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
+    <RadixDialog.Root
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) setSearch("");
+        onOpenChange(next);
+      }}
+    >
       <RadixDialog.Portal>
         <RadixDialog.Overlay className="fixed inset-0 z-50 bg-overlay data-[state=open]:animate-fade-in data-[state=closed]:animate-fade-out" />
         <RadixDialog.Content
@@ -66,11 +92,13 @@ export function CommandMenu({
           }
         >
           <RadixDialog.Title className="sr-only">Search NEXORA</RadixDialog.Title>
-          <Command label="Search screens and actions" loop filter={matchWordStarts}>
+          <Command label="Search conversations, screens and actions" loop filter={matchWordStarts}>
             <div className="flex items-center gap-2.5 border-b border-rule px-4">
               <Search aria-hidden="true" className="size-4 shrink-0 text-ink-3" />
               <Command.Input
-                placeholder="Search screens and actions"
+                value={search}
+                onValueChange={setSearch}
+                placeholder="Search conversations, screens and actions"
                 className="h-12 flex-1 bg-transparent text-body text-ink outline-none placeholder:text-ink-3 pointer-coarse:text-touch"
               />
             </div>
@@ -86,18 +114,55 @@ export function CommandMenu({
                 Nothing matches. Try a screen name, like “account”.
               </Command.Empty>
 
+              <Command.Group heading="Assistant">
+                <Item
+                  value="New conversation"
+                  keywords={["ask", "question", "assistant", "chat"]}
+                  icon={Plus}
+                  onSelect={() => run(() => void navigate({ to: "/" }))}
+                >
+                  New conversation
+                </Item>
+              </Command.Group>
+
+              {listed.length > 0 && (
+                <Command.Group heading={search.trim() ? "Conversations" : "Recent conversations"}>
+                  {listed.map((conversation) => (
+                    <Item
+                      key={conversation.id}
+                      // Titles can repeat; the id keeps each entry distinct.
+                      value={`${conversation.title} \u2063${conversation.id}`}
+                      icon={MessageSquare}
+                      onSelect={() =>
+                        run(
+                          () =>
+                            void navigate({
+                              to: "/conversations/$conversationId",
+                              params: { conversationId: conversation.id },
+                            }),
+                        )
+                      }
+                    >
+                      <span className="block truncate">{conversation.title}</span>
+                    </Item>
+                  ))}
+                </Command.Group>
+              )}
+
               <Command.Group heading="Go to">
-                {navFor(user).map((item) => (
-                  <Item
-                    key={item.to}
-                    value={item.label}
-                    keywords={item.keywords ? [...item.keywords] : undefined}
-                    icon={item.icon}
-                    onSelect={() => run(() => void navigate({ to: item.to }))}
-                  >
-                    {item.label}
-                  </Item>
-                ))}
+                {navFor(user)
+                  .filter((item) => item.to !== "/")
+                  .map((item) => (
+                    <Item
+                      key={item.to}
+                      value={item.label}
+                      keywords={item.keywords ? [...item.keywords] : undefined}
+                      icon={item.icon}
+                      onSelect={() => run(() => void navigate({ to: item.to }))}
+                    >
+                      {item.label}
+                    </Item>
+                  ))}
               </Command.Group>
 
               <Command.Group heading="Theme">
@@ -175,7 +240,7 @@ function Item({
       className="flex h-9 cursor-default items-center gap-2.5 rounded-md px-2.5 text-ui text-ink select-none data-[selected=true]:bg-sunk pointer-coarse:h-11"
     >
       <Icon aria-hidden="true" className="size-4 shrink-0 text-ink-3" />
-      <span className="flex-1">{children}</span>
+      <span className="min-w-0 flex-1">{children}</span>
       {trailing}
     </Command.Item>
   );

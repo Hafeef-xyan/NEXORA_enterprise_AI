@@ -1,10 +1,11 @@
 import { Link } from "@tanstack/react-router";
-import { Search } from "lucide-react";
+import { Plus, Search } from "lucide-react";
 import { useId } from "react";
 
+import { ConversationList } from "@/features/assistant/ConversationList";
 import { useUser } from "@/features/auth/useSession";
 import { MOD_KEY, MOD_KEY_ARIA } from "@/lib/platform";
-import { Kbd, NexoraMark } from "@/ui";
+import { buttonClass, Kbd, NexoraMark } from "@/ui";
 
 import { navFor, type NavItem } from "../navigation";
 import { AccountMenu } from "./AccountMenu";
@@ -15,13 +16,15 @@ interface RailProps {
   onNavigate?: () => void;
 }
 
-/** The left rail: search, the screens this user may open, and the
- * account menu. Built from the user's permissions. */
+/** The left rail: a new conversation, search, the screens this user may
+ * open, their conversations, and the account menu. Built from the
+ * user's permissions. */
 export function Rail({ onSearch, onNavigate }: RailProps) {
   const user = useUser();
   const adminHeadingId = useId();
   const items = navFor(user);
-  const workspace = items.filter((item) => item.section === "workspace");
+  // The assistant's home is the "New conversation" link above the list.
+  const workspace = items.filter((item) => item.section === "workspace" && item.to !== "/");
   const admin = items.filter((item) => item.section === "admin");
 
   return (
@@ -32,7 +35,15 @@ export function Rail({ onSearch, onNavigate }: RailProps) {
         </Link>
       </div>
 
-      <div className="px-3">
+      <div className="flex flex-col gap-2 px-3">
+        <Link
+          to="/"
+          onClick={onNavigate}
+          className={buttonClass({ variant: "secondary", className: "w-full justify-start" })}
+        >
+          <Plus aria-hidden="true" className="size-4" />
+          New conversation
+        </Link>
         <button
           type="button"
           onClick={onSearch}
@@ -47,20 +58,23 @@ export function Rail({ onSearch, onNavigate }: RailProps) {
         </button>
       </div>
 
-      <nav aria-label="Main" className="mt-5 flex-1 overflow-y-auto px-3 pb-4">
-        <NavList items={workspace} onNavigate={onNavigate} />
-        {admin.length > 0 && (
-          <section aria-labelledby={adminHeadingId} className="mt-6">
-            <h2
-              id={adminHeadingId}
-              className="px-2.5 pb-1.5 font-sans text-caption font-medium text-ink-3"
-            >
-              Admin
-            </h2>
-            <NavList items={admin} onNavigate={onNavigate} />
-          </section>
-        )}
-      </nav>
+      <div className="mt-5 flex-1 overflow-y-auto px-3 pb-4">
+        <nav aria-label="Main">
+          <NavList items={workspace} onNavigate={onNavigate} />
+          {admin.length > 0 && (
+            <section aria-labelledby={adminHeadingId} className="mt-6">
+              <h2
+                id={adminHeadingId}
+                className="px-2.5 pb-1.5 font-sans text-caption font-medium text-ink-3"
+              >
+                Admin
+              </h2>
+              <NavList items={admin} onNavigate={onNavigate} />
+            </section>
+          )}
+        </nav>
+        <ConversationList onNavigate={onNavigate} />
+      </div>
 
       <div className="shrink-0 border-t border-rule p-2">
         <AccountMenu onNavigate={onNavigate} />
