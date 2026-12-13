@@ -109,11 +109,13 @@ def create_app(lifespan: Lifespan = runtime_lifespan) -> FastAPI:
     # so even the 500 produced by RequestContextMiddleware carries CORS
     # headers and the browser can read it.
     app.add_middleware(RequestContextMiddleware)
-    # Bearer tokens, not cookies, so credentials are not needed.
+    # Credentials are allowed for one cookie: the httpOnly refresh
+    # token, sent only to /auth. Safe with an explicit origin list
+    # (never "*"); every other route uses the bearer token.
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.CORS_ORIGINS,
-        allow_credentials=False,
+        allow_credentials=True,
         allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
         allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
         expose_headers=["X-Request-ID", "Retry-After"],

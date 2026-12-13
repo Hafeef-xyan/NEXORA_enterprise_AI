@@ -94,6 +94,19 @@ def test_cors_allows_frontend_only(client):
     assert "access-control-allow-origin" not in blocked.headers
 
 
+def test_cors_lets_the_frontend_send_the_refresh_cookie(client):
+    response = client.options(
+        "/api/v1/auth/refresh",
+        headers={
+            "Origin": "http://localhost:5173",
+            "Access-Control-Request-Method": "POST",
+        },
+    )
+
+    assert response.headers["access-control-allow-origin"] == "http://localhost:5173"
+    assert response.headers["access-control-allow-credentials"] == "true"
+
+
 def test_readiness_reports_each_component(client, monkeypatch):
     async def ok():
         return {}
