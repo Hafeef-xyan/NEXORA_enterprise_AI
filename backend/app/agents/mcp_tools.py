@@ -14,6 +14,12 @@ from pydantic import Field, create_model
 from app.auth.rbac import PII_READ, domain_permission
 from app.core.config import settings
 from app.mcp.client import MCPClient
+from app.mcp.policy import (
+    ACCESS_DENIED_MESSAGE,
+    DOMAIN_TOOL_NAMES,
+    PII_MASK,
+    mask_pii as _mask_pii,
+)
 from app.services import audit_service
 
 
@@ -25,55 +31,13 @@ logger = logging.getLogger(__name__)
 USER_CONFIG_KEY = "nexora_user"
 CONVERSATION_CONFIG_KEY = "nexora_conversation_id"
 
-# Result fields hidden from users without pii:read.
-PII_FIELD_MARKERS = ("email", "phone", "mobile")
-PII_MASK = "[restricted]"
-
-ACCESS_DENIED_MESSAGE = (
-    "Access denied: the current user is not permitted to use this "
-    "data. Do not retry. Tell the user they do not have access to it."
-)
-
-
-# Keep each list limited to the tools that domain agent is allowed to use.
-SALES_TOOL_NAMES = {
-    "get_branch_revenue",
-    "get_sales_summary",
-    "get_order_details",
-    "get_top_selling_products",
-    "compare_branch_sales",
-}
-
-FINANCE_TOOL_NAMES = {
-    "get_account_activity",
-    "get_invoice_summary",
-    "get_bill_summary",
-    "get_payment_summary",
-    "get_journal_entry_details",
-}
-
-OPERATIONS_TOOL_NAMES = {
-    "get_procurement_summary",
-    "get_purchase_order_details",
-    "get_vendor_procurement_summary",
-    "get_production_summary",
-    "get_production_order_details",
-}
-
-INVENTORY_TOOL_NAMES = {
-    "get_inventory_summary",
-    "get_product_stock",
-    "get_warehouse_stock",
-    "get_inventory_transaction_history",
-    "get_inventory_movement_summary",
-}
-
-DOMAIN_TOOL_NAMES: dict[str, set[str]] = {
-    "sales": SALES_TOOL_NAMES,
-    "finance": FINANCE_TOOL_NAMES,
-    "operations": OPERATIONS_TOOL_NAMES,
-    "inventory": INVENTORY_TOOL_NAMES,
-}
+# Tool lists, contact-detail masking and the denial message are shared
+# with the HTTP MCP server (app/mcp/policy.py), so both enforce the
+# same rules.
+SALES_TOOL_NAMES = set(DOMAIN_TOOL_NAMES["sales"])
+FINANCE_TOOL_NAMES = set(DOMAIN_TOOL_NAMES["finance"])
+OPERATIONS_TOOL_NAMES = set(DOMAIN_TOOL_NAMES["operations"])
+INVENTORY_TOOL_NAMES = set(DOMAIN_TOOL_NAMES["inventory"])
 
 _PRIMITIVE_TYPES: dict[str, Any] = {
     "string": str,
@@ -236,30 +200,6 @@ def _limit_tool_output(value: Any) -> Any:
     )
 
 
-def _is_pii_field(key: str) -> bool:
-    lowered = key.lower()
-    return any(marker in lowered for marker in PII_FIELD_MARKERS)
-
-
-def _mask_pii(value: Any) -> Any:
-    """Replace contact details (email, phone) anywhere in a result."""
-
-    if isinstance(value, dict):
-        return {
-            key: (
-                PII_MASK
-                if _is_pii_field(str(key)) and item not in (None, "")
-                else _mask_pii(item)
-            )
-            for key, item in value.items()
-        }
-
-    if isinstance(value, list):
-        return [_mask_pii(item) for item in value]
-
-    return value
-
-
 def _make_mcp_tool_coroutine(
     mcp_client: MCPClient,
     target_tool_name: str,
@@ -392,7 +332,7 @@ async def build_all_domain_tools(
     return {
         domain: await _build_domain_tools(
             mcp_client=mcp_client,
-            allowed_tool_names=tool_names,
+            allowed_tool_names=set(tool_names),
             domain=domain,
             discovered_tools=discovered_tools,
         )
