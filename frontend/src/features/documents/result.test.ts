@@ -31,17 +31,18 @@ it("puts the API's result in the screen's words", () => {
 });
 
 describe("groupSources", () => {
-  it("puts each document's pages together, in the order the search ranked them", () => {
+  it("puts each document's pages and source numbers together, in the order the search ranked them", () => {
     const groups = groupSources([
-      page("Returns_SOP.pdf", 2, "sales"),
-      page("Refunds_SOP.pdf", 1, "sales"),
-      page("Returns_SOP.pdf", 1, "sales"),
-      page("Returns_SOP.pdf", 2, "sales"),
+      { ...page("Returns_SOP.pdf", 2, "sales"), passages: [1, 4] },
+      { ...page("Refunds_SOP.pdf", 1, "sales"), passages: [2] },
+      { ...page("Returns_SOP.pdf", 1, "sales"), passages: [3] },
     ]);
 
-    expect(groups.map(({ title, pages, category }) => ({ title, pages, category }))).toEqual([
-      { title: "Returns SOP", pages: [1, 2], category: "sales" },
-      { title: "Refunds SOP", pages: [1], category: "sales" },
+    expect(
+      groups.map(({ title, pages, passages, category }) => ({ title, pages, passages, category })),
+    ).toEqual([
+      { title: "Returns SOP", pages: [1, 2], passages: [1, 3, 4], category: "sales" },
+      { title: "Refunds SOP", pages: [1], passages: [2], category: "sales" },
     ]);
   });
 

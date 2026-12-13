@@ -28,12 +28,14 @@ export interface SearchResult {
   sources: DocumentSource[];
 }
 
-/** One document behind an answer, with the pages it was found on. */
+/** One document behind an answer, with the pages it was found on and
+ * the "Source N" numbers the answer can cite it by. */
 export interface SourceDocument {
   key: string;
   title: string;
   category: string | null;
   pages: number[];
+  passages: number[];
 }
 
 /** The API's result, in the screen's words. */
@@ -52,21 +54,33 @@ export function toSearchResult(raw: Schema<"RAGQueryResponse">): SearchResult {
 }
 
 /** Pages of the same document together, documents in the order the
- * search ranked them, pages in reading order. */
+ * search ranked them, pages and source numbers in order. */
 export function groupSources(sources: readonly DocumentSource[]): SourceDocument[] {
   const groups = new Map<string, SourceDocument>();
   for (const source of sources) {
     const key = source.source_path ?? source.document_name ?? "unknown";
     let group = groups.get(key);
     if (!group) {
-      group = { key, title: documentTitle(source), category: source.category, pages: [] };
+      group = {
+        key,
+        title: documentTitle(source),
+        category: source.category,
+        pages: [],
+        passages: [],
+      };
       groups.set(key, group);
     }
     if (source.page_number !== null && !group.pages.includes(source.page_number)) {
       group.pages.push(source.page_number);
     }
+    for (const number of source.passages) {
+      if (!group.passages.includes(number)) group.passages.push(number);
+    }
   }
-  for (const group of groups.values()) group.pages.sort((a, b) => a - b);
+  for (const group of groups.values()) {
+    group.pages.sort((a, b) => a - b);
+    group.passages.sort((a, b) => a - b);
+  }
   return [...groups.values()];
 }
 

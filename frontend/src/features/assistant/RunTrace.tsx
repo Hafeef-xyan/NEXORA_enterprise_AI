@@ -21,6 +21,7 @@ import {
   formatClock,
   formatDuration,
   planLabel,
+  sourceNumbersLabel,
   uniqueSources,
 } from "./format";
 import { elapsedMs, isSettled, laneMs, type Lane, type Turn } from "./turn";
@@ -180,6 +181,12 @@ export function RunTrace({ turn, className }: { turn: Turn; className?: string }
                     {documentTitle(source)}
                     {source.page_number != null && (
                       <span className="text-ink-3"> · page {source.page_number}</span>
+                    )}
+                    {source.passages.length > 0 && (
+                      <span className="text-ink-3 tabular-nums">
+                        {" "}
+                        · {sourceNumbersLabel(source.passages)}
+                      </span>
                     )}
                   </span>
                 </li>
