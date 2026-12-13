@@ -66,6 +66,7 @@ ROUTES = {
     ),
     "broken agent": decision(["inventory"]),
     "supplier contact": decision(["operations"]),
+    "customer phone": decision(["sales"]),
 }
 
 
@@ -104,7 +105,10 @@ def fake_agent(name: str, rec: Recorder):
         # database outage would.
         if "broken" in rec.router_inputs[-1]["query"]:
             raise RuntimeError("psycopg.OperationalError: connection to server at 10.0.0.5 failed")
-        result = {"answer": f"{name} answer", "status": "completed"}
+        answer = f"{name} answer"
+        if "customer phone" in rec.router_inputs[-1]["query"]:
+            answer = "Ravi Kumar's phone is 98765 43210"
+        result = {"answer": answer, "status": "completed"}
         if name == "knowledge":
             result["sources"] = [{
                 "document_name": "Leave_Policy.pdf",
@@ -541,3 +545,94 @@ def test_suspected_injection_is_audited_not_blocked(client):
             {"c": response.json()["conversation_id"]},
         ).scalar_one()
     assert flagged == 1
+
+
+
+# --- Human in the loop (LangGraph interrupt) -----------------------------------
+
+def test_clarification_pauses_and_the_reply_resumes(client, recorder):
+    sign_in(client, "admin")
+    first = ask(client, "Show me revenue please").json()
+
+    assert first["interrupt"] == {"type": "clarification", "message": "Which period should I use?"}
+    assert recorder.agent_inputs == {}
+
+    second = ask(client, "revenue and payments for January 2017", first["conversation_id"]).json()
+
+    assert second["interrupt"] is None
+    assert second["needs_clarification"] is False
+    assert set(recorder.agent_inputs) == {"sales", "finance"}
+    # The router saw the original request together with the reply.
+    assert "Original request" in recorder.router_inputs[-1]["query"]
+
+    history = client.get(f"/api/v1/conversations/{first['conversation_id']}/messages").json()
+    assert [m["role"] for m in history] == ["user", "assistant", "user", "assistant"]
+    assert history[1]["content"] == "Which period should I use?"
+
+
+def test_contact_details_wait_for_confirmation(client):
+    sign_in(client, "sales")  # sales may read contact details
+    first = ask(client, "What is the customer phone for Ravi?").json()
+
+    assert first["interrupt"]["type"] == "confirm_sensitive"
+    assert "98765" not in first["answer"]
+    assert "[restricted]" in first["answer"]
+    assert first["message_id"] is None
+
+    shown = ask(client, "yes", first["conversation_id"]).json()
+
+    assert shown["interrupt"] is None
+    assert "98765 43210" in shown["answer"]
+    assert shown["message_id"]
+
+
+def test_declined_contact_details_stay_masked(client):
+    sign_in(client, "sales")
+    first = ask(client, "What is the customer phone for Ravi?").json()
+
+    hidden = client.post(
+        "/api/v1/chat",
+        json={"message": "hide them", "conversation_id": first["conversation_id"], "approve": False},
+    ).json()
+
+    assert "98765" not in hidden["answer"]
+    history = client.get(f"/api/v1/conversations/{first['conversation_id']}/messages").json()
+    assert "98765" not in history[-1]["content"]
+
+
+def test_unclear_reply_to_a_confirmation_is_rejected(client):
+    sign_in(client, "sales")
+    first = ask(client, "What is the customer phone for Ravi?").json()
+
+    response = ask(client, "what about Kochi?", first["conversation_id"])
+
+    assert response.status_code == 409
+    assert "yes or no" in response.json()["error"]["message"]
+
+
+def test_users_without_pii_permission_are_not_asked(client):
+    sign_in(client, "fin")  # fin reads sales data but not contact details
+    body = ask(client, "What is the customer phone for Ravi?").json()
+
+    assert body["interrupt"] is None
+    assert "98765" not in body["answer"]
+
+
+def test_confirmation_can_be_switched_off(client, monkeypatch):
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "PII_CONFIRMATION_REQUIRED", False)
+    sign_in(client, "sales")
+    body = ask(client, "What is the customer phone for Ravi?").json()
+
+    assert body["interrupt"] is None
+    assert "98765 43210" in body["answer"]
+
+
+def test_stream_reports_the_pause(client):
+    sign_in(client, "sales")
+    events = stream_events(client, "What is the customer phone for Ravi?")
+    answer = next(data for event, data in events if event == "answer")
+
+    assert answer["interrupt"]["type"] == "confirm_sensitive"
+    assert "98765" not in json.dumps(events)

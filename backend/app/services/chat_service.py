@@ -13,11 +13,17 @@ from datetime import datetime, timezone
 from typing import Any
 
 from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage
+from langgraph.types import Command
 from sqlalchemy import select
 
 from app.agents.errors import public_agent_error
 from app.agents.supervisor import SYNTHESIS_TAG
-from app.orchestration.supervisor_graph import AGENT_TAG_PREFIX
+from app.auth.rbac import PII_READ
+from app.orchestration.supervisor_graph import (
+    AGENT_TAG_PREFIX,
+    CLARIFICATION,
+    CONFIRM_SENSITIVE,
+)
 from app.auth.context import UserContext
 from app.core.config import settings
 from app.core.logging import current_request_id
@@ -42,6 +48,23 @@ class MessageNotFoundError(LookupError):
     """No assistant answer with that id in the conversation."""
 
 
+class ApprovalRequiredError(ValueError):
+    """The conversation waits for a yes/no and the message was neither."""
+
+
+YES = {"yes", "y", "ok", "okay", "show", "show them", "approve", "sure"}
+NO = {"no", "n", "hide", "don't", "dont", "do not", "cancel"}
+
+
+def _parse_yes_no(message: str) -> bool | None:
+    text = message.strip().lower().rstrip(".!")
+    if text in YES:
+        return True
+    if text in NO:
+        return False
+    return None
+
+
 class ChatTimeoutError(TimeoutError):
     """The whole chat request took longer than allowed."""
 
@@ -59,8 +82,17 @@ def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def _summarize_turn(conversation_id: str, state: dict[str, Any]) -> dict[str, Any]:
-    """The public result of one chat turn, taken from the final graph state."""
+def _summarize_turn(
+    conversation_id: str,
+    state: dict[str, Any],
+    pending: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """The public result of one chat turn, taken from the final graph state.
+
+    pending: the interrupt the graph is paused on, if any. While an
+    answer waits for confirmation it is shown with contact details
+    masked (the preview), never the raw text from the state.
+    """
 
     plan = state.get("execution_plan") or {}
     knowledge = (state.get("domain_results") or {}).get("knowledge") or {}
@@ -70,8 +102,14 @@ def _summarize_turn(conversation_id: str, state: dict[str, Any]) -> dict[str, An
     return {
         "conversation_id": conversation_id,
         # The stored answer message: the target for feedback.
-        "message_id": last.id if isinstance(last, AIMessage) else None,
-        "answer": state.get("final_response") or "",
+        "message_id": (
+            last.id if isinstance(last, AIMessage) and not pending else None
+        ),
+        "answer": (
+            pending.get("preview", pending.get("message", ""))
+            if pending
+            else state.get("final_response") or ""
+        ),
         "agents": list(state.get("active_agents") or []),
         "strategy": plan.get("strategy", "none"),
         "agent_status": dict(state.get("agent_status") or {}),
@@ -79,7 +117,14 @@ def _summarize_turn(conversation_id: str, state: dict[str, Any]) -> dict[str, An
             agent: public_agent_error(str(error))
             for agent, error in (state.get("errors") or {}).items()
         },
-        "needs_clarification": bool(state.get("pending_clarification")),
+        "needs_clarification": bool(pending and pending["type"] == CLARIFICATION),
+        # What the paused conversation waits for: the next message on
+        # this conversation answers it.
+        "interrupt": (
+            {"type": pending["type"], "message": pending.get("message", "")}
+            if pending
+            else None
+        ),
         # Documents behind the knowledge agent's part of the answer.
         "sources": list(knowledge.get("sources") or []),
     }
@@ -304,6 +349,45 @@ class ChatService:
             "conversation_id": conversation_id,
         }
 
+    async def _pending_interrupt(self, conversation_id: str) -> dict[str, Any] | None:
+        snapshot = await self.graph.aget_state(self._config(conversation_id))
+        interrupts = getattr(snapshot, "interrupts", None) or ()
+        return dict(interrupts[0].value) if interrupts else None
+
+    async def _turn_input(
+        self,
+        user: UserContext,
+        message: str,
+        conversation_id: str,
+        approve: bool | None,
+    ) -> Any:
+        """A new turn, or the resume of a paused one (LangGraph Command)."""
+
+        pending = await self._pending_interrupt(conversation_id)
+        fresh = self._graph_input(user, message, conversation_id)
+
+        if pending is None:
+            return fresh
+
+        # Identity is refreshed on resume too (a role may have changed).
+        identity = {key: value for key, value in fresh.items() if key != "messages"}
+
+        if pending["type"] == CONFIRM_SENSITIVE:
+            decision = approve if approve is not None else _parse_yes_no(message)
+            if decision is None:
+                raise ApprovalRequiredError(pending.get("message", ""))
+            await audit_service.audit_event(
+                action="sensitive_data_confirmation",
+                status=audit_service.SUCCESS,
+                user=user,
+                resource=conversation_id,
+                detail={"approved": decision},
+            )
+            return Command(resume=decision, update=identity)
+
+        # Clarification: the message is the user's answer.
+        return Command(resume=message, update=identity)
+
     @staticmethod
     async def _flag_injection(
         user: UserContext,
@@ -375,6 +459,7 @@ class ChatService:
         user: UserContext,
         message: str,
         conversation_id: str | None = None,
+        approve: bool | None = None,
     ) -> dict[str, Any]:
         """Run one chat turn and return the final answer."""
 
@@ -387,11 +472,12 @@ class ChatService:
         await self._flag_injection(user, conversation_id, message)
 
         started = time.monotonic()
+        turn_input = await self._turn_input(user, message, conversation_id, approve)
 
         try:
             state = await asyncio.wait_for(
                 self.graph.ainvoke(
-                    self._graph_input(user, message, conversation_id),
+                    turn_input,
                     config=self._config(conversation_id, user),
                 ),
                 timeout=settings.CHAT_REQUEST_TIMEOUT_SECONDS,
@@ -418,13 +504,18 @@ class ChatService:
 
         await self._audit_turn(user, conversation_id, message, started, state)
 
-        return _summarize_turn(conversation_id, state)
+        return _summarize_turn(
+            conversation_id,
+            state,
+            await self._pending_interrupt(conversation_id),
+        )
 
     async def chat_stream(
         self,
         user: UserContext,
         message: str,
         conversation_id: str | None = None,
+        approve: bool | None = None,
     ) -> AsyncIterator[tuple[str, dict[str, Any]]]:
         """Run one chat turn and yield (event, data) progress events.
 
@@ -452,20 +543,29 @@ class ChatService:
         )
         await self._flag_injection(user, conversation_id, message)
 
+        turn_input = await self._turn_input(user, message, conversation_id, approve)
+
         yield "conversation", {"conversation_id": conversation_id}
 
         config = self._config(conversation_id, user)
         started = time.monotonic()
         deadline = started + settings.CHAT_REQUEST_TIMEOUT_SECONDS
         updates = self.graph.astream(
-            self._graph_input(user, message, conversation_id),
+            turn_input,
             config=config,
             stream_mode=["updates", "messages"],
             # Domain agents run as nested graphs; their model tokens
             # are reported only with subgraphs on.
             subgraphs=True,
         )
-        tokens = _AnswerTokens(user.permissions)
+        # Contact details wait for confirmation, so the live draft never
+        # shows them (the confirmed answer does).
+        draft_permissions = (
+            user.permissions - {PII_READ}
+            if settings.PII_CONFIRMATION_REQUIRED
+            else user.permissions
+        )
+        tokens = _AnswerTokens(draft_permissions)
 
         try:
             while True:
@@ -503,7 +603,11 @@ class ChatService:
             await self._audit_turn(
                 user, conversation_id, message, started, state
             )
-            yield "answer", _summarize_turn(conversation_id, state)
+            yield "answer", _summarize_turn(
+                conversation_id,
+                state,
+                await self._pending_interrupt(conversation_id),
+            )
 
         except asyncio.TimeoutError:
             await self._audit_turn(

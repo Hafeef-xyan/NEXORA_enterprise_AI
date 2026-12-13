@@ -16,6 +16,13 @@ class ChatRequest(BaseModel):
         max_length=36,
         description="Continue this conversation. Omit to start a new one.",
     )
+    approve: bool | None = Field(
+        default=None,
+        description=(
+            "Answer to a confirm_sensitive interrupt: show (true) or hide "
+            "(false) personal contact details. A plain yes/no message works too."
+        ),
+    )
 
 
 class DocumentSource(BaseModel):
@@ -25,6 +32,18 @@ class DocumentSource(BaseModel):
     source_path: str | None
     page_number: int | None
     category: str | None
+
+
+class Interrupt(BaseModel):
+    """The conversation is paused, waiting for the user.
+
+    clarification: answer the question in the next message.
+    confirm_sensitive: reply yes/no (or approve=true/false) to show or
+    hide personal contact details in the answer.
+    """
+
+    type: Literal["clarification", "confirm_sensitive"]
+    message: str
 
 
 class ChatResponse(BaseModel):
@@ -37,6 +56,7 @@ class ChatResponse(BaseModel):
     agent_status: dict[str, str]
     errors: dict[str, str]
     needs_clarification: bool
+    interrupt: Interrupt | None = None
     sources: list[DocumentSource] = []
 
 

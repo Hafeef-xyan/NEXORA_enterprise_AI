@@ -687,22 +687,26 @@ async def route_request(
         decision.standalone_query.strip() or resolved_query
     )
 
-    # Ask for clarification before dispatching any agents.
+    # Ask for clarification before dispatching any agents. The graph
+    # then pauses in ask_clarification (LangGraph interrupt) until the
+    # user answers; the question is stored in the conversation now.
     if plan["kind"] == "clarify":
+        question = (
+            decision.clarification_question
+            or "Could you provide the missing information?"
+        )
         return {
             **base_reset,
             "pending_request": standalone_query,
-            "pending_clarification": (
-                decision.clarification_question
-            ),
+            "pending_clarification": question,
             "execution_plan": {
                 "strategy": "none",
                 "reasoning": decision.reasoning,
+                # This turn asks the user something (graph pauses).
+                "clarify": True,
             },
-            "final_response": (
-                decision.clarification_question
-                or "Could you provide the missing information?"
-            ),
+            "final_response": question,
+            "messages": [AIMessage(content=question)],
         }
 
     if plan["kind"] == "unsupported":
