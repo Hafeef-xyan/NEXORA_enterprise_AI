@@ -15,6 +15,7 @@ from app.agents.result_budget import compact_agent_results
 from app.agents.state import AgentState
 from app.auth.rbac import domain_permission
 from app.core.config import settings
+from app.guardrails.output import mask_sensitive
 from app.agents.supervisor import (
     route_request,
     plan_sequential_handoff,
@@ -279,6 +280,10 @@ def finalize_turn(state: AgentState) -> dict[str, Any]:
             + " and ".join(denied)
             + " data, so that part of your question was not answered."
         )
+
+    # Last check before the answer is stored and returned: personal
+    # data the user may not see (see app/guardrails/output.py).
+    response = mask_sensitive(response, state.get("permissions") or [])
 
     return {
         "final_response": response,

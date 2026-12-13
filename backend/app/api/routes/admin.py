@@ -1,11 +1,13 @@
 from datetime import datetime
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Query
 
 from app.api.deps import require_permission
 from app.api.schemas.auth import AuditEvent
+from app.api.schemas.chat import FeedbackEntry
 from app.auth.rbac import AUDIT_READ
-from app.services import audit_service
+from app.services import audit_service, feedback_service
 
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
@@ -33,4 +35,26 @@ def list_audit_events(
         since=since,
         limit=limit,
         offset=offset,
+    )
+
+
+@router.get(
+    "/feedback",
+    response_model=list[FeedbackEntry],
+    dependencies=[Depends(require_permission(AUDIT_READ))],
+)
+def list_feedback(
+    rating: Literal["up", "down"] | None = None,
+    since: datetime | None = None,
+    limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+):
+    """Users' ratings of answers, newest first. Requires audit:read.
+
+    rating=down lists the answers users found wrong: candidates for
+    the eval datasets.
+    """
+
+    return feedback_service.list_feedback(
+        rating=rating, since=since, limit=limit, offset=offset
     )

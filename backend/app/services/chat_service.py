@@ -21,9 +21,11 @@ from app.orchestration.supervisor_graph import AGENT_TAG_PREFIX
 from app.auth.context import UserContext
 from app.core.config import settings
 from app.core.logging import current_request_id
+from app.guardrails.injection import injection_signals
+from app.guardrails.output import StreamMasker, mask_sensitive
 from app.database.connection import SessionLocal
 from app.database.models import Conversation
-from app.services import audit_service
+from app.services import audit_service, feedback_service
 
 
 logger = logging.getLogger(__name__)
@@ -34,6 +36,10 @@ GRAPH_RECURSION_LIMIT = 50
 
 class ConversationNotFoundError(LookupError):
     """The conversation does not exist or belongs to another user."""
+
+
+class MessageNotFoundError(LookupError):
+    """No assistant answer with that id in the conversation."""
 
 
 class ChatTimeoutError(TimeoutError):
@@ -58,9 +64,13 @@ def _summarize_turn(conversation_id: str, state: dict[str, Any]) -> dict[str, An
 
     plan = state.get("execution_plan") or {}
     knowledge = (state.get("domain_results") or {}).get("knowledge") or {}
+    messages = state.get("messages") or []
+    last = messages[-1] if messages else None
 
     return {
         "conversation_id": conversation_id,
+        # The stored answer message: the target for feedback.
+        "message_id": last.id if isinstance(last, AIMessage) else None,
         "answer": state.get("final_response") or "",
         "agents": list(state.get("active_agents") or []),
         "strategy": plan.get("strategy", "none"),
@@ -191,6 +201,50 @@ class ChatService:
 
         return result
 
+    async def give_feedback(
+        self,
+        user: UserContext,
+        conversation_id: str,
+        message_id: str,
+        rating: str,
+        comment: str | None = None,
+    ) -> None:
+        """Rate one answer in the caller's own conversation."""
+
+        messages = await self.get_messages(user, conversation_id)
+
+        for index, message in enumerate(messages):
+            if message["id"] == message_id and message["role"] == "assistant":
+                question = next(
+                    (
+                        earlier["content"]
+                        for earlier in reversed(messages[:index])
+                        if earlier["role"] == "user"
+                    ),
+                    "",
+                )
+                break
+        else:
+            raise MessageNotFoundError(message_id)
+
+        await asyncio.to_thread(
+            feedback_service.save_feedback,
+            user_id=str(user.user_id),
+            conversation_id=conversation_id,
+            message_id=message_id,
+            rating=rating,
+            comment=comment,
+            question=question,
+            answer=message["content"],
+        )
+        await audit_service.audit_event(
+            action="feedback",
+            status=audit_service.SUCCESS,
+            user=user,
+            resource=conversation_id,
+            detail={"message_id": message_id, "rating": rating},
+        )
+
     async def delete_conversation(
         self,
         user: UserContext,
@@ -249,6 +303,25 @@ class ChatService:
             "permissions": sorted(user.permissions),
             "conversation_id": conversation_id,
         }
+
+    @staticmethod
+    async def _flag_injection(
+        user: UserContext,
+        conversation_id: str,
+        message: str,
+    ) -> None:
+        """Audit questions that look like prompt injection (not blocked)."""
+
+        signals = injection_signals(message)
+        if signals:
+            logger.warning("Possible prompt injection in %s", conversation_id)
+            await audit_service.audit_event(
+                action="prompt_injection_suspected",
+                status=audit_service.FLAGGED,
+                user=user,
+                resource=conversation_id,
+                detail={"question": message, "signals": signals},
+            )
 
     @staticmethod
     async def _audit_turn(
@@ -311,6 +384,7 @@ class ChatService:
             conversation_id,
             message,
         )
+        await self._flag_injection(user, conversation_id, message)
 
         started = time.monotonic()
 
@@ -376,6 +450,7 @@ class ChatService:
             conversation_id,
             message,
         )
+        await self._flag_injection(user, conversation_id, message)
 
         yield "conversation", {"conversation_id": conversation_id}
 
@@ -390,7 +465,7 @@ class ChatService:
             # are reported only with subgraphs on.
             subgraphs=True,
         )
-        tokens = _AnswerTokens()
+        tokens = _AnswerTokens(user.permissions)
 
         try:
             while True:
@@ -492,11 +567,14 @@ class _AnswerTokens:
     never shown.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, permissions: Any = ()) -> None:
         self.source_tag: str | None = None
         self.source_name = ""
         self.message_id: str | None = None
-        self.has_text = False
+        # The same personal-data masking as the final answer, applied
+        # to the draft before any of it is sent.
+        permissions = frozenset(permissions)
+        self.masker = StreamMasker(lambda text: mask_sensitive(text, permissions))
 
     def set_plan(self, agents: list[str]) -> None:
         if len(agents) == 1:
@@ -515,19 +593,25 @@ class _AnswerTokens:
         if chunk.id != self.message_id:
             # A new model call. If the previous one already showed text,
             # that text was not the final answer.
-            if self.has_text:
+            if self.masker.has_sent:
                 yield "token_reset", {}
+            self.masker.restart()
             self.message_id = chunk.id
-            self.has_text = False
 
         if chunk.tool_call_chunks:
             # This call asks for tools: whatever it wrote is not the answer.
-            if self.has_text:
+            if self.masker.has_sent:
                 yield "token_reset", {}
-                self.has_text = False
+            self.masker.restart()
             return
 
         text = chunk.content if isinstance(chunk.content, str) else ""
-        if text:
-            self.has_text = True
-            yield "token", {"agent": self.source_name, "text": text}
+        # The last chunk of a model call: send what was held back.
+        final = getattr(chunk, "chunk_position", None) == "last"
+        if not text and not final:
+            return
+        for action, piece in self.masker.push(text, final=final):
+            if action == "reset":
+                yield "token_reset", {}
+            else:
+                yield "token", {"agent": self.source_name, "text": piece}

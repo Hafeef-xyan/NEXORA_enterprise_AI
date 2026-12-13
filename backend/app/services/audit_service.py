@@ -25,6 +25,8 @@ MAX_DETAIL_STRING = 1000
 SUCCESS = "success"
 FAILURE = "failure"
 DENIED = "denied"
+# Allowed, but worth an administrator's attention.
+FLAGGED = "flagged"
 
 
 def _trim(value: Any) -> Any:

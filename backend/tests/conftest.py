@@ -73,6 +73,10 @@ def cleanup_test_rows():
 
     with engine.begin() as conn:
         conn.execute(
+            text("DELETE FROM app_chat_feedback WHERE user_id LIKE :p"),
+            {"p": f"{TEST_USER_PREFIX}%"},
+        )
+        conn.execute(
             text("DELETE FROM app_conversations WHERE user_id LIKE :p"),
             {"p": f"{TEST_USER_PREFIX}%"},
         )

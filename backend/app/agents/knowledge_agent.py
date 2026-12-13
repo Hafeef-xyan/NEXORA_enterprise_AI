@@ -20,6 +20,7 @@ from langgraph.graph import END, StateGraph
 
 from app.agents.domain_agent import user_from_state
 from app.agents.state import AgentState
+from app.guardrails.grounding import UNGROUNDED_NOTE
 from app.services import audit_service
 from app.services.rag_service import RAGService
 
@@ -59,6 +60,13 @@ def build_knowledge_agent(rag_service: RAGService):
             config=config,
         )
 
+        answer_text = result["answer"]
+        grounding = result["grounding"]
+        if not grounding["grounded"]:
+            # Numbers or citations the sources do not back: keep the
+            # answer, but say it needs checking.
+            answer_text = f"{answer_text}\n\n{UNGROUNDED_NOTE}"
+
         await audit_service.audit_event(
             action="knowledge_search",
             status=audit_service.SUCCESS,
@@ -67,6 +75,7 @@ def build_knowledge_agent(rag_service: RAGService):
             detail={
                 "query": query,
                 "retrieved_count": result["retrieved_count"],
+                "grounding": grounding,
                 "sources": [
                     f"{source['source_path']}#p{source['page_number']}"
                     for source in result["sources"]
@@ -77,12 +86,13 @@ def build_knowledge_agent(rag_service: RAGService):
         return {
             "domain_results": {
                 KNOWLEDGE_DOMAIN: {
-                    "answer": result["answer"],
+                    "answer": answer_text,
                     "status": "completed",
                     "sources": result["sources"],
+                    "grounded": grounding["grounded"],
                 }
             },
-            "final_response": result["answer"],
+            "final_response": answer_text,
         }
 
     graph = StateGraph(AgentState)

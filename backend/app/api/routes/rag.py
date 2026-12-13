@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from app.api.deps import require_permission
 from app.api.rate_limit import chat_rate_limit
 from app.core.config import settings
+from app.guardrails.output import mask_sensitive
 from app.auth.context import UserContext
 from app.auth.rbac import KNOWLEDGE_READ
 from app.services import audit_service
@@ -89,6 +90,7 @@ async def query_rag(
             "query": request.query,
             "via": "rag_endpoint",
             "retrieved_count": result["retrieved_count"],
+            "grounding": result["grounding"],
             "sources": [
                 f"{source['source_path']}#p{source['page_number']}"
                 for source in result["sources"]
@@ -96,4 +98,5 @@ async def query_rag(
         },
     )
 
+    result["answer"] = mask_sensitive(result["answer"], user.permissions)
     return result

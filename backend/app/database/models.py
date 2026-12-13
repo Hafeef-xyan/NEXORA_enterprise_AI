@@ -19,7 +19,10 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    SmallInteger,
     String,
+    Text,
+    UniqueConstraint,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -236,4 +239,41 @@ class RefreshToken(Base):
 
     __table_args__ = (
         Index("ix_app_refresh_tokens_session", "session_id"),
+    )
+
+
+class ChatFeedback(Base):
+    """A user's rating of one answer.
+
+    The question and answer are copied in when the rating is given, so
+    a thumbs-down stays reviewable (and can become an eval case) even
+    after the conversation is deleted.
+    """
+
+    __tablename__ = "app_chat_feedback"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    conversation_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    message_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    user_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    # 1 = helpful, -1 = not helpful
+    rating: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    comment: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    question: Mapped[str] = mapped_column(Text, nullable=False)
+    answer: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=_utcnow,
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=_utcnow,
+    )
+
+    __table_args__ = (
+        # One rating per user per answer; rating again replaces it.
+        UniqueConstraint("user_id", "message_id", name="uq_app_chat_feedback_user_message"),
+        Index("ix_app_chat_feedback_rating_created", "rating", "created_at"),
     )
