@@ -133,7 +133,11 @@ async def get_conversation_messages(
     user: UserContext = Depends(get_current_user),
     service: ChatService = Depends(get_chat_service),
 ):
-    """Return the user and assistant messages of one conversation."""
+    """Return the user and assistant messages of one conversation.
+
+    Assistant answers carry details (agents, their status, sources and
+    duration) as the live response showed them; answers saved before
+    details were recorded have none."""
 
     try:
         return await service.get_messages(user, conversation_id)

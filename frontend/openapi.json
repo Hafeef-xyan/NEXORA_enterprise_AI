@@ -377,7 +377,7 @@
           "Chat"
         ],
         "summary": "Get Conversation Messages",
-        "description": "Return the user and assistant messages of one conversation.",
+        "description": "Return the user and assistant messages of one conversation.\n\nAssistant answers carry details (agents, their status, sources and\nduration) as the live response showed them; answers saved before\ndetails were recorded have none.",
         "operationId": "get_conversation_messages_api_v1_conversations__conversation_id__messages_get",
         "security": [
           {
@@ -932,6 +932,63 @@
   },
   "components": {
     "schemas": {
+      "AnswerDetails": {
+        "properties": {
+          "agents": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Agents"
+          },
+          "strategy": {
+            "type": "string",
+            "title": "Strategy"
+          },
+          "agent_status": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Agent Status"
+          },
+          "errors": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Errors"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentSource"
+            },
+            "type": "array",
+            "title": "Sources",
+            "default": []
+          },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms"
+          }
+        },
+        "type": "object",
+        "required": [
+          "agents",
+          "strategy",
+          "agent_status",
+          "errors"
+        ],
+        "title": "AnswerDetails",
+        "description": "How a stored answer was produced, as the live response showed it."
+      },
       "AuditEvent": {
         "properties": {
           "id": {
@@ -1216,6 +1273,17 @@
             "type": "array",
             "title": "Sources",
             "default": []
+          },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms"
           }
         },
         "type": "object",
@@ -1250,6 +1318,16 @@
           "content": {
             "type": "string",
             "title": "Content"
+          },
+          "details": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnswerDetails"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",

@@ -636,3 +636,95 @@ def test_stream_reports_the_pause(client):
 
     assert answer["interrupt"]["type"] == "confirm_sensitive"
     assert "98765" not in json.dumps(events)
+
+
+# --- Answer details (reopening a conversation) -------------------------------
+
+def stored_details_count(conversation_id: str) -> int:
+    from sqlalchemy import text
+
+    from app.database.connection import engine
+
+    with engine.connect() as conn:
+        return conn.execute(
+            text("SELECT count(*) FROM app_answer_details WHERE conversation_id = :c"),
+            {"c": conversation_id},
+        ).scalar_one()
+
+
+def test_reopened_answer_keeps_its_details(client):
+    sign_in(client, "hr")
+    body = ask(client, "How many days of annual leave do I get?").json()
+
+    assert isinstance(body["duration_ms"], int) and body["duration_ms"] >= 0
+
+    question, answer = client.get(
+        f"/api/v1/conversations/{body['conversation_id']}/messages"
+    ).json()
+
+    assert question["details"] is None
+    assert answer["id"] == body["message_id"]
+    # The reopened answer shows what the live response showed.
+    assert answer["details"] == {
+        field: body[field]
+        for field in ("agents", "strategy", "agent_status", "errors", "sources", "duration_ms")
+    }
+    assert answer["details"]["sources"][0]["document_name"] == "Leave_Policy.pdf"
+
+
+def test_details_of_a_multi_agent_answer_and_a_failed_agent(client):
+    sign_in(client, "admin")
+    combined = ask(client, "Show revenue and stock for Kochi in January 2017").json()
+    broken = ask(client, "broken agent question", combined["conversation_id"]).json()
+
+    messages = client.get(
+        f"/api/v1/conversations/{combined['conversation_id']}/messages"
+    ).json()
+    first, second = (m["details"] for m in messages if m["role"] == "assistant")
+
+    assert first["strategy"] == "parallel"
+    assert first["agent_status"] == {"sales": "completed", "inventory": "completed"}
+    assert second["agent_status"] == {"inventory": "failed"}
+    assert second["errors"] == broken["errors"]
+    # Stored errors are the public text, never the internal error.
+    assert "10.0.0.5" not in json.dumps(second)
+
+
+def test_streamed_answer_details_are_saved_before_the_answer_event(client):
+    sign_in(client, "admin")
+    events = stream_events(client, "Show revenue and stock for Kochi in January 2017")
+    answer = next(data for event, data in events if event == "answer")
+
+    messages = client.get(
+        f"/api/v1/conversations/{answer['conversation_id']}/messages"
+    ).json()
+
+    assert messages[-1]["id"] == answer["message_id"]
+    assert messages[-1]["details"]["agents"] == answer["agents"]
+    assert messages[-1]["details"]["duration_ms"] == answer["duration_ms"]
+
+
+def test_paused_turn_has_no_details_until_it_finishes(client):
+    sign_in(client, "sales")
+    first = ask(client, "What is the customer phone for Ravi?").json()
+
+    assert first["message_id"] is None
+    assert stored_details_count(first["conversation_id"]) == 0
+
+    shown = ask(client, "yes", first["conversation_id"]).json()
+    messages = client.get(
+        f"/api/v1/conversations/{first['conversation_id']}/messages"
+    ).json()
+
+    assert stored_details_count(first["conversation_id"]) == 1
+    assert messages[-1]["id"] == shown["message_id"]
+    assert messages[-1]["details"]["agents"] == ["sales"]
+
+
+def test_deleting_a_conversation_deletes_its_details(client):
+    sign_in(client, "hr")
+    conversation_id = ask(client, "annual leave days?").json()["conversation_id"]
+    assert stored_details_count(conversation_id) == 1
+
+    assert client.delete(f"/api/v1/conversations/{conversation_id}").status_code == 204
+    assert stored_details_count(conversation_id) == 0
