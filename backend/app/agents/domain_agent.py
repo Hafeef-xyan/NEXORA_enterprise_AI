@@ -160,9 +160,13 @@ def build_domain_agent(domain: str, tools: Sequence[BaseTool]):
         content=build_domain_system_prompt(domain)
     )
 
-    async def call_llm(state: AgentState) -> dict[str, Any]:
+    # Nodes take the run config and pass it to the model explicitly:
+    # on Python 3.10 async code does not inherit it, and without it
+    # LangGraph cannot stream the model's tokens to the client.
+    async def call_llm(state: AgentState, config: RunnableConfig) -> dict[str, Any]:
         response = await tool_llm.ainvoke(
-            [system_message, *state["messages"]]
+            [system_message, *state["messages"]],
+            config=config,
         )
         return {"messages": [response]}
 
@@ -177,7 +181,7 @@ def build_domain_agent(domain: str, tools: Sequence[BaseTool]):
 
         return "tools"
 
-    async def stop_tools(state: AgentState) -> dict[str, Any]:
+    async def stop_tools(state: AgentState, config: RunnableConfig) -> dict[str, Any]:
         """Skip the pending tool calls and force a final answer."""
 
         messages = state["messages"]
@@ -202,7 +206,8 @@ def build_domain_agent(domain: str, tools: Sequence[BaseTool]):
                 *messages,
                 *skipped,
                 HumanMessage(content=STOP_INSTRUCTION.format(reason=reason)),
-            ]
+            ],
+            config=config,
         )
 
         # A model without tools cannot request tools, but guard anyway

@@ -312,3 +312,146 @@ def test_validation_error_shape(client):
     error = response.json()["error"]
     assert error["code"] == "validation_error"
     assert error["details"][0]["field"] == "body.message"
+
+
+# --- Word-by-word streaming ---------------------------------------------------
+
+from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
+from langchain_core.messages import AIMessageChunk, HumanMessage
+
+from app.services.chat_service import _AnswerTokens
+
+
+def stream_events(client, message):
+    """(event, data) pairs from /chat/stream."""
+
+    events, current = [], None
+    with client.stream("POST", "/api/v1/chat/stream", json={"message": message}) as response:
+        assert response.status_code == 200
+        for line in response.iter_lines():
+            if line.startswith("event:"):
+                current = line.split(":", 1)[1].strip()
+            elif line.startswith("data:") and current:
+                events.append((current, json.loads(line.split(":", 1)[1])))
+                current = None
+    return events
+
+
+def streaming_agent(name, text):
+    """An agent whose answer comes from a model that streams word by word."""
+
+    async def run(agent_input, config):
+        model = GenericFakeChatModel(messages=iter([AIMessage(content=text)]))
+        reply = await model.ainvoke([HumanMessage(content="task")], config=config)
+        return {"domain_results": {name: {"answer": reply.content, "status": "completed"}}}
+
+    return RunnableLambda(run)
+
+
+@pytest.fixture
+def streaming_client(recorder, cleanup_test_rows, monkeypatch):
+    agents = {name: fake_agent(name, recorder) for name in DOMAIN_NAMES}
+    agents["finance"] = streaming_agent("finance", "Invoices total 1,200 rupees")
+    agents["sales"] = streaming_agent("sales", "Sales draft that is not the answer")
+
+    # Synthesis also streams, and carries the tag the stream looks for.
+    synthesis_model = GenericFakeChatModel(
+        messages=iter([AIMessage(content="Sales and payments both grew")])
+    )
+    monkeypatch.setattr(
+        supervisor,
+        "synthesis_chain",
+        (RunnableLambda(lambda _: [HumanMessage(content="combine")]) | synthesis_model)
+        .with_config(tags=[supervisor.SYNTHESIS_TAG]),
+    )
+
+    graph = build_supervisor_graph(agents, checkpointer=InMemorySaver())
+
+    @asynccontextmanager
+    async def lifespan(app):
+        app.state.chat_service = ChatService(graph=graph, checkpointer=graph.checkpointer)
+        yield
+
+    app = create_app(lifespan)
+    chat_limiter.reset()
+    with TestClient(app) as test_client:
+        test_client.app = app
+        yield test_client
+    chat_limiter.reset()
+
+
+def test_single_agent_answer_streams_word_by_word(streaming_client):
+    sign_in(streaming_client, "admin")
+    events = stream_events(streaming_client, "Show invoice totals for March")
+
+    tokens = [data for event, data in events if event == "token"]
+    answer = next(data for event, data in events if event == "answer")
+
+    assert len(tokens) > 3
+    assert {token["agent"] for token in tokens} == {"finance"}
+    assert "".join(token["text"] for token in tokens) == "Invoices total 1,200 rupees"
+    assert answer["answer"] == "Invoices total 1,200 rupees"
+    # Tokens arrive before the final answer event.
+    names = [event for event, _ in events]
+    assert names.index("token") < names.index("answer")
+
+
+def test_multi_agent_streams_only_the_synthesis(streaming_client):
+    sign_in(streaming_client, "admin")
+    events = stream_events(streaming_client, "Show revenue and payments for May")
+
+    tokens = [data for event, data in events if event == "token"]
+
+    # The sales agent's own answer streamed too, but it is intermediate.
+    assert {token["agent"] for token in tokens} == {"supervisor"}
+    assert "".join(token["text"] for token in tokens) == "Sales and payments both grew"
+
+
+def test_draft_text_reset_when_model_calls_a_tool():
+    picker = _AnswerTokens()
+    picker.set_plan(["sales"])
+    meta = {"tags": ["nexora_agent:sales"]}
+
+    events = [
+        *picker.events_for(AIMessageChunk(content="Let me check", id="call-1"), meta),
+        *picker.events_for(
+            AIMessageChunk(
+                content="",
+                id="call-1",
+                tool_call_chunks=[{"name": "get_sales", "args": "{}", "id": "t1", "index": 0}],
+            ),
+            meta,
+        ),
+        *picker.events_for(AIMessageChunk(content="Revenue was 10", id="call-2"), meta),
+    ]
+
+    assert [event for event, _ in events] == ["token", "token_reset", "token"]
+
+
+def test_draft_text_reset_when_a_new_model_call_starts():
+    """E.g. the local model failed mid-answer and the fallback starts over."""
+
+    picker = _AnswerTokens()
+    picker.set_plan(["sales"])
+    meta = {"tags": ["nexora_agent:sales"]}
+
+    events = [
+        *picker.events_for(AIMessageChunk(content="Rev", id="ollama"), meta),
+        *picker.events_for(AIMessageChunk(content="Revenue", id="gemini"), meta),
+    ]
+
+    assert [event for event, _ in events] == ["token", "token_reset", "token"]
+
+
+def test_tokens_from_other_sources_are_ignored():
+    picker = _AnswerTokens()
+    picker.set_plan(["sales", "finance"])
+
+    events = list(
+        picker.events_for(
+            AIMessageChunk(content="agent text", id="x"),
+            {"tags": ["nexora_agent:sales"]},
+        )
+    )
+
+    assert events == []
