@@ -26,7 +26,7 @@ import {
 
 import { Composer, type ComposerHandle } from "../assistant/Composer";
 import { CopyAnswer } from "../assistant/CopyAnswer";
-import { formatClock, formatDuration, listJoin } from "../assistant/format";
+import { formatClock, formatDuration, listJoin, sourceNumbersLabel } from "../assistant/format";
 import { Markdown } from "../assistant/Markdown";
 import { folderAccess, folderLabel, searchExamples } from "./folders";
 import {
@@ -425,8 +425,12 @@ function Sources({ result, cited }: { result: SearchResult; cited: boolean }) {
             <FileText aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-ink-3" />
             <div className="min-w-0 flex-1">
               <p className="text-ui font-medium break-words text-ink">{document.title}</p>
-              {document.pages.length > 0 && (
-                <p className="text-label text-ink-3 tabular-nums">{pagesLabel(document.pages)}</p>
+              {(document.pages.length > 0 || document.passages.length > 0) && (
+                <p className="text-label text-ink-3 tabular-nums">
+                  {[pagesLabel(document.pages), sourceNumbersLabel(document.passages)]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
               )}
             </div>
             {document.category && <Badge>{folderLabel(document.category)}</Badge>}

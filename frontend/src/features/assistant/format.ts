@@ -46,17 +46,30 @@ export function planLabel(turn: Turn): string {
   }
 }
 
-/** Each document page once, in the order cited. */
+/** Each document page once, in the order cited, with every "Source N"
+ * number that points to it. */
 export function uniqueSources(sources: readonly DocumentSource[] | undefined): DocumentSource[] {
-  const seen = new Set<string>();
-  const result: DocumentSource[] = [];
+  const pages = new Map<string, DocumentSource>();
   for (const source of sources ?? []) {
     const key = `${source.source_path ?? source.document_name}#${source.page_number ?? ""}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    result.push(source);
+    // Streamed answers aren't validated: an older server sends no passages.
+    const passages = source.passages ?? [];
+    const seen = pages.get(key);
+    pages.set(
+      key,
+      seen ? { ...seen, passages: [...seen.passages, ...passages] } : { ...source, passages },
+    );
   }
-  return result;
+  return [...pages.values()];
+}
+
+/** How the answer cites a source: "Source 2", "Sources 1 and 3",
+ * "Sources 1, 3 and 4". Empty when the numbers aren't known (answers
+ * saved before they were recorded). */
+export function sourceNumbersLabel(passages: readonly number[] | undefined): string {
+  const numbers = [...new Set(passages ?? [])].sort((a, b) => a - b).map(String);
+  if (numbers.length === 0) return "";
+  return `${numbers.length === 1 ? "Source" : "Sources"} ${listJoin(numbers)}`;
 }
 
 /** "Leave Policy" from "Leave_Policy.pdf". */

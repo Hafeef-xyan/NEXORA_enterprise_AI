@@ -27,12 +27,17 @@ function fakeSearch(...replies: Reply[]) {
   return queries;
 }
 
-const source = (document_name: string, page_number: number, category: string) => ({
+const source = (
+  document_name: string,
+  page_number: number,
+  category: string,
+  passages: number[] = [1],
+) => ({
   document_name,
   source_path: `knowledge_base/${category}/${document_name}`,
   page_number,
   category,
-  passages: [1],
+  passages,
 });
 
 /** A result as the API sends it. */
@@ -43,9 +48,9 @@ function result(query: string, overrides: Record<string, unknown> = {}) {
     retrieved_count: 3,
     grounding: { grounded: true, unknown_citations: [], unsupported_numbers: [] },
     sources: [
-      source("Leave_Policy.pdf", 3, "hr"),
-      source("Leave_Policy.pdf", 2, "hr"),
-      source("Code_of_Conduct.pdf", 1, "employee_handbook"),
+      source("Leave_Policy.pdf", 3, "hr", [1]),
+      source("Leave_Policy.pdf", 2, "hr", [2]),
+      source("Code_of_Conduct.pdf", 1, "employee_handbook", [3]),
     ],
     ...overrides,
   });
@@ -85,13 +90,14 @@ describe("document search", () => {
     expect(within(answer).getByText(/^3 passages · /)).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("Answer ready.");
 
-    // Sources grouped by document: pages together, with the folder.
+    // Sources grouped by document: pages and "Source N" numbers
+    // together, with the folder.
     const sources = within(within(answer).getByRole("region", { name: "Sources" })).getAllByRole(
       "listitem",
     );
     expect(sources.map((item) => item.textContent)).toEqual([
-      "Leave PolicyPages 2 and 3HR",
-      "Code of ConductPage 1Employee handbook",
+      "Leave PolicyPages 2 and 3 · Sources 1 and 2HR",
+      "Code of ConductPage 1 · Source 3Employee handbook",
     ]);
     // The box keeps the question, to refine it.
     expect(await searchBox()).toHaveValue("How many days of annual leave do employees get?");

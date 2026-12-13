@@ -56,7 +56,7 @@ const STORED = {
             source_path: "hr/Leave_Policy.pdf",
             page_number: 2,
             category: "hr",
-            passages: [1],
+            passages: [1, 3],
           },
         ],
         duration_ms: 4_200,
@@ -203,6 +203,8 @@ describe("a stored conversation", () => {
     expect(within(trace).getByText("Single agent")).toBeInTheDocument();
     expect(within(trace).getByText("Leave Policy")).toBeInTheDocument();
     expect(within(trace).getByText(/page 2/)).toBeInTheDocument();
+    // The "Source N" numbers the answer cites this page by.
+    expect(within(trace).getByText(/Sources 1 and 3/)).toBeInTheDocument();
 
     // A question the server stored without an answer.
     expect(screen.getByText("No answer was saved for this question.")).toBeInTheDocument();
