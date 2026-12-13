@@ -115,6 +115,13 @@ class Settings(BaseSettings):
     # see the answer with those details masked.
     PII_CONFIRMATION_REQUIRED: bool = True
 
+    # MCP over HTTP for external clients (python -m app.mcp.http_server).
+    # Callers sign in with a NEXORA access token issued by the API.
+    MCP_HTTP_HOST: str = "127.0.0.1"
+    MCP_HTTP_PORT: int = 8001
+    # Public addresses, used in the OAuth metadata MCP clients read.
+    API_PUBLIC_URL: str = "http://localhost:8000"
+    MCP_PUBLIC_URL: str = "http://localhost:8001"
     PASSWORD_MIN_LENGTH: int = 12
 
     # Optional LangSmith tracing (see app/core/tracing.py). Traces
