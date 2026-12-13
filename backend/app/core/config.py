@@ -89,7 +89,16 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str = "HS256"
     JWT_ISSUER: str = "nexora"
     JWT_AUDIENCE: str = "nexora-api"
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
+    # Short-lived: a client renews it with the refresh token.
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
+    # Refresh tokens rotate on every use; each one is valid this long.
+    REFRESH_TOKEN_EXPIRE_DAYS: int = 7
+    # A sign-in session ends after this, however often it is refreshed.
+    SESSION_MAX_DAYS: int = 30
+    # Browsers get the refresh token as an httpOnly cookie on /auth only.
+    REFRESH_COOKIE_NAME: str = "nexora_refresh"
+    # Keep True: browsers allow Secure cookies on http://localhost too.
+    REFRESH_COOKIE_SECURE: bool = True
 
     # Account lockout after repeated failed logins.
     AUTH_MAX_FAILED_LOGINS: int = 5

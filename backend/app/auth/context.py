@@ -20,6 +20,8 @@ class UserContext:
     email: str = ""
     department: str | None = None
     branch_id: int | None = None
+    # The sign-in session the access token belongs to (for logout).
+    session_id: str | None = None
 
     def has(self, permission: str) -> bool:
         return permission in self.permissions
