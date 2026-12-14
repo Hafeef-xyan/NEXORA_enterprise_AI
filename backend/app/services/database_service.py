@@ -1,4 +1,8 @@
-from sqlalchemy import select
+from datetime import date, datetime
+from decimal import Decimal, InvalidOperation
+from typing import Any
+
+from sqlalchemy import Column, select
 from sqlalchemy.orm import Session
 
 from app.database.tables import tables
@@ -27,6 +31,66 @@ def _is_hidden(table_name: str) -> bool:
     return table_name in HIDDEN_TABLES or table_name.startswith(
         HIDDEN_TABLE_PREFIXES
     )
+
+
+_TYPE_NAMES = {
+    str: "text",
+    bool: "true or false",
+    int: "a whole number",
+    float: "a number",
+    Decimal: "a number",
+    date: "a date (YYYY-MM-DD)",
+    datetime: "a date and time (YYYY-MM-DDTHH:MM:SS)",
+}
+
+
+def coerce_filter_value(column: Column, value: Any) -> Any:
+    """The filter value as the column's own type.
+
+    Filters arrive as JSON, which has no dates and often carries
+    numbers as text. Compared as is, "2016-08-25" against a date
+    column (or "5" against an integer one) fails in the database;
+    converted here, it matches, and a value that cannot be converted
+    is the caller's error (ValueError, a 400), not a server error.
+    """
+
+    if value is None:
+        return None
+
+    try:
+        python_type = column.type.python_type
+    except NotImplementedError:
+        return value
+
+    try:
+        if python_type is bool:
+            if isinstance(value, bool):
+                return value
+            if isinstance(value, str) and value.strip().lower() in {"true", "false"}:
+                return value.strip().lower() == "true"
+            raise ValueError
+        # true/false, objects and lists never equal a text, number or date.
+        if isinstance(value, (bool, dict, list)):
+            raise ValueError
+        if python_type is datetime:
+            return datetime.fromisoformat(str(value).strip())
+        if python_type is date:
+            return date.fromisoformat(str(value).strip())
+        if python_type is int:
+            if isinstance(value, float) and not value.is_integer():
+                raise ValueError
+            return int(value.strip()) if isinstance(value, str) else int(value)
+        if python_type is Decimal:
+            return Decimal(str(value).strip())
+        if python_type is float:
+            return float(value)
+        if python_type is str:
+            return str(value)
+    except (ValueError, TypeError, InvalidOperation):
+        expected = _TYPE_NAMES.get(python_type, python_type.__name__)
+        raise ValueError(f"Filter value for {column.name} must be {expected}") from None
+
+    return value
 
 
 def get_available_tables():
@@ -88,8 +152,9 @@ def get_table_records(
                     f"Invalid or restricted filter column: {column_name}"
                 )
 
+            column = table.c[column_name]
             query = query.where(
-                table.c[column_name] == value
+                column == coerce_filter_value(column, value)
             )
 
     # Pagination

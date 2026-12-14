@@ -99,10 +99,16 @@ def list_events(
     action: str | None = None,
     status: str | None = None,
     since: datetime | None = None,
+    resource: str | None = None,
+    request_id: str | None = None,
     limit: int = 100,
     offset: int = 0,
 ) -> list[dict[str, Any]]:
-    """Newest first, with optional filters."""
+    """Newest first, with optional filters.
+
+    request_id finds every event one API request wrote: a chat turn,
+    its tool calls and document searches share it.
+    """
 
     query = select(AuditLog)
 
@@ -114,6 +120,10 @@ def list_events(
         query = query.where(AuditLog.status == status)
     if since:
         query = query.where(AuditLog.created_at >= since)
+    if resource:
+        query = query.where(AuditLog.resource == resource)
+    if request_id:
+        query = query.where(AuditLog.detail["request_id"].astext == request_id)
 
     query = (
         query.order_by(AuditLog.created_at.desc(), AuditLog.id.desc())
