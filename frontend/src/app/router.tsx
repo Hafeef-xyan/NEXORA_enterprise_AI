@@ -20,7 +20,6 @@ import { SignInPage } from "@/features/auth/SignInPage";
 import { canOpen, navItem, type NavPath } from "./navigation";
 import { BootError, BootScreen, NotFoundPage, RouteError } from "./pages/errors";
 import { ForbiddenError } from "./pages/forbidden";
-import { UpcomingScreen } from "./pages/UpcomingScreen";
 import { queryClient } from "./queryClient";
 import { safeRedirect } from "./redirect";
 import { AppShell } from "./shell/AppShell";
@@ -131,13 +130,11 @@ const routeTree = rootRoute.addChildren([
         "DocumentSearchPage",
       ),
     ),
-    screen("/admin/usage", () => (
-      <UpcomingScreen
-        path="/admin/usage"
-        summary="Turns per day by agent, failure rate and response times, from the audit log."
-      />
-    )),
     // The admin screens load on first visit: most people never open them.
+    screen(
+      "/admin/usage",
+      lazyRouteComponent(() => import("@/features/admin/UsagePage"), "UsagePage"),
+    ),
     screen(
       "/admin/audit",
       lazyRouteComponent(() => import("@/features/admin/AuditLogPage"), "AuditLogPage"),

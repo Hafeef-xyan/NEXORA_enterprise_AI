@@ -5,7 +5,9 @@ import { apiErrorFromResponse, isAbortError, toApiError } from "@/lib/api/errors
 import type { paths } from "@/lib/api/schema";
 
 import { AUDIT_PAGE_SIZE, auditQuery, type AuditEvent, type AuditFilters } from "./audit";
+import { dayKey } from "./days";
 import { parseReadiness, parseTablePage, type TableQuery } from "./parse";
+import { MAX_EVENTS, rangeStart, type RangeKey, type UsageSource } from "./usage";
 
 export type FeedbackEntry = Schema<"FeedbackEntry">;
 export type FeedbackRating = "up" | "down";
@@ -21,6 +23,7 @@ export const adminKeys = {
   feedback: (rating: FeedbackRating | undefined) => ["admin", "feedback", rating ?? "all"] as const,
   raters: ["admin", "feedback", "raters"] as const,
   turn: (feedbackId: number) => ["admin", "feedback", feedbackId, "turn"] as const,
+  usage: (range: RangeKey, from: string) => ["admin", "usage", range, from] as const,
   readiness: ["admin", "health", "ready"] as const,
   liveness: ["admin", "health", "live"] as const,
   tables: ["admin", "data", "tables"] as const,
@@ -71,6 +74,65 @@ export function useFeedback(rating: FeedbackRating | undefined) {
     initialPageParam: 0,
     getNextPageParam: (lastPage, pages) =>
       lastPage.length < AUDIT_PAGE_SIZE ? undefined : pages.length * AUDIT_PAGE_SIZE,
+    placeholderData: keepPreviousData,
+  });
+}
+
+const USAGE_PAGE_SIZE = 500;
+
+/** Every item a paged list holds, up to MAX_EVENTS. */
+async function readAll<T>(
+  page: (limit: number, offset: number) => Promise<T[]>,
+): Promise<{ items: T[]; partial: boolean }> {
+  const items: T[] = [];
+  for (let offset = 0; offset < MAX_EVENTS; offset += USAGE_PAGE_SIZE) {
+    const next = await page(USAGE_PAGE_SIZE, offset);
+    items.push(...next);
+    if (next.length < USAGE_PAGE_SIZE) return { items, partial: false };
+  }
+  return { items, partial: true };
+}
+
+/** What the Usage screen counts for a range: chat turns, denials,
+ * suspected prompt injections and ratings since the range's first day.
+ * `readAt` is when the read started, the "now" the figures are for. */
+export function useUsageSource(range: RangeKey) {
+  const from = rangeStart(range, new Date());
+  return useQuery({
+    queryKey: adminKeys.usage(range, dayKey(from)),
+    queryFn: async ({ signal }) => {
+      const readAt = new Date();
+      const since = from.toISOString();
+      const audit = (action: string) =>
+        readAll((limit, offset) => listAudit({ action, since }, limit, offset, signal));
+      const [chat, denials, injections, ratings] = await Promise.all([
+        audit("chat"),
+        audit("access_denied"),
+        audit("prompt_injection_suspected"),
+        readAll((limit, offset) =>
+          unwrap(
+            api.GET("/api/v1/admin/feedback", {
+              params: { query: { since, limit, offset } },
+              signal,
+            }),
+          ),
+        ),
+      ]);
+      const reads = { chat, denials, injections, ratings };
+      const source: UsageSource = {
+        chat: chat.items,
+        denials: denials.items,
+        injections: injections.items,
+        ratings: ratings.items,
+        partial: (Object.keys(reads) as (keyof typeof reads)[]).filter((key) => reads[key].partial),
+      };
+      // The range travels with its figures: while a new range loads,
+      // the old figures stay on screen labelled as what they are.
+      return { source, readAt, range };
+    },
+    staleTime: 60_000,
+    // A new range keeps the old figures on screen, dimmed, until the
+    // new ones arrive: no skeleton flash, no layout jump.
     placeholderData: keepPreviousData,
   });
 }

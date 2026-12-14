@@ -100,10 +100,16 @@ export function fakeAdmin({
       const url = new URL(request.url);
       calls.feedback.push(url);
       const rating = param(url, "rating");
+      // Like the API: since is about when a rating was given or changed.
+      const since = param(url, "since");
+      const offset = Number(param(url, "offset") ?? 0);
+      const limit = Number(param(url, "limit") ?? 100);
       return HttpResponse.json(
         [...feedback]
           .sort((a, b) => b.id - a.id)
-          .filter((entry) => !rating || entry.rating === rating),
+          .filter((entry) => !rating || entry.rating === rating)
+          .filter((entry) => !since || Date.parse(entry.updated_at) >= Date.parse(since))
+          .slice(offset, offset + limit),
       );
     }),
     http.get("*/api/v1/health/ready", () =>

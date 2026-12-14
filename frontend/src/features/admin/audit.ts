@@ -11,6 +11,8 @@ import { roleLabel } from "@/features/auth/permissions";
 import type { Schema } from "@/lib/api/client";
 import type { Status } from "@/ui";
 
+import { formatWeekday, parseDay } from "./days";
+
 export type AuditEvent = Schema<"AuditEvent">;
 
 export const AUDIT_PAGE_SIZE = 100;
@@ -68,6 +70,27 @@ export const SINCE = {
 
 export type SinceKey = keyof typeof SINCE;
 
+/** A preset, or the day the log starts from ("2026-12-08", local
+ * midnight): Usage links in with the exact day its range starts on. */
+export type Since = SinceKey | (string & {});
+
+function isSinceKey(value: string): value is SinceKey {
+  return Object.hasOwn(SINCE, value);
+}
+
+/** When the log starts for this `since`, or undefined for a bad value. */
+export function sinceDate(since: Since, now: number): Date | undefined {
+  if (isSinceKey(since)) return new Date(now - SINCE[since].ms);
+  return parseDay(since) ?? undefined;
+}
+
+/** "Last 7 days", or "Since Mon, Dec 8". */
+export function sinceLabel(since: Since): string {
+  if (isSinceKey(since)) return SINCE[since].label;
+  const day = parseDay(since);
+  return day ? `Since ${formatWeekday(day)}` : since;
+}
+
 // The router keeps "1" as a string in the URL, but a hand-typed ?user=1
 // arrives as a number: accept both.
 const text = z
@@ -84,7 +107,9 @@ export const auditSearch = z.object({
   action: text,
   status: text,
   since: z
-    .enum(Object.keys(SINCE) as [SinceKey, ...SinceKey[]])
+    .string()
+    .refine((value) => isSinceKey(value) || parseDay(value) !== null)
+    .transform((value) => value as Since)
     .optional()
     .catch(undefined),
   /** A conversation id, tool or table: what the events were about. */
@@ -114,7 +139,7 @@ export function auditQuery(filters: AuditFilters, now: number) {
     user_id: filters.user,
     action: filters.action,
     status: filters.status,
-    since: filters.since ? new Date(now - SINCE[filters.since].ms).toISOString() : undefined,
+    since: filters.since ? sinceDate(filters.since, now)?.toISOString() : undefined,
     resource: filters.resource,
     request_id: filters.request,
   };

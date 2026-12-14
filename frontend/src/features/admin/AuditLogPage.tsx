@@ -25,6 +25,7 @@ import {
 import {
   ACTIONS,
   SINCE,
+  sinceLabel,
   STATUS_OPTIONS,
   actionLabel,
   actorLabel,
@@ -38,7 +39,6 @@ import {
   statusOf,
   type AuditEvent,
   type AuditSearch,
-  type SinceKey,
 } from "./audit";
 import { AuditEventDetail, EventStatus } from "./AuditEventDetail";
 import { useAuditEvents } from "./queries";
@@ -125,9 +125,7 @@ export function AuditLogPage() {
         <Field label="Time" className="w-40">
           <Select
             value={search.since ?? ""}
-            onChange={(event) =>
-              setFilter({ since: (event.target.value || undefined) as SinceKey | undefined })
-            }
+            onChange={(event) => setFilter({ since: event.target.value || undefined })}
           >
             <option value="">Any time</option>
             {Object.entries(SINCE).map(([value, { label }]) => (
@@ -135,6 +133,10 @@ export function AuditLogPage() {
                 {label}
               </option>
             ))}
+            {/* A start day, from a Usage link. */}
+            {search.since && !Object.hasOwn(SINCE, search.since) && (
+              <option value={search.since}>{sinceLabel(search.since)}</option>
+            )}
           </Select>
         </Field>
 

@@ -13,7 +13,13 @@
  *   good / attention / trouble: status, always with an icon and label
  *   agent-*    categorical identity of the five agents, fixed order;
  *              validated for colour-vision deficiency in both themes
- *              (adjacent-pair CVD dE >= 11.5, >= 3:1 on the surface)
+ *              (adjacent-pair CVD dE >= 11.5, >= 3:1 on the surface).
+ *              Adjacent only: two agents that skip a neighbour can
+ *              collapse (Documents and Operations, deutan dE 1.1), so
+ *              charts show agents in this order, each one named.
+ *   viz-neutral  chart marks that are not an agent or a status: the
+ *              bulk beside a trouble series (dE >= 9.2 light, 15.4 dark
+ *              under CVD, both >= 3:1 on the surface)
  *
  * Every text colour clears WCAG AA (4.5:1) on bg, surface and sunk in
  * both themes; status text also on its own -soft background.
@@ -57,6 +63,8 @@
   --nx-agent-inventory: #6a4ce2;
   --nx-agent-knowledge: #d9468f;
 
+  --nx-viz-neutral: #646d69;
+
   --nx-shadow-float: 0 16px 40px -16px rgb(20 24 26 / 0.28), 0 0 0 1px var(--nx-rule);
 }
 
@@ -96,6 +104,8 @@
   --nx-agent-operations: #14ad94;
   --nx-agent-inventory: #9a88f0;
   --nx-agent-knowledge: #e25e9c;
+
+  --nx-viz-neutral: #67726e;
 
   --nx-shadow-float: 0 16px 40px -16px rgb(0 0 0 / 0.6), 0 0 0 1px var(--nx-rule);
 }
