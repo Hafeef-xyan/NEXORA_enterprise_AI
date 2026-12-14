@@ -142,7 +142,7 @@ describe("when a session ends", () => {
     fakeBackend({ signedInAs: fin });
     const { user, router } = renderApp("/");
 
-    await user.click(await screen.findByRole("button", { name: /Account menu/ }));
+    await user.click(await screen.findByRole("button", { name: /account menu/i }));
     await user.click(await screen.findByRole("menuitem", { name: "Sign out" }));
 
     expect(await screen.findByText("You’re signed out.")).toBeInTheDocument();

@@ -1,0 +1,151 @@
+import AxeBuilder from "@axe-core/playwright";
+import { test as base, expect, type Page } from "@playwright/test";
+
+import { ADMIN, fakeApi, PASSWORD, QUESTION, type FakeApi } from "./fake-api";
+
+/**
+ * Smoke tests: the production build in a real browser, against the
+ * fake API. Unlike the unit tests (jsdom), they see real layout and
+ * real colours, so axe checks colour contrast here too.
+ */
+
+const test = base.extend<{ signedOut: boolean; api: FakeApi }>({
+  signedOut: [false, { option: true }],
+  api: [
+    async ({ page, signedOut }, use) => {
+      const api = await fakeApi(page, { signedIn: !signedOut });
+      await use(api);
+      expect(api.unexpected, "API calls the fake does not answer").toEqual([]);
+    },
+    { auto: true },
+  ],
+});
+
+/** WCAG 2.2 level A and AA, as axe-core tests them. */
+async function expectAccessible(page: Page) {
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+    .analyze();
+  expect(
+    violations.map((violation) => ({
+      rule: violation.id,
+      where: violation.nodes.map((node) => node.target.join(" ")),
+    })),
+  ).toEqual([]);
+}
+
+const SCREENS = [
+  ["/", "Assistant"],
+  ["/documents", "Document search"],
+  ["/account", "Account"],
+  ["/admin/usage", "Usage"],
+  ["/admin/audit", "Audit log"],
+  ["/admin/feedback", "Feedback"],
+  ["/admin/health", "System health"],
+  ["/admin/data?table=customers", "Data browser"],
+] as const;
+
+async function open(page: Page, path: string) {
+  await page.goto(path);
+  await page.waitForLoadState("networkidle");
+}
+
+test.describe("signed out", () => {
+  test.use({ signedOut: true });
+
+  test("signs in and opens the page that was asked for", async ({ page }) => {
+    await page.goto("/admin/usage");
+    await expect(page).toHaveURL(/\/sign-in\?/);
+    await expect(page.getByRole("heading", { level: 1, name: "Sign in" })).toBeVisible();
+    await expectAccessible(page);
+
+    await page.getByLabel("Username or email").fill(ADMIN.username);
+    await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+    await page.getByRole("button", { name: "Sign in" }).click();
+
+    await expect(page).toHaveURL("/admin/usage");
+    await expect(page).toHaveTitle("Usage · NEXORA");
+  });
+
+  test("says so when the password is wrong", async ({ page }) => {
+    await page.goto("/sign-in");
+    await page.getByLabel("Username or email").fill(ADMIN.username);
+    await page.getByLabel("Password", { exact: true }).fill("not-the-password");
+    await page.getByRole("button", { name: "Sign in" }).click();
+
+    await expect(page.getByRole("alert")).toBeVisible();
+    await expect(page).toHaveURL(/\/sign-in/);
+  });
+});
+
+test("streams a two-agent answer into a new conversation", async ({ page, api }) => {
+  await open(page, "/");
+  const composer = page.getByRole("textbox", { name: "Ask NEXORA" });
+  await composer.fill(QUESTION);
+  await composer.press("Enter");
+
+  await expect(page).toHaveURL("/conversations/c-e2e");
+  await expect(page.getByRole("heading", { level: 2, name: QUESTION })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "Kochi", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Sales and Inventory · 21\.4 s/ })).toBeVisible();
+  await expect(
+    page.getByRole("navigation", { name: "Conversations" }).getByRole("link", { name: QUESTION }),
+  ).toBeVisible();
+  expect(api.asked).toEqual([QUESTION]);
+  await expectAccessible(page);
+});
+
+for (const theme of ["light", "dark"] as const) {
+  test(`every screen opens and passes the WCAG AA checks, ${theme} theme`, async ({ page }) => {
+    await page.addInitScript((value) => localStorage.setItem("nexora.theme", value), theme);
+    for (const [path, title] of SCREENS) {
+      await open(page, path);
+      await expect(page, path).toHaveTitle(`${title} · NEXORA`);
+      await expect(page.getByRole("alert"), `${path} shows no error`).toHaveCount(0);
+      await expectAccessible(page);
+    }
+  });
+}
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
+
+  test("navigates with the drawer, and no screen scrolls sideways", async ({ page }) => {
+    await open(page, "/");
+    await page.getByRole("button", { name: "Open navigation" }).click();
+    const drawer = page.getByRole("dialog", { name: "Navigation" });
+    await drawer.getByRole("link", { name: "Audit log" }).click();
+    await expect(page).toHaveURL("/admin/audit");
+    await expect(drawer).toBeHidden();
+
+    for (const [path] of SCREENS) {
+      await open(page, path);
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth,
+      );
+      expect(overflow, `${path} is wider than the screen`).toBeLessThanOrEqual(0);
+    }
+  });
+});
+
+test("works from the keyboard: skip link, search palette, account menu", async ({ page }) => {
+  // Not the home page: it focuses the question box, the one thing to do there.
+  await open(page, "/admin/health");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("link", { name: "Skip to content" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("main")).toBeFocused();
+
+  await page.keyboard.press("Control+k");
+  const palette = page.getByRole("dialog", { name: "Search NEXORA" });
+  await expect(palette).toBeVisible();
+  await page.keyboard.type("audit");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL("/admin/audit");
+  await expect(palette).toBeHidden();
+
+  await page.getByRole("button", { name: /account menu/i }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/sign-in/);
+  await expect(page.getByText("You’re signed out.")).toBeVisible();
+});

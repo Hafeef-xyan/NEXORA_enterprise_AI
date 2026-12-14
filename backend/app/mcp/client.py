@@ -1,5 +1,6 @@
 
 import logging
+import os
 import sys
 from contextlib import AsyncExitStack
 from pathlib import Path
@@ -24,6 +25,12 @@ class MCPClient:
             command=sys.executable,
             args=["-m", "app.mcp.server"],
             cwd=_BACKEND_ROOT,
+            # The server is NEXORA's own code and reads the same settings
+            # (DATABASE_URL and the rest). Without env, the MCP library
+            # passes only a few safe variables (PATH, HOME...), which is
+            # meant for third-party servers: settings then come only from
+            # a .env file, which a container does not have.
+            env=dict(os.environ),
         )
 
         self._client: Client | None = None

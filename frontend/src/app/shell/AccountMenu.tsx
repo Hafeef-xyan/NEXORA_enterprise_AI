@@ -31,13 +31,15 @@ export function AccountMenu({ onNavigate }: { onNavigate?: () => void }) {
       <MenuTrigger asChild>
         <button
           type="button"
-          aria-label={`Account menu, signed in as ${user.username}`}
           className="flex w-full items-center gap-2.5 rounded-md p-2 text-left transition-colors hover:bg-sunk data-[state=open]:bg-sunk"
         >
           <Avatar name={user.username} />
           <span className="min-w-0 flex-1">
             <span className="block truncate text-ui font-medium text-ink">{user.username}</span>
             <span className="block truncate text-caption text-ink-3">{role}</span>
+            {/* Named by what it shows, then what it is, so speech
+                control users can say the visible name (WCAG 2.5.3). */}
+            <span className="sr-only">, account menu</span>
           </span>
           <ChevronsUpDown aria-hidden="true" className="size-4 shrink-0 text-ink-3" />
         </button>

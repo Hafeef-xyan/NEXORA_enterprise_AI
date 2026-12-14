@@ -11,11 +11,9 @@ import {
   type RouterHistory,
 } from "@tanstack/react-router";
 
-import { AccountPage } from "@/features/account/AccountPage";
 import { AssistantHome } from "@/features/assistant/AssistantHome";
 import { session } from "@/features/auth/session";
-import { signInSearch } from "@/features/auth/sign-in-search";
-import { SignInPage } from "@/features/auth/SignInPage";
+import { parseSignInSearch } from "@/features/auth/sign-in-search";
 
 import { canOpen, navItem, type NavPath } from "./navigation";
 import { BootError, BootScreen, NotFoundPage, RouteError } from "./pages/errors";
@@ -36,7 +34,7 @@ const rootRoute = createRootRouteWithContext<RouterContext>()({
 const signInRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/sign-in",
-  validateSearch: signInSearch,
+  validateSearch: parseSignInSearch,
   beforeLoad: async ({ search }) => {
     await session.restore();
     if (session.getState().status === "signed-in") {
@@ -44,7 +42,9 @@ const signInRoute = createRoute({
     }
   },
   pendingComponent: BootScreen,
-  component: SignInPage,
+  // Loaded on demand: people who are signed in never need the form
+  // code (react-hook-form, zod) that comes with it.
+  component: lazyRouteComponent(() => import("@/features/auth/SignInPage"), "SignInPage"),
 });
 
 /** Every signed-in screen: the shell around them, and the gate. */
@@ -151,7 +151,10 @@ const routeTree = rootRoute.addChildren([
       "/admin/data",
       lazyRouteComponent(() => import("@/features/admin/DataBrowserPage"), "DataBrowserPage"),
     ),
-    screen("/account", AccountPage),
+    screen(
+      "/account",
+      lazyRouteComponent(() => import("@/features/account/AccountPage"), "AccountPage"),
+    ),
     // Unknown addresses: inside the shell, and only after sign-in.
     createRoute({ getParentRoute: () => appRoute, path: "$", component: NotFoundPage }),
   ]),

@@ -47,13 +47,16 @@ export function Rail({ onSearch, onNavigate }: RailProps) {
         <button
           type="button"
           onClick={onSearch}
-          // Named for what it searches: a screen may have its own Search.
-          aria-label="Search NEXORA"
           aria-keyshortcuts={`${MOD_KEY_ARIA}+K`}
           className="flex h-9 w-full items-center gap-2 rounded-md border border-rule bg-surface px-2.5 text-ui text-ink-3 transition-colors hover:border-rule-strong hover:text-ink-2 pointer-coarse:h-11"
         >
           <Search aria-hidden="true" className="size-4 shrink-0" />
-          <span className="flex-1 text-left">Search</span>
+          {/* Named for what it searches (a screen may have its own
+              Search), with the visible word first so speech control
+              users can say what they see (WCAG 2.5.3). */}
+          <span className="flex-1 text-left">
+            Search<span className="sr-only"> NEXORA</span>
+          </span>
           <span className="pointer-coarse:hidden" aria-hidden="true">
             <Kbd>{MOD_KEY} K</Kbd>
           </span>

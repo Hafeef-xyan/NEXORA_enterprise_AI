@@ -1,0 +1,12 @@
+# The backend image is built from the repository root; send only what
+# it copies.
+*
+!backend/
+!data_generation/erp_schema.sql
+!data_generation/generate_python_generator.py
+!data_generation/requirements.txt
+backend/.env
+backend/.env.*
+backend/**/__pycache__/
+backend/.pytest_cache/
+backend/evaluation/results/

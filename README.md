@@ -1,0 +1,164 @@
+# NEXORA
+
+An AI assistant for a company's ERP data. Staff ask questions in plain
+language; a supervisor agent plans the work and hands it to specialist
+agents (sales, finance, operations, inventory and company documents),
+which read the ERP database through MCP tools and search the company's
+documents. Every answer shows which agents ran and which documents it
+used. What a person can ask about, and see, follows their role.
+
+Administrators get a console: usage, the audit log, answer ratings,
+system health and a read-only data browser.
+
+## Run it
+
+The whole stack (database, API, web app) starts with one command.
+
+### Before the first start
+
+1. **Docker** with Compose 2.24 or newer (Docker Desktop includes it).
+   The containers use about 1.2 GB of memory; the backend image takes
+   about 2.2 GB of disk and the search models it downloads 3.5 GB.
+2. **Ollama**, running on this machine, with the two models NEXORA uses:
+
+   ```sh
+   ollama pull qwen2.5:14b-instruct-q4_K_M   # 9.0 GB, the supervisor
+   ollama pull qwen3:8b                      # 5.2 GB, the agents
+   ```
+
+   An answer can take a minute or more, depending on the machine. To
+   use an Ollama elsewhere, set `OLLAMA_BASE_URL` (see Settings).
+
+3. **The company documents**, as PDFs, in `knowledge_base/raw/`. They
+   are not in git. The folder decides who may read a document:
+
+   ```text
+   knowledge_base/raw/nexora_internal/<folder>/<file>.pdf
+   ```
+
+   with `<folder>` one of `company`, `employee_handbook`, `hr`, `it`,
+   `sales`, `finance`, `inventory` or `procurement`; a document in any
+   other folder is treated as restricted. Without PDFs the stack still
+   runs; document search then finds nothing.
+
+### Start
+
+```sh
+docker compose up -d --wait
+```
+
+The first start takes 15 minutes or more: it builds the images, loads
+the ERP sample data, indexes the documents and downloads the search
+models. Later starts take about a minute, because each step skips work
+already done.
+
+Then open **http://localhost:8080**.
+
+### Sign in
+
+The first start creates one account per role (admin, sales, fin, ops,
+buyer, cs, hr) with random passwords, kept inside the stack:
+
+```sh
+docker compose exec api cat /var/lib/nexora/dev-logins.txt
+```
+
+To set a password of your choice:
+
+```sh
+docker compose exec api python -m app.cli.manage_users set-password <username>
+```
+
+These accounts are for local use and demos. There is no sign-up: on a
+shared system an administrator creates each person's account with
+`manage_users`.
+
+### Stop, or start over
+
+```sh
+docker compose down       # stop; data, models and logins are kept
+docker compose down -v    # stop and delete everything
+```
+
+### Settings
+
+Every setting has a default. To change one, copy `.env.example` to
+`.env` and edit it: the port (`NEXORA_PORT`, default 8080), the database
+password, where Ollama runs, and any backend setting from
+`backend/.env.example`. Without `JWT_SECRET_KEY` the stack makes a
+random secret on first start and keeps it.
+
+The stack serves plain HTTP for use on this machine. Before anyone else
+can reach it, put it behind HTTPS and change `POSTGRES_PASSWORD`.
+
+## How it fits together
+
+| Part                  | What it is                                                                                                                  |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `frontend/`           | The web app: React 19, TypeScript, Vite, TanStack Router and Query. Served by nginx, which also forwards `/api` to the API. |
+| `backend/`            | The API: FastAPI, with the agents on LangGraph and their database tools on an MCP server.                                   |
+| `data_generation/`    | The ERP schema and a seeded generator for the sample data.                                                                  |
+| `knowledge_base/raw/` | The company PDFs (not in git).                                                                                              |
+| `compose.yaml`        | The stack: PostgreSQL with pgvector, Redis, a one-time `setup` job, the API and the web app.                                |
+
+The browser talks only to nginx, so the API and the web app share one
+address and the sign-in cookie needs no cross-site settings. The API
+streams answers as server-sent events; nginx passes them through
+without buffering.
+
+## Develop
+
+Day to day, run the two parts outside Docker, against a local
+PostgreSQL with the pgvector extension.
+
+**Backend** (Python 3.10), from `backend/`:
+
+```sh
+python -m venv ../env
+..\env\Scripts\Activate.ps1                         # macOS/Linux: source ../env/bin/activate
+pip install -r requirements.txt
+cp .env.example .env                               # then set DATABASE_URL
+alembic upgrade head
+uvicorn app.main:app --reload                      # http://localhost:8000/docs
+```
+
+**Frontend** (Node 26, see `frontend/.nvmrc`), from `frontend/`:
+
+```sh
+npm ci
+npm run dev        # http://localhost:5173, with /api sent to :8000
+```
+
+After an API change, `npm run api:sync` regenerates the frontend's API
+types; run it with the backend's Python environment active and the
+database running. CI fails if the types fall behind.
+
+## Test
+
+**Backend**, from `backend/`:
+
+```sh
+pytest                    # all tests; those marked db need the seeded database
+pytest -m "not slow"      # without the tests that load the search models
+```
+
+**Frontend**, from `frontend/`:
+
+```sh
+npm test                  # unit and screen tests (Vitest, with axe checks)
+npm run lint && npm run typecheck && npm run format:check
+npm run build
+npm run size              # the performance budget, after a build
+npm run e2e               # smoke tests in a real browser, after a build
+```
+
+The smoke tests (Playwright) run the production build against a fake
+API, so they need no backend. They check that every screen opens and
+passes WCAG 2.2 AA checks in both themes, that answers stream, and that
+phones and the keyboard work. Before the first run,
+`npx playwright install chromium` downloads the browser.
+
+The performance budget limits what the first page downloads: 180 KB
+of JavaScript and 14 KB of CSS, gzipped, and 55 KB for any screen
+loaded later. Frontend CI runs all of these on every pull request;
+backend CI runs the tests not marked slow, against a fresh database.

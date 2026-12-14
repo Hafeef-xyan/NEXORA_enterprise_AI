@@ -4,6 +4,7 @@ import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 import { cx } from "@/lib/cx";
+import { ScrollArea } from "@/ui";
 
 /** "₹ 42.6 L", "1,240", "-3.5%", "$1.2M", "18 days" is not. */
 const NUMERIC = /^[-+−]?\s?[₹$€£]?\s?[\d.,]+\s?(%|L|Cr|K|k|M|B|lakh|crore)?$/;
@@ -104,15 +105,14 @@ const components: Components = {
     />
   ),
   pre: ({ node: _node, ...props }) => (
-    <pre
-      className="my-4 overflow-x-auto rounded-md border border-rule bg-sunk p-3 text-label [&_code]:bg-transparent [&_code]:p-0"
-      {...props}
-    />
+    <ScrollArea label="Code" className="my-4 rounded-md border border-rule bg-sunk">
+      <pre className="p-3 text-label [&_code]:bg-transparent [&_code]:p-0" {...props} />
+    </ScrollArea>
   ),
   table: ({ node: _node, ...props }) => (
-    <div className="my-5 overflow-x-auto rounded-md border border-rule bg-surface">
+    <ScrollArea label="Table" className="my-5 rounded-md border border-rule bg-surface">
       <table className="w-full border-collapse text-ui" {...props} />
-    </div>
+    </ScrollArea>
   ),
   thead: ({ node: _node, ...props }) => <thead className="bg-sunk/60" {...props} />,
   tr: ({ node: _node, ...props }) => (

@@ -1,0 +1,291 @@
+import type { Page, Route } from "@playwright/test";
+
+import type { components } from "../src/lib/api/schema";
+
+type Schema<Name extends keyof components["schemas"]> = components["schemas"][Name];
+
+/**
+ * The NEXORA API, faked in the browser with page.route, for smoke tests
+ * of the production build. Typed with the generated API types, so it
+ * cannot drift from the backend's shapes unnoticed. A call it does not
+ * know is answered 501 and recorded in `unexpected`, which every test
+ * checks is empty: no request ever reaches a real server.
+ */
+
+const TOKEN = "e2e-access-token";
+
+export const ADMIN: Schema<"UserProfile"> = {
+  user_id: "7",
+  username: "nikhil.nair.7",
+  email: "nikhil.nair.7@nexora.example",
+  role: "admin",
+  department: "IT Operations",
+  branch_id: 1,
+  permissions: [
+    "audit:read",
+    "data:read",
+    "finance:read",
+    "inventory:read",
+    "knowledge:read",
+    "knowledge:restricted",
+    "operations:read",
+    "pii:read",
+    "sales:read",
+  ],
+};
+
+/** A test password for this fake only. */
+export const PASSWORD = "e2e-password-123";
+
+export const QUESTION = "Compare Kochi and Mumbai revenue with current stock";
+
+const ANSWER = [
+  "Kochi leads on revenue; Mumbai holds more stock.",
+  "",
+  "| Branch | Revenue | Units in stock |",
+  "| --- | ---: | ---: |",
+  "| Kochi | 1,240 | 310 |",
+  "| Mumbai | 980 | 455 |",
+].join("\n");
+
+const DETAILS: Schema<"AnswerDetails"> = {
+  agents: ["sales", "inventory"],
+  strategy: "parallel",
+  agent_status: { sales: "completed", inventory: "completed" },
+  errors: {},
+  sources: [],
+  duration_ms: 21_400,
+};
+
+/** The stream of one parallel, two-agent turn, framed as sse-starlette does. */
+function multiAgentStream(conversationId: string): string {
+  const answer: Schema<"ChatResponse"> = {
+    conversation_id: conversationId,
+    message_id: "m-e2e",
+    answer: ANSWER,
+    agents: DETAILS.agents,
+    strategy: DETAILS.strategy,
+    agent_status: DETAILS.agent_status,
+    errors: {},
+    needs_clarification: false,
+    interrupt: null,
+    sources: [],
+    duration_ms: DETAILS.duration_ms,
+  };
+  const frames: [string, unknown][] = [
+    ["conversation", { conversation_id: conversationId }],
+    ["plan", { strategy: "parallel", agents: ["sales", "inventory"], execution_order: [] }],
+    ["agent", { agent: "sales", status: "completed" }],
+    ["agent", { agent: "inventory", status: "completed" }],
+    ["token", { agent: "supervisor", text: "Kochi leads" }],
+    ["answer", answer],
+  ];
+  return frames
+    .map(([event, data]) => `event: ${event}\r\ndata: ${JSON.stringify(data)}\r\n\r\n`)
+    .join("");
+}
+
+const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+
+function chatEvent(id: number, days: number, agents: string[], durationMs: number) {
+  return {
+    id,
+    created_at: daysAgo(days),
+    user_id: ADMIN.user_id,
+    username: ADMIN.username,
+    role: ADMIN.role,
+    action: "chat",
+    resource: `conv-${id}`,
+    status: "success",
+    ip_address: null,
+    detail: {
+      agents,
+      agent_status: Object.fromEntries(agents.map((agent) => [agent, "completed"])),
+      duration_ms: durationMs,
+      access_denied: [],
+      error: null,
+      request_id: `req-${id}`,
+    },
+  } satisfies Schema<"AuditEvent">;
+}
+
+const AUDIT: Schema<"AuditEvent">[] = [
+  chatEvent(6, 0, ["sales", "inventory"], 21_400),
+  chatEvent(5, 1, ["finance"], 12_000),
+  chatEvent(4, 2, ["knowledge"], 8_500),
+  chatEvent(3, 3, ["operations"], 15_200),
+  chatEvent(2, 4, ["sales"], 9_800),
+  {
+    ...chatEvent(1, 5, [], 0),
+    action: "login",
+    resource: null,
+    detail: { identifier: ADMIN.username },
+  },
+];
+
+const FEEDBACK: Schema<"FeedbackEntry">[] = [
+  {
+    id: 1,
+    rating: "down",
+    comment: "The Mumbai figure looks low.",
+    question: QUESTION,
+    answer: ANSWER,
+    user_id: ADMIN.user_id,
+    conversation_id: "conv-6",
+    message_id: "msg-6",
+    created_at: daysAgo(0),
+    updated_at: daysAgo(0),
+  },
+];
+
+const READY = {
+  status: "ok",
+  components: {
+    database: { status: "ok", latency_ms: 4 },
+    pgvector: { status: "ok", version: "0.8.6", chunks: 296, latency_ms: 9 },
+    ollama: { status: "ok", models: ["qwen2.5:14b-instruct-q4_K_M", "qwen3:8b"], latency_ms: 38 },
+    mcp: { status: "ok", tools: 20, latency_ms: 61 },
+    rag: { status: "ok", reranker: "BAAI/bge-reranker-v2-m3", latency_ms: 1 },
+    redis: { status: "ok", mode: "redis", latency_ms: 1 },
+  },
+};
+
+const CUSTOMERS = [
+  { id: 1, name: "Anjali Menon", city: "Kochi", credit_limit: 250000, is_active: true },
+  { id: 2, name: "Rahul Verma", city: "Mumbai", credit_limit: 180000, is_active: true },
+  { id: 3, name: "Sneha Pillai", city: "Bengaluru", credit_limit: 90000, is_active: false },
+];
+
+interface StoredConversation {
+  summary: Schema<"ConversationSummary">;
+  messages: Schema<"ConversationMessage">[];
+}
+
+export interface FakeApi {
+  /** Calls the fake does not know: a test fails if any are made. */
+  unexpected: string[];
+  /** Questions sent to the chat stream. */
+  asked: string[];
+}
+
+export async function fakeApi(
+  page: Page,
+  { signedIn = true, user = ADMIN }: { signedIn?: boolean; user?: Schema<"UserProfile"> } = {},
+): Promise<FakeApi> {
+  const state = { signedIn, unexpected: [] as string[], asked: [] as string[] };
+  const conversations: StoredConversation[] = [];
+
+  const tokens = (): Schema<"TokenResponse"> => ({
+    access_token: TOKEN,
+    token_type: "bearer",
+    expires_in: 900,
+    refresh_token: "ignored-by-browser-clients",
+    refresh_expires_in: 604_800,
+    user,
+  });
+
+  const json = (route: Route, body: unknown, status = 200) =>
+    route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+  const apiError = (route: Route, status: number, code: string, message: string) =>
+    json(route, { error: { code, message, request_id: "req-e2e" } }, status);
+
+  await page.route("**/api/**", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const path = url.pathname;
+    const call = `${request.method()} ${path}`;
+
+    // Signing in and out: the refresh cookie is the `signedIn` flag.
+    if (call === "POST /api/v1/auth/refresh") {
+      return state.signedIn
+        ? json(route, tokens())
+        : apiError(route, 401, "unauthorized", "No active session.");
+    }
+    if (call === "POST /api/v1/auth/login") {
+      // Form-encoded, as the API's OAuth2 password flow takes it.
+      const form = new URLSearchParams(request.postData() ?? "");
+      if (form.get("username") !== user.username || form.get("password") !== PASSWORD) {
+        return apiError(route, 401, "invalid_credentials", "Wrong username or password.");
+      }
+      state.signedIn = true;
+      return json(route, tokens());
+    }
+    if (call === "POST /api/v1/auth/logout") {
+      state.signedIn = false;
+      return route.fulfill({ status: 204 });
+    }
+
+    if (request.headers()["authorization"] !== `Bearer ${TOKEN}`) {
+      return apiError(route, 401, "unauthorized", "Not authenticated.");
+    }
+
+    if (call === "GET /api/v1/conversations") {
+      return json(
+        route,
+        conversations.map((conversation) => conversation.summary),
+      );
+    }
+    const messages = path.match(/^\/api\/v1\/conversations\/([^/]+)\/messages$/);
+    if (request.method() === "GET" && messages) {
+      const found = conversations.find((entry) => entry.summary.id === messages[1]);
+      return found
+        ? json(route, found.messages)
+        : apiError(route, 404, "not_found", "Conversation not found.");
+    }
+    if (call === "POST /api/v1/chat/stream") {
+      const body = request.postDataJSON() as { message: string; conversation_id: string | null };
+      state.asked.push(body.message);
+      const id = body.conversation_id ?? "c-e2e";
+      const now = new Date().toISOString();
+      conversations.unshift({
+        summary: { id, title: body.message.slice(0, 80), created_at: now, updated_at: now },
+        messages: [
+          { id: null, role: "user", content: body.message },
+          { id: "m-e2e", role: "assistant", content: ANSWER, details: DETAILS },
+        ],
+      });
+      return route.fulfill({
+        status: 200,
+        headers: { "Content-Type": "text/event-stream; charset=utf-8" },
+        body: multiAgentStream(id),
+      });
+    }
+
+    if (call === "GET /api/v1/admin/audit") {
+      const action = url.searchParams.get("action");
+      const offset = Number(url.searchParams.get("offset") ?? 0);
+      const limit = Number(url.searchParams.get("limit") ?? 100);
+      const matches = AUDIT.filter((event) => !action || event.action === action);
+      return json(route, matches.slice(offset, offset + limit));
+    }
+    if (call === "GET /api/v1/admin/feedback") {
+      const offset = Number(url.searchParams.get("offset") ?? 0);
+      return json(route, offset === 0 ? FEEDBACK : []);
+    }
+    if (call === "GET /api/v1/health") {
+      return json(route, {
+        status: "ok",
+        service: "NEXORA Enterprise AI Platform",
+        version: "1.0.0",
+      });
+    }
+    if (call === "GET /api/v1/health/ready") return json(route, READY);
+    if (call === "GET /api/v1/data/tables") {
+      return json(route, { count: 1, tables: ["customers"] });
+    }
+    if (call === "GET /api/v1/data/customers") {
+      const columns = url.searchParams.get("columns")?.split(",");
+      const rows = CUSTOMERS.map((row) =>
+        columns
+          ? Object.fromEntries(columns.map((column) => [column, row[column as keyof typeof row]]))
+          : row,
+      );
+      return json(route, { table: "customers", count: rows.length, data: rows });
+    }
+
+    state.unexpected.push(call);
+    return apiError(route, 501, "not_implemented", `The e2e fake API has no ${call}.`);
+  });
+
+  return state;
+}

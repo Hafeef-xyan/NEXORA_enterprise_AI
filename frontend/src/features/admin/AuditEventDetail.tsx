@@ -245,7 +245,7 @@ function SameRequest({ requestId, current }: { requestId: string; current: numbe
                 key={item.id}
                 className={cx(
                   "grid grid-cols-[5.5rem_minmax(0,1fr)_auto] items-baseline gap-3 px-3 py-2 text-ui",
-                  here && "bg-brand-soft",
+                  here && "bg-selected",
                 )}
               >
                 <time dateTime={item.created_at} className="text-label text-ink-3 tabular-nums">

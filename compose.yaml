@@ -1,0 +1,122 @@
+# NEXORA, the whole stack: `docker compose up -d --wait`, then open
+# http://localhost:8080. See README.md for what each service does.
+#
+# Settings: an optional .env next to this file (copy .env.example).
+# Ollama runs on the host, with the models pulled (see README.md).
+
+name: nexora
+
+x-backend: &backend
+  build:
+    context: .
+    dockerfile: backend/Dockerfile
+  image: nexora-backend:local
+  # Any backend setting (see backend/.env.example) can go in .env;
+  # the values under environment: below win over it.
+  env_file:
+    - path: .env
+      required: false
+  environment:
+    DATABASE_URL: postgresql+psycopg://nexora:${POSTGRES_PASSWORD:-nexora}@db:5432/nexora
+    # For the ERP data generator in the setup job.
+    DB_HOST: db
+    DB_PORT: "5432"
+    DB_NAME: nexora
+    DB_USER: nexora
+    DB_PASSWORD: ${POSTGRES_PASSWORD:-nexora}
+    REDIS_URL: redis://redis:6379/0
+    OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+    # Only the web container can reach the API: trust the client address
+    # it forwards.
+    FORWARDED_ALLOW_IPS: "*"
+  extra_hosts:
+    # Ollama on the host. Docker Desktop provides this name; Linux needs it.
+    - host.docker.internal:host-gateway
+  volumes:
+    - models:/var/cache/huggingface
+    - state:/var/lib/nexora
+
+services:
+  db:
+    image: pgvector/pgvector:pg18
+    environment:
+      POSTGRES_DB: nexora
+      POSTGRES_USER: nexora
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nexora}
+    volumes:
+      - db:/var/lib/postgresql
+      - ./backend/docker/postgres-init.sql:/docker-entrypoint-initdb.d/10-extensions.sql:ro
+      - ./data_generation/erp_schema.sql:/docker-entrypoint-initdb.d/20-erp-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nexora -d nexora"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  # One-shot: sample data, migrations, document index, models, sign-in
+  # accounts. Each step skips what is already done.
+  setup:
+    <<: *backend
+    command: ["docker/setup.sh"]
+    volumes:
+      - models:/var/cache/huggingface
+      - state:/var/lib/nexora
+      - ./knowledge_base/raw:/nexora/knowledge_base/raw:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    <<: *backend
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      setup:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=4)",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      # Loading the embedding and reranker models takes a minute or two.
+      start_period: 300s
+    restart: unless-stopped
+
+  web:
+    build: ./frontend
+    image: nexora-web:local
+    ports:
+      - "${NEXORA_PORT:-8080}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    restart: unless-stopped
+
+volumes:
+  db:
+  models:
+  state:
