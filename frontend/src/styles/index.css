@@ -41,6 +41,7 @@
   --color-agent-operations: var(--nx-agent-operations);
   --color-agent-inventory: var(--nx-agent-inventory);
   --color-agent-knowledge: var(--nx-agent-knowledge);
+  --color-viz-neutral: var(--nx-viz-neutral);
 
   --font-sans: "Inter Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-display: "Inter Tight Variable", "Inter Variable", system-ui, sans-serif;

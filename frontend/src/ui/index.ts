@@ -40,3 +40,4 @@ export type { ResolvedTheme, ThemePreference } from "./theme/theme";
 export { ToastProvider } from "./toast/ToastProvider";
 export { useToast } from "./toast/useToast";
 export type { ToastInput, ToastTone } from "./toast/toast-context";
+// Charts load with the screens that draw them: import from "@/ui/charts".
