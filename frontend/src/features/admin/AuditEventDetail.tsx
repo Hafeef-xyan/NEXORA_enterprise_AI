@@ -234,7 +234,10 @@ function SameRequest({ requestId, current }: { requestId: string; current: numbe
           {events.error.message}
         </Notice>
       ) : (
-        <ol className="flex flex-col divide-y divide-rule rounded-md border border-rule">
+        <ol
+          aria-label="Events in this request"
+          className="flex flex-col divide-y divide-rule rounded-md border border-rule"
+        >
           {ordered.map((item) => {
             const here = item.id === current;
             return (

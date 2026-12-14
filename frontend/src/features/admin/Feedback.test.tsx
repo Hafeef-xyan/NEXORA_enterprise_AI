@@ -13,8 +13,13 @@ const RATED = feedbackEntry(12, {
   conversation_id: "conv-1",
 });
 
-/** The audit trail behind RATED: the turn, and the rating itself. */
+/** The audit trail behind RATED: the turn, its document search, and the rating. */
 const EVENTS = [
+  auditEvent(29, "knowledge_search", {
+    resource: "conv-1",
+    created_at: "2026-12-14T01:53:39Z",
+    detail: { request_id: "req-turn", query: RATED.question, retrieved_count: 4 },
+  }),
   auditEvent(30, "chat", {
     resource: "conv-1",
     created_at: "2026-12-14T01:53:40Z",
@@ -85,7 +90,18 @@ describe("feedback review", () => {
     const turn = await screen.findByRole("dialog", { name: "Chat turn" });
     expect(router.state.location.pathname).toBe("/admin/audit");
     expect(router.state.location.search).toEqual({ resource: "conv-1", event: 30 });
-    expect(within(turn).getByText(RATED.question)).toBeInTheDocument();
+    // Wait for the request's other events: until they load, the question
+    // appears once (under What happened); after, in the list as well.
+    const sameRequest = await within(turn).findByRole("list", { name: "Events in this request" });
+    const items = within(sameRequest).getAllByRole("listitem");
+    expect(items).toHaveLength(2);
+    expect(within(items[0]!).getByRole("link", { name: "Document search" })).toBeInTheDocument();
+    expect(within(items[1]!).getByText("(this event)")).toBeInTheDocument();
+    expect(
+      within(turn)
+        .getAllByText(RATED.question)
+        .some((element) => element.tagName === "DD"),
+    ).toBe(true);
   });
 
   it("says when the audit log has no turn for a rating", async () => {
