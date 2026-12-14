@@ -16,3 +16,13 @@ export const queryClient = new QueryClient({
     mutations: { retry: false },
   },
 });
+
+// Every query and mutation reaches the API through unwrap() or
+// toApiError(), so a failure is always an ApiError (an aborted request
+// is a cancellation, not an error): screens can read its code, status
+// and request id without checking.
+declare module "@tanstack/react-query" {
+  interface Register {
+    defaultError: ApiError;
+  }
+}

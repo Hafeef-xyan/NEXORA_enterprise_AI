@@ -29,6 +29,7 @@ export { NexoraMark } from "./NexoraMark";
 export { Notice, type NoticeTone } from "./Notice";
 export { Page, PageHeader } from "./Page";
 export { SegmentedControl, type SegmentOption } from "./SegmentedControl";
+export { Select } from "./Select";
 export { Skeleton, SkeletonText } from "./Skeleton";
 export { Spinner } from "./Spinner";
 export { TBody, THead, Table, Td, Th, Tr, type TableDensity } from "./Table";

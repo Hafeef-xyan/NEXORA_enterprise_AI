@@ -3,8 +3,9 @@ import { useEffect, useState } from "react";
 
 import { Button } from "@/ui";
 
-/** Copies an answer's text (its Markdown) and says so for a moment. */
-export function CopyAnswer({ text }: { text: string }) {
+/** Copies an answer's text (its Markdown), or any other text, and
+ * says so for a moment. */
+export function CopyAnswer({ text, label = "Copy" }: { text: string; label?: string }) {
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -33,7 +34,7 @@ export function CopyAnswer({ text }: { text: string }) {
         }
       }}
     >
-      {copied ? "Copied" : "Copy"}
+      {copied ? "Copied" : label}
     </Button>
   );
 }

@@ -2,6 +2,7 @@ import { screen, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 
 import { axeViolations } from "@/test/axe";
+import { fakeAdmin } from "@/test/fake-admin";
 import { fakeBackend } from "@/test/fake-backend";
 import { ROLES, userWithRole, type Role } from "@/test/fixtures";
 import { renderApp } from "@/test/render-app";
@@ -52,6 +53,7 @@ describe.each(ROLES)("the %s role", (role) => {
 describe("the shell", () => {
   it("marks the current screen", async () => {
     fakeBackend({ signedInAs: userWithRole("admin") });
+    fakeAdmin();
     renderApp("/admin/audit");
 
     const nav = await screen.findByRole("navigation", { name: "Main" });
@@ -119,6 +121,7 @@ describe("the shell", () => {
 describe("the command menu", () => {
   it("opens with Ctrl K and goes to a screen", async () => {
     fakeBackend({ signedInAs: userWithRole("admin") });
+    fakeAdmin();
     const { user, router } = renderApp("/");
     await screen.findByRole("navigation", { name: "Main" });
 
