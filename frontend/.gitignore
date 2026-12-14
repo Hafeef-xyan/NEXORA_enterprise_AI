@@ -3,3 +3,8 @@ dist/
 coverage/
 *.tsbuildinfo
 *.local
+
+# Playwright
+test-results/
+playwright-report/
+blob-report/

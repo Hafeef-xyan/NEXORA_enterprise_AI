@@ -53,18 +53,21 @@ describe("audit log", () => {
     const rows = within(await table())
       .getAllByRole("row")
       .slice(1);
-    expect(rows.map((row) => within(row).getAllByRole("cell")[2]!.textContent)).toEqual([
+    expect(rows.map((row) => within(row).getByRole("link").textContent)).toEqual([
       "Sign-in",
       "Chat turn",
       "Document search",
       "Sign-in",
     ]);
     // Failures stand out; success is said quietly.
+    const details = (row: HTMLElement) => within(row).getAllByRole("cell")[3]!;
     expect(within(rows[0]!).getByText("Failed")).toBeInTheDocument();
-    expect(within(rows[0]!).getByText("unknown user")).toBeInTheDocument();
-    expect(
-      within(rows[1]!).getByText("How many days of annual leave do employees get?"),
-    ).toBeInTheDocument();
+    expect(details(rows[0]!)).toHaveTextContent("unknown user");
+    expect(details(rows[1]!)).toHaveTextContent("How many days of annual leave do employees get?");
+    // On a phone the action cell carries the rest of the row.
+    expect(within(rows[0]!).getAllByRole("cell")[2]).toHaveTextContent(
+      /^Sign-inunknown user.* · nobody\.here$/,
+    );
 
     await user.click(within(rows[1]!).getByRole("link", { name: "Chat turn" }));
 

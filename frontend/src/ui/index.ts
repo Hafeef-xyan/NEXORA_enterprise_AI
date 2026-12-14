@@ -32,6 +32,7 @@ export { SegmentedControl, type SegmentOption } from "./SegmentedControl";
 export { Select } from "./Select";
 export { Skeleton, SkeletonText } from "./Skeleton";
 export { Spinner } from "./Spinner";
+export { ScrollArea } from "./ScrollArea";
 export { TBody, THead, Table, Td, Th, Tr, type TableDensity } from "./Table";
 export { ThemeProvider } from "./theme/ThemeProvider";
 export { ThemeSwitcher } from "./theme/ThemeSwitcher";

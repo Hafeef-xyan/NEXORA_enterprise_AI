@@ -4,7 +4,13 @@ import type { ComponentPropsWithRef, ReactNode } from "react";
 
 import { cx } from "@/lib/cx";
 
-export const Menu = DropdownMenu.Root;
+/** Not modal: the page behind is neither hidden from screen readers
+ * nor locked. That is the WAI-ARIA menu button pattern (Tab leaves and
+ * closes the menu), and it keeps focusable content out of aria-hidden
+ * (axe: aria-hidden-focus). */
+export function Menu(props: ComponentPropsWithRef<typeof DropdownMenu.Root>) {
+  return <DropdownMenu.Root modal={false} {...props} />;
+}
 export const MenuTrigger = DropdownMenu.Trigger;
 export const MenuRadioGroup = DropdownMenu.RadioGroup;
 

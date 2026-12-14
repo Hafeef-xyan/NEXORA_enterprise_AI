@@ -26,6 +26,8 @@ knowledge_base/processed/
 *.db
 *.sql
 *.dump
+# The Docker stack's database setup, not data.
+!backend/docker/postgres-init.sql
 
 # Knowledge base documents and generated data
 knowledge_base/raw/

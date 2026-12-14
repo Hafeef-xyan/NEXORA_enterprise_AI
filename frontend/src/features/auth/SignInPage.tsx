@@ -20,7 +20,7 @@ import {
 } from "@/ui";
 
 import { session, type SignOutReason } from "./session";
-import { signInSearch } from "./sign-in-search";
+import { parseSignInSearch } from "./sign-in-search";
 
 const schema = z.object({
   username: z.string().trim().min(1, "Enter your username or email."),
@@ -47,7 +47,7 @@ const REASON_NOTICES: Record<SignOutReason, { tone: NoticeTone; title: string; b
 /** Sign in. On success the router opens the page the person was
  * going to (see router.tsx); nothing here navigates. */
 export function SignInPage() {
-  const { reason } = signInSearch.parse(
+  const { reason } = parseSignInSearch(
     useRouterState({ select: (state) => state.location.search }),
   );
   const [failure, setFailure] = useState<ApiError | null>(null);

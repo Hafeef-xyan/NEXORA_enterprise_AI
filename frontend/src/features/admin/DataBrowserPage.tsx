@@ -154,7 +154,7 @@ function TableList({
                 className={cx(
                   "block truncate rounded-md px-2.5 py-1.5 font-mono text-caption text-ink-2 hover:bg-sunk hover:text-ink pointer-coarse:py-2.5",
                   name === current &&
-                    "bg-brand-soft font-medium text-brand hover:bg-brand-soft hover:text-brand",
+                    "bg-selected font-medium text-brand hover:bg-selected hover:text-brand",
                 )}
               >
                 {name}
@@ -294,7 +294,7 @@ function TableView({
               {(first + rows.data.rows.length - 1).toLocaleString()}
               {rows.isFetching && <Spinner className="ml-2 inline size-3.5" />}
             </p>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Field label="Rows per page" className="flex-row items-center gap-2">
                 <Select
                   value={String(size)}
@@ -310,22 +310,24 @@ function TableView({
                   ))}
                 </Select>
               </Field>
-              <Button
-                size="sm"
-                disabled={page === 0}
-                icon={<ChevronLeft aria-hidden="true" className="size-4" />}
-                onClick={() => onChange({ page: page > 1 ? page - 1 : undefined })}
-              >
-                Previous
-              </Button>
-              <Button
-                size="sm"
-                disabled={rows.data.rows.length < size}
-                onClick={() => onChange({ page: page + 1 })}
-              >
-                Next
-                <ChevronRight aria-hidden="true" className="size-4" />
-              </Button>
+              <div className="flex gap-2">
+                <Button
+                  size="sm"
+                  disabled={page === 0}
+                  icon={<ChevronLeft aria-hidden="true" className="size-4" />}
+                  onClick={() => onChange({ page: page > 1 ? page - 1 : undefined })}
+                >
+                  Previous
+                </Button>
+                <Button
+                  size="sm"
+                  disabled={rows.data.rows.length < size}
+                  onClick={() => onChange({ page: page + 1 })}
+                >
+                  Next
+                  <ChevronRight aria-hidden="true" className="size-4" />
+                </Button>
+              </div>
             </div>
           </div>
         </>

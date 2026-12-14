@@ -2,6 +2,8 @@ import { createContext, useContext, type ComponentPropsWithRef, type ReactNode }
 
 import { cx } from "@/lib/cx";
 
+import { ScrollArea } from "./ScrollArea";
+
 /** compact: admin tables (36px rows). comfortable: reading (44px). */
 export type TableDensity = "compact" | "comfortable";
 
@@ -25,12 +27,15 @@ interface TableProps {
 export function Table({ density = "comfortable", caption, className, children }: TableProps) {
   return (
     <DensityContext value={density}>
-      <div className={cx("overflow-x-auto rounded-lg border border-rule bg-surface", className)}>
+      <ScrollArea
+        label={caption}
+        className={cx("rounded-lg border border-rule bg-surface", className)}
+      >
         <table className="w-full border-collapse text-ui">
           <caption className="sr-only">{caption}</caption>
           {children}
         </table>
-      </div>
+      </ScrollArea>
     </DensityContext>
   );
 }
@@ -55,7 +60,7 @@ export function Tr({ interactive, selected, className, ...props }: RowProps) {
       aria-selected={selected || undefined}
       className={cx(
         interactive && "cursor-pointer hover:bg-sunk",
-        selected && "bg-brand-soft hover:bg-brand-soft",
+        selected && "bg-selected hover:bg-selected",
         className,
       )}
       {...props}

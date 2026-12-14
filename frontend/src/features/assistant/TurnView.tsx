@@ -160,7 +160,7 @@ export function TurnView({
             className={cx(
               "inline-flex h-7 max-w-full items-center gap-2 rounded-full border px-2.5 text-label text-ink-2 transition-colors hover:border-rule-strong hover:text-ink pointer-coarse:h-11",
               sidePanel && selected
-                ? "border-brand bg-brand-soft text-ink"
+                ? "border-brand bg-selected text-ink"
                 : "border-rule bg-surface",
             )}
           >

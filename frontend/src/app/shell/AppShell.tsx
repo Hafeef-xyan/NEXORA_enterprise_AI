@@ -1,17 +1,32 @@
 import { Link, Outlet } from "@tanstack/react-router";
 import { Menu as MenuIcon, Search } from "lucide-react";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 
 import { Dialog, DrawerContent, IconButton, NexoraMark } from "@/ui";
 
-import { CommandMenu } from "./CommandMenu";
 import { Rail } from "./Rail";
+
+// The search palette (and cmdk with it) stays off the first page load:
+// it is fetched once the screen is idle, so Ctrl K still opens at once.
+const loadCommandMenu = () => import("./CommandMenu");
+const CommandMenu = lazy(() =>
+  loadCommandMenu().then((module) => ({ default: module.CommandMenu })),
+);
 
 /** The frame around every signed-in screen: the rail on wide screens,
  * a top bar with a navigation drawer on narrow ones, and Ctrl K. */
 export function AppShell() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
+  // Mounted from the first open on, so it can animate closed.
+  const [searchUsed, setSearchUsed] = useState(false);
+  if (searchOpen && !searchUsed) setSearchUsed(true);
+
+  useEffect(() => {
+    // Safari has no requestIdleCallback; a short timeout does the same.
+    const idle = window.requestIdleCallback ?? ((callback: () => void) => setTimeout(callback, 1));
+    idle(() => void loadCommandMenu());
+  }, []);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -72,7 +87,11 @@ export function AppShell() {
         </DrawerContent>
       </Dialog>
 
-      <CommandMenu open={searchOpen} onOpenChange={setSearchOpen} />
+      {searchUsed && (
+        <Suspense fallback={null}>
+          <CommandMenu open={searchOpen} onOpenChange={setSearchOpen} />
+        </Suspense>
+      )}
     </div>
   );
 }

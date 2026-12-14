@@ -1,0 +1,45 @@
+# syntax=docker/dockerfile:1.7
+#
+# NEXORA backend: the API and the one-shot setup job share this image.
+# Build from the repository root (the setup job needs data_generation/):
+#   docker build -f backend/Dockerfile .
+FROM python:3.10-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    # Model downloads (embeddings, reranker) live on a volume, not in the image.
+    HF_HOME=/var/cache/huggingface \
+    NEXORA_STATE_DIR=/var/lib/nexora
+
+WORKDIR /nexora/backend
+
+# CPU-only torch first: the default wheel also bundles CUDA (several GB).
+# Its dependencies come from PyPI. requirements.txt pins torch==2.14.1,
+# which this 2.14.1+cpu build satisfies.
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install torch==2.14.1+cpu \
+      --index-url https://download.pytorch.org/whl/cpu \
+      --extra-index-url https://pypi.org/simple
+
+COPY backend/requirements.txt /tmp/backend-requirements.txt
+COPY data_generation/requirements.txt /tmp/data-requirements.txt
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install -r /tmp/backend-requirements.txt -r /tmp/data-requirements.txt
+
+# A fixed, unprivileged user. The two directories are volume mount
+# points: a new volume copies their ownership.
+RUN useradd --system --uid 10001 --create-home nexora \
+    && mkdir -p "$HF_HOME" "$NEXORA_STATE_DIR" \
+    && chown nexora:nexora "$HF_HOME" "$NEXORA_STATE_DIR"
+
+COPY data_generation/erp_schema.sql data_generation/generate_python_generator.py /nexora/data_generation/
+COPY backend/ /nexora/backend/
+RUN chmod +x docker/entrypoint.sh docker/setup.sh
+
+USER nexora
+EXPOSE 8000
+ENTRYPOINT ["docker/entrypoint.sh"]
+# Behind the web container: trust its X-Forwarded-For (FORWARDED_ALLOW_IPS),
+# so sign-in throttling and the audit log see the real client address.
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]

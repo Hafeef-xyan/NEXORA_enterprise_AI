@@ -201,3 +201,14 @@
     }
   }
 }
+
+/* A selected row or item: the brand tint. Quiet (ink-3) text inside it
+   rises to ink-2, because ink-3 on the tint is 3.86:1 in the dark theme
+   (AA needs 4.5:1); ink-2 is 5.90:1 dark and 6.32:1 light. */
+@utility bg-selected {
+  background-color: var(--color-brand-soft);
+
+  & .text-ink-3 {
+    color: var(--color-ink-2);
+  }
+}

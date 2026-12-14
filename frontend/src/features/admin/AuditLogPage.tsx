@@ -320,10 +320,12 @@ function EventTable({
     <Table density="compact" caption="Audit events, newest first">
       <THead>
         <Tr>
-          <Th className="w-40">Time</Th>
-          <Th className="w-48">User</Th>
-          <Th className="w-48">Action</Th>
-          <Th>Details</Th>
+          {/* Rows never scroll sideways: below 1280px the details sit
+              under the action, and on a phone the time and user too. */}
+          <Th className="hidden w-40 sm:table-cell">Time</Th>
+          <Th className="hidden w-48 sm:table-cell">User</Th>
+          <Th className="xl:w-48">Action</Th>
+          <Th className="hidden xl:table-cell">Details</Th>
           <Th className="w-28">Status</Th>
         </Tr>
       </THead>
@@ -338,14 +340,14 @@ function EventTable({
               selected={event.id === selected}
               onClick={(click) => openRow(click, event.id)}
             >
-              <Td className="whitespace-nowrap text-ink-2 tabular-nums">
+              <Td className="hidden whitespace-nowrap text-ink-2 tabular-nums sm:table-cell">
                 <time dateTime={event.created_at}>{formatEventTime(event.created_at)}</time>
               </Td>
-              <Td>
+              <Td className="hidden sm:table-cell">
                 <span className="block max-w-48 truncate">{actorLabel(event)}</span>
                 {role && <span className="block text-label text-ink-3">{role}</span>}
               </Td>
-              <Td className="whitespace-nowrap">
+              <Td className="max-w-0 xl:max-w-none xl:whitespace-nowrap">
                 <Link
                   to="/admin/audit"
                   search={compact({ ...search, event: event.id })}
@@ -353,8 +355,12 @@ function EventTable({
                 >
                   {actionLabel(event.action)}
                 </Link>
+                {summary && <span className="block truncate text-ink-2 xl:hidden">{summary}</span>}
+                <span className="block truncate text-label text-ink-3 sm:hidden">
+                  {formatEventTime(event.created_at)} · {actorLabel(event)}
+                </span>
               </Td>
-              <Td className="max-w-0 text-ink-2">
+              <Td className="hidden max-w-0 text-ink-2 xl:table-cell">
                 <span className="block truncate" title={summary || undefined}>
                   {summary || <span className="text-ink-3">—</span>}
                 </span>
