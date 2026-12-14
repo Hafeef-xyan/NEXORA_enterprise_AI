@@ -775,6 +775,42 @@
             }
           },
           {
+            "name": "resource",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "What the event was about: a conversation id, a tool or a table.",
+              "title": "Resource"
+            },
+            "description": "What the event was about: a conversation id, a tool or a table."
+          },
+          {
+            "name": "request_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the events one API request wrote, such as a chat turn and its tool calls.",
+              "title": "Request Id"
+            },
+            "description": "Only the events one API request wrote, such as a chat turn and its tool calls."
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,

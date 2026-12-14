@@ -1226,6 +1226,10 @@ export interface operations {
                 action?: string | null;
                 status?: string | null;
                 since?: string | null;
+                /** @description What the event was about: a conversation id, a tool or a table. */
+                resource?: string | null;
+                /** @description Only the events one API request wrote, such as a chat turn and its tool calls. */
+                request_id?: string | null;
                 limit?: number;
                 offset?: number;
             };

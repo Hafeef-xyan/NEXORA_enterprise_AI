@@ -6,7 +6,8 @@ import { cx } from "@/lib/cx";
 import { IconButton } from "./Button";
 import { useFieldControl } from "./field-context";
 
-const control =
+/** The shared look of text inputs and selects. */
+export const control =
   "w-full rounded-md border border-rule bg-surface text-ui text-ink placeholder:text-ink-3 " +
   "transition-colors duration-150 hover:border-rule-strong focus-visible:border-brand " +
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/30 " +

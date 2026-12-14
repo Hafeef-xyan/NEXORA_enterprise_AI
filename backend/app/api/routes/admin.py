@@ -23,6 +23,14 @@ def list_audit_events(
     action: str | None = None,
     status: str | None = None,
     since: datetime | None = None,
+    resource: str | None = Query(
+        default=None,
+        description="What the event was about: a conversation id, a tool or a table.",
+    ),
+    request_id: str | None = Query(
+        default=None,
+        description="Only the events one API request wrote, such as a chat turn and its tool calls.",
+    ),
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
 ):
@@ -33,6 +41,8 @@ def list_audit_events(
         action=action,
         status=status,
         since=since,
+        resource=resource,
+        request_id=request_id,
         limit=limit,
         offset=offset,
     )

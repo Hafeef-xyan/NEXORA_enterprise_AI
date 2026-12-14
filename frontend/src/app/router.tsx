@@ -137,30 +137,23 @@ const routeTree = rootRoute.addChildren([
         summary="Turns per day by agent, failure rate and response times, from the audit log."
       />
     )),
-    screen("/admin/audit", () => (
-      <UpcomingScreen
-        path="/admin/audit"
-        summary="Every sign-in, question and data read, filterable by user, action, status and time."
-      />
-    )),
-    screen("/admin/feedback", () => (
-      <UpcomingScreen
-        path="/admin/feedback"
-        summary="Answers people rated, not-helpful first, with their comments."
-      />
-    )),
-    screen("/admin/health", () => (
-      <UpcomingScreen
-        path="/admin/health"
-        summary="Status and latency of the database, vector store, models, MCP server, RAG and Redis."
-      />
-    )),
-    screen("/admin/data", () => (
-      <UpcomingScreen
-        path="/admin/data"
-        summary="Browse ERP tables with column and filter controls. Every read is audited."
-      />
-    )),
+    // The admin screens load on first visit: most people never open them.
+    screen(
+      "/admin/audit",
+      lazyRouteComponent(() => import("@/features/admin/AuditLogPage"), "AuditLogPage"),
+    ),
+    screen(
+      "/admin/feedback",
+      lazyRouteComponent(() => import("@/features/admin/FeedbackPage"), "FeedbackPage"),
+    ),
+    screen(
+      "/admin/health",
+      lazyRouteComponent(() => import("@/features/admin/HealthPage"), "HealthPage"),
+    ),
+    screen(
+      "/admin/data",
+      lazyRouteComponent(() => import("@/features/admin/DataBrowserPage"), "DataBrowserPage"),
+    ),
     screen("/account", AccountPage),
     // Unknown addresses: inside the shell, and only after sign-in.
     createRoute({ getParentRoute: () => appRoute, path: "$", component: NotFoundPage }),
