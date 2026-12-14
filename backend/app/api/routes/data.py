@@ -1,4 +1,6 @@
 import json
+import logging
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
@@ -13,6 +15,11 @@ from app.services.database_service import (
     get_table_records
 )
 
+
+logger = logging.getLogger(__name__)
+
+# The audit log's resource column holds at most this many characters.
+_RESOURCE_MAX = 255
 
 # Raw table browser: administrators only (data:read). It returns rows
 # without field masking, so it is never open to regular roles.
@@ -47,12 +54,32 @@ def retrieve_table_data(
     user: UserContext = Depends(require_data_read),
 ):
 
-    try:
-        selected_columns = (
-            [column.strip() for column in columns.split(",")]
-            if columns else None
+    selected_columns = (
+        [column.strip() for column in columns.split(",")]
+        if columns else None
+    )
+    parsed_filters: Any = None
+
+    def record(status: str, outcome: dict[str, Any]) -> None:
+        # Every read is audited, refused ones too: a probe for a hidden
+        # table or a restricted column is worth seeing in the log.
+        audit_service.record_event(
+            action="data_read",
+            status=status,
+            user=user,
+            resource=table_name[:_RESOURCE_MAX],
+            detail={
+                "columns": selected_columns,
+                # As sent, when it was not valid JSON.
+                "filters": parsed_filters if parsed_filters is not None else filters,
+                "limit": limit,
+                "offset": offset,
+                **outcome,
+            },
+            ip_address=client_ip(request),
         )
 
+    try:
         parsed_filters = json.loads(filters) if filters else None
 
         if parsed_filters is not None and not isinstance(parsed_filters, dict):
@@ -67,35 +94,26 @@ def retrieve_table_data(
             offset=offset
         )
 
-        audit_service.record_event(
-            action="data_read",
-            status=audit_service.SUCCESS,
-            user=user,
-            resource=table_name,
-            detail={
-                "columns": selected_columns,
-                "filters": parsed_filters,
-                "limit": limit,
-                "offset": offset,
-                "rows": len(records),
-            },
-            ip_address=client_ip(request),
-        )
-
-        return {
-            "table": table_name,
-            "count": len(records),
-            "data": records
-        }
-
     except ValueError as error:
+        record(audit_service.FAILURE, {"error": str(error)})
         raise HTTPException(
             status_code=400,
             detail=str(error)
         )
 
     except Exception:
+        logger.exception("Could not read table %s", table_name[:_RESOURCE_MAX])
+        # The public message only: the cause is in the server log.
+        record(audit_service.FAILURE, {"error": "Unable to retrieve database records"})
         raise HTTPException(
             status_code=500,
             detail="Unable to retrieve database records"
         )
+
+    record(audit_service.SUCCESS, {"rows": len(records)})
+
+    return {
+        "table": table_name,
+        "count": len(records),
+        "data": records
+    }

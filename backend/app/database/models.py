@@ -23,6 +23,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -164,6 +165,10 @@ class AuditLog(Base):
         Index("ix_app_audit_log_created", "created_at"),
         Index("ix_app_audit_log_user_created", "user_id", "created_at"),
         Index("ix_app_audit_log_action_created", "action", "created_at"),
+        # The admin console's filters: one conversation, tool or table,
+        # and every event one API request wrote.
+        Index("ix_app_audit_log_resource_created", "resource", "created_at"),
+        Index("ix_app_audit_log_request_id", text("(detail ->> 'request_id')")),
     )
 
 
