@@ -19,6 +19,8 @@ HIDDEN_TABLES = {
     "checkpoint_writes",
     "checkpoint_migrations",
     "nexora_document_chunks",
+    # Alembic's record of the schema version, not business data.
+    "alembic_version",
 }
 HIDDEN_TABLE_PREFIXES = ("app_",)
 
