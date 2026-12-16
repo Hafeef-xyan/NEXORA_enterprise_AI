@@ -1,0 +1,86 @@
+name: Docker CI
+
+# Builds both images the stack runs (compose.yaml) and checks each one
+# starts. The whole stack isn't started here: it needs Ollama and
+# several GB of models. Layers are cached between runs.
+
+on:
+  pull_request:
+    paths:
+      - backend/**
+      - frontend/**
+      - data_generation/**
+      - compose.yaml
+      - .github/workflows/docker-ci.yml
+  push:
+    branches: [main]
+
+concurrency:
+  group: docker-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compose file is valid
+        run: docker compose config --quiet
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build the backend image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: backend/Dockerfile
+          tags: nexora-backend:ci
+          load: true
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,scope=backend,mode=max
+
+      - name: Build the web image
+        uses: docker/build-push-action@v6
+        with:
+          context: frontend
+          tags: nexora-web:ci
+          load: true
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,scope=web,mode=max
+
+      - name: Backend image has consistent packages and no secrets
+        run: |
+          # The app itself needs the database to import (it reads the ERP
+          # table list), so check what an image build can break: the
+          # installed packages, and that the code compiles.
+          docker run --rm --entrypoint sh nexora-backend:ci -c '
+            pip check &&
+            python -c "import fastapi, langgraph, mcp, sqlalchemy, psycopg, pymupdf, sentence_transformers, torch; print(\"packages OK\")" &&
+            python -c "import pathlib; [compile(f.read_text(encoding=\"utf-8\"), str(f), \"exec\") for f in pathlib.Path(\"app\").rglob(\"*.py\")]; print(\"code compiles OK\")"'
+          # The image must never carry local settings or logins.
+          if docker run --rm --entrypoint sh nexora-backend:ci -c 'ls -a /nexora/backend' | grep -E '^\.env'; then
+            echo "::error::An .env file is in the backend image"; exit 1
+          fi
+
+      - name: Web image serves the app
+        run: |
+          # nginx resolves its upstream at start: point "api" anywhere.
+          docker run -d --name web --add-host api:127.0.0.1 -p 8080:8080 nexora-web:ci
+          for attempt in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:8080/ -o index.html; then break; fi
+            sleep 1
+          done
+          grep -q '<div id="root">' index.html
+          # Client routes fall back to the app, not a 404.
+          curl -fsS http://127.0.0.1:8080/admin/audit -o /dev/null
+          echo "web serves the app OK"
+
+      - name: Web container logs
+        if: failure()
+        run: docker logs web || true
