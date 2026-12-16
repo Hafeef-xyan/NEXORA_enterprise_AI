@@ -11,6 +11,7 @@ from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import StructuredTool, ToolException
 from pydantic import Field, create_model
 
+from app.auth.branch_access import BranchScope
 from app.auth.rbac import PII_READ, domain_permission
 from app.core.config import settings
 from app.mcp.client import MCPClient
@@ -18,8 +19,10 @@ from app.mcp.policy import (
     ACCESS_DENIED_MESSAGE,
     DOMAIN_TOOL_NAMES,
     PII_MASK,
+    is_access_denial,
     mask_pii as _mask_pii,
 )
+from app.mcp.scope import SCOPE_META_KEY
 from app.services import audit_service
 
 
@@ -212,6 +215,8 @@ def _make_mcp_tool_coroutine(
     - the caller comes from the run config, not from model arguments;
     - no caller, or a caller without the domain permission, is
       refused (fail closed);
+    - the caller's branch scope goes with the call as request metadata,
+      and the tool's SQL applies it; a missing scope is refused;
     - contact details are masked unless the caller has pii:read;
     - every call, allowed or denied, is written to the audit log.
     """
@@ -238,18 +243,32 @@ def _make_mcp_tool_coroutine(
             )
             raise ToolException(ACCESS_DENIED_MESSAGE)
 
+        try:
+            scope = BranchScope.from_claim(user.get("branch_scope"))
+        except ValueError:
+            await audit_service.audit_event(
+                action="tool_call",
+                status=audit_service.DENIED,
+                user=user,
+                resource=target_tool_name,
+                detail={**audit_detail, "reason": "no branch scope"},
+            )
+            raise ToolException(ACCESS_DENIED_MESSAGE) from None
+
+        audit_detail["branch_scope"] = scope.to_claim()
         started = time.perf_counter()
 
         try:
             result = await mcp_client.call_tool(
                 target_tool_name,
                 _make_json_safe(arguments),
+                meta={SCOPE_META_KEY: scope.to_claim()},
             )
             value = _mcp_result_to_value(result)
         except Exception as exc:
             await audit_service.audit_event(
                 action="tool_call",
-                status=audit_service.FAILURE,
+                status=audit_service.DENIED if is_access_denial(exc) else audit_service.FAILURE,
                 user=user,
                 resource=target_tool_name,
                 detail={

@@ -483,6 +483,29 @@ export interface components {
              */
             client_secret?: string | null;
         };
+        /**
+         * BranchAccess
+         * @description Which branches' business data the user may read.
+         */
+        BranchAccess: {
+            /** Level */
+            level: string;
+            /** Level Label */
+            level_label: string;
+            /** All Branches */
+            all_branches: boolean;
+            /** Branches */
+            branches: components["schemas"]["BranchRef"][];
+            /** Region */
+            region?: string | null;
+        };
+        /** BranchRef */
+        BranchRef: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
         /** ChangePasswordRequest */
         ChangePasswordRequest: {
             /** Current Password */
@@ -732,6 +755,7 @@ export interface components {
             branch_id: number | null;
             /** Permissions */
             permissions: string[];
+            access: components["schemas"]["BranchAccess"];
         };
         /** ValidationError */
         ValidationError: {

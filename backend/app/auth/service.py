@@ -14,6 +14,7 @@ from typing import Any
 from sqlalchemy import text, update
 
 from app.auth import security
+from app.auth.branch_access import resolve_access
 from app.auth.context import UserContext
 from app.auth.rbac import permissions_for_role
 from app.core.config import settings
@@ -70,7 +71,14 @@ def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def _to_context(row: Any) -> UserContext:
+def _to_context(db: Any, row: Any) -> UserContext:
+    """The signed-in user, with their access level and branch scope.
+
+    Resolved from the database on every request, so a level or branch
+    change applies from the next request.
+    """
+
+    access = resolve_access(db, int(row.id), row.role, row.branch_id)
     return UserContext(
         user_id=str(row.id),
         username=row.username or "",
@@ -79,6 +87,8 @@ def _to_context(row: Any) -> UserContext:
         permissions=permissions_for_role(row.role),
         department=row.department,
         branch_id=row.branch_id,
+        access_level=access.level,
+        branch_scope=access.scope,
     )
 
 
@@ -174,7 +184,7 @@ def authenticate(
             audit_service.record_event(
                 action="login",
                 status=audit_service.FAILURE,
-                user=_to_context(row) if row is not None else None,
+                user=_to_context(db, row) if row is not None else None,
                 username=login[:255],
                 detail={"reason": reason},
                 ip_address=ip_address,
@@ -218,8 +228,8 @@ def authenticate(
         session_id = session.id
         refresh_token, refresh_expires_in = _issue_refresh_token(db, session, now)
         db.commit()
+        user = replace(_to_context(db, row), session_id=session_id)
 
-    user = replace(_to_context(row), session_id=session_id)
     token, expires_in = security.create_access_token(
         user.user_id,
         password_changed_at,
@@ -309,8 +319,8 @@ def refresh(
         session_id = session.id
         password_changed_at = credential.password_changed_at
         db.commit()
+        user = replace(_to_context(db, row), session_id=session_id)
 
-    user = replace(_to_context(row), session_id=session_id)
     token, expires_in = security.create_access_token(
         user.user_id,
         password_changed_at,
@@ -386,8 +396,9 @@ def resolve_token(token: str) -> UserContext:
         row = db.execute(_FIND_BY_ID, {"user_id": user_id}).first()
         credential = db.get(UserCredential, user_id)
         session = db.get(AuthSession, str(claims["sid"]))
+        user = _to_context(db, row) if row is not None else None
 
-    if row is None or credential is None or not credential.is_active:
+    if row is None or user is None or credential is None or not credential.is_active:
         raise security.TokenError("account not found or disabled")
 
     if claims["pwv"] != int(credential.password_changed_at.timestamp()):
@@ -401,7 +412,7 @@ def resolve_token(token: str) -> UserContext:
     ):
         raise security.TokenError("session ended")
 
-    return replace(_to_context(row), session_id=session.id)
+    return replace(user, session_id=session.id)
 
 
 def change_password(
@@ -481,8 +492,8 @@ def set_password(login: str, new_password: str) -> UserContext:
         credential.locked_until = None
         _revoke_user_sessions(db, row.id, "password_change")
         db.commit()
+        user = _to_context(db, row)
 
-    user = _to_context(row)
 
     audit_service.record_event(
         action="password_set",
@@ -512,8 +523,8 @@ def set_active(login: str, active: bool) -> UserContext:
         if not active:
             _revoke_user_sessions(db, row.id, "account_disabled")
         db.commit()
+        user = _to_context(db, row)
 
-    user = _to_context(row)
 
     audit_service.record_event(
         action="account_enabled" if active else "account_disabled",

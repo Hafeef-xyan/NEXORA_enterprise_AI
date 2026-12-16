@@ -3,6 +3,7 @@ import logging
 
 from mcp.server import MCPServer
 
+from app.mcp.scope import ScopedRegistrar
 from app.mcp.tools.sales_tools import register_sales_tools
 from app.mcp.tools.finance_tools import register_finance_tools
 from app.mcp.tools.operations_tools import register_operations_tools
@@ -25,11 +26,13 @@ def create_mcp_server() -> MCPServer:
         ),
     )
 
-    # Register business domain tools
-    register_sales_tools(server)
-    register_finance_tools(server)
-    register_operations_tools(server)
-    register_inventory_tools(server)
+    # Register business domain tools. Each runs in the caller's branch
+    # scope, sent by the API with every call (app/mcp/scope.py).
+    scoped = ScopedRegistrar(server)
+    register_sales_tools(scoped)
+    register_finance_tools(scoped)
+    register_operations_tools(scoped)
+    register_inventory_tools(scoped)
     
     logger.info("NEXORA MCP server initialized")
 

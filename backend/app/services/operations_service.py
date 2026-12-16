@@ -4,7 +4,19 @@ from typing import Any
 
 from sqlalchemy import text
 
+from app.auth.branch_access import (
+    BranchScope,
+    coverage,
+    ensure_branch_allowed,
+    ensure_warehouse_allowed,
+    not_found_message,
+)
 from app.database.connection import engine
+
+# Every function takes the caller's branch scope (keyword-only, no
+# default) and limits its SQL to it: see app/auth/branch_access.py.
+# Purchase orders carry a branch; production orders follow their
+# warehouse's branch.
 
 
 def _validate_date_range(
@@ -20,6 +32,8 @@ def get_procurement_summary(
     end_date: date,
     branch_id: int | None = None,
     status: str | None = None,
+    *,
+    scope: BranchScope,
 ) -> dict[str, Any]:
 
     _validate_date_range(start_date, end_date)
@@ -38,6 +52,10 @@ def get_procurement_summary(
         filters.append("po.branch_id = :branch_id")
         params["branch_id"] = branch_id
 
+    scope_sql, scope_params = scope.sql_filter("po.branch_id")
+    filters.append(scope_sql)
+    params.update(scope_params)
+
     if status is not None:
         filters.append("po.status = :status")
         params["status"] = status
@@ -54,9 +72,12 @@ def get_procurement_summary(
     """)
 
     with engine.connect() as connection:
+        if branch_id is not None:
+            ensure_branch_allowed(connection, scope, branch_id)
         result = connection.execute(
             query, params
         ).mappings().one()
+        covered = coverage(connection, scope) if branch_id is None else None
 
     return {
         "purchase_order_count": int(result["purchase_order_count"]),
@@ -65,6 +86,7 @@ def get_procurement_summary(
         ),
         "average_order_value": float(result["average_order_value"]),
         "branch_id": branch_id,
+        "branches_covered": covered,
         "status": status,
         "start_date": start_date.isoformat(),
         "end_date": end_date.isoformat(),
@@ -73,6 +95,8 @@ def get_procurement_summary(
 
 def get_purchase_order_details(
     purchase_order_id: int,
+    *,
+    scope: BranchScope,
 ) -> dict[str, Any]:
 
     order_query = text("""
@@ -117,9 +141,9 @@ def get_purchase_order_details(
             {"purchase_order_id": purchase_order_id},
         ).mappings().one_or_none()
 
-        if order is None:
+        if order is None or not scope.allows(order["branch_id"]):
             raise ValueError(
-                f"Purchase order {purchase_order_id} not found"
+                not_found_message("Purchase order", purchase_order_id, scope)
             )
 
         item_rows = connection.execute(
@@ -163,7 +187,10 @@ def get_vendor_procurement_summary(
     start_date: date,
     end_date: date,
     branch_id: int | None = None,
+    *,
+    scope: BranchScope,
 ) -> list[dict[str, Any]]:
+    """Vendors ranked by procurement value, within the caller's branches."""
 
     _validate_date_range(start_date, end_date)
 
@@ -180,6 +207,10 @@ def get_vendor_procurement_summary(
     if branch_id is not None:
         filters.append("po.branch_id = :branch_id")
         params["branch_id"] = branch_id
+
+    scope_sql, scope_params = scope.sql_filter("po.branch_id")
+    filters.append(scope_sql)
+    params.update(scope_params)
 
     where_clause = " AND ".join(filters)
 
@@ -200,6 +231,8 @@ def get_vendor_procurement_summary(
     """)
 
     with engine.connect() as connection:
+        if branch_id is not None:
+            ensure_branch_allowed(connection, scope, branch_id)
         rows = connection.execute(
             query, params
         ).mappings().all()
@@ -224,6 +257,8 @@ def get_production_summary(
     end_date: date,
     warehouse_id: int | None = None,
     status: str | None = None,
+    *,
+    scope: BranchScope,
 ) -> dict[str, Any]:
 
     _validate_date_range(start_date, end_date)
@@ -241,6 +276,10 @@ def get_production_summary(
     if warehouse_id is not None:
         filters.append("po.warehouse_id = :warehouse_id")
         params["warehouse_id"] = warehouse_id
+
+    scope_sql, scope_params = scope.sql_filter("w.branch_id")
+    filters.append(f"po.warehouse_id IN (SELECT w.id FROM warehouses AS w WHERE {scope_sql})")
+    params.update(scope_params)
 
     if status is not None:
         filters.append("po.status = :status")
@@ -269,9 +308,12 @@ def get_production_summary(
     """)
 
     with engine.connect() as connection:
+        if warehouse_id is not None:
+            ensure_warehouse_allowed(connection, scope, warehouse_id)
         summary = connection.execute(
             query, params
         ).mappings().one()
+        covered = coverage(connection, scope) if warehouse_id is None else None
 
         status_rows = connection.execute(
             status_query, params
@@ -296,6 +338,7 @@ def get_production_summary(
             for row in status_rows
         ],
         "warehouse_id": warehouse_id,
+        "branches_covered": covered,
         "status_filter": status,
         "start_date": start_date.isoformat(),
         "end_date": end_date.isoformat(),
@@ -304,6 +347,8 @@ def get_production_summary(
 
 def get_production_order_details(
     production_order_id: int,
+    *,
+    scope: BranchScope,
 ) -> dict[str, Any]:
 
     order_query = text("""
@@ -353,9 +398,9 @@ def get_production_order_details(
             {"production_order_id": production_order_id},
         ).mappings().one_or_none()
 
-        if order is None:
+        if order is None or not scope.allows(order["branch_id"]):
             raise ValueError(
-                f"Production order {production_order_id} not found"
+                not_found_message("Production order", production_order_id, scope)
             )
 
         routing_rows = connection.execute(

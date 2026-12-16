@@ -7,6 +7,7 @@ from app.mcp.tools.common import (
     parse_date,
     validate_date_range,
 )
+from app.mcp.scope import current_scope
 from app.services import operations_service
 
 
@@ -36,6 +37,7 @@ def register_operations_tools(mcp: MCPServer) -> None:
             raise ValueError("branch_id must be positive")
 
         return operations_service.get_procurement_summary(
+            scope=current_scope(),
             start_date=parsed_start,
             end_date=parsed_end,
             branch_id=branch_id,
@@ -58,6 +60,7 @@ def register_operations_tools(mcp: MCPServer) -> None:
             )
 
         return operations_service.get_purchase_order_details(
+            scope=current_scope(),
             purchase_order_id=purchase_order_id
         )
 
@@ -84,6 +87,7 @@ def register_operations_tools(mcp: MCPServer) -> None:
             raise ValueError("branch_id must be positive")
 
         return operations_service.get_vendor_procurement_summary(
+            scope=current_scope(),
             start_date=parsed_start,
             end_date=parsed_end,
             branch_id=branch_id,
@@ -113,6 +117,7 @@ def register_operations_tools(mcp: MCPServer) -> None:
             raise ValueError("warehouse_id must be positive")
 
         return operations_service.get_production_summary(
+            scope=current_scope(),
             start_date=parsed_start,
             end_date=parsed_end,
             warehouse_id=warehouse_id,
@@ -135,5 +140,6 @@ def register_operations_tools(mcp: MCPServer) -> None:
             )
 
         return operations_service.get_production_order_details(
+            scope=current_scope(),
             production_order_id=production_order_id
         )

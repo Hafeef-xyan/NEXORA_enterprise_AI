@@ -3,7 +3,23 @@ from typing import Any
 
 from sqlalchemy import text
 
+from app.auth.branch_access import (
+    BranchScope,
+    coverage,
+    ensure_branch_allowed,
+    ensure_warehouse_allowed,
+)
 from app.database.connection import engine
+
+# Every function takes the caller's branch scope (keyword-only, no
+# default) and limits its SQL to it: see app/auth/branch_access.py.
+# Stock and transactions follow their warehouse's branch; products are
+# shared master data.
+
+
+def _no_warehouse(what: Any, scope: BranchScope) -> str:
+    where = "" if scope.all_branches else " in the branches you can access"
+    return f"No warehouse matched: {what}{where}"
 
 
 def _validate_date_range(
@@ -16,10 +32,12 @@ def _validate_date_range(
 
 def get_inventory_summary(
     branch_name: str | None = None,
+    *,
+    scope: BranchScope,
 ) -> dict[str, Any]:
 
-    branch_filter = ""
-    params: dict[str, Any] = {}
+    scope_sql, params = scope.sql_filter("w.branch_id")
+    branch_filter = f"WHERE {scope_sql}"
     resolved_branch_id: int | None = None
 
     with engine.connect() as connection:
@@ -42,7 +60,8 @@ def get_inventory_summary(
                 )
 
             resolved_branch_id = branch["id"]
-            branch_filter = "WHERE w.branch_id = :branch_id"
+            ensure_branch_allowed(connection, scope, resolved_branch_id, branch["name"])
+            branch_filter += " AND w.branch_id = :branch_id"
             params["branch_id"] = resolved_branch_id
 
         query = text(f"""
@@ -64,6 +83,7 @@ def get_inventory_summary(
         result = connection.execute(
             query, params
         ).mappings().one()
+        covered = coverage(connection, scope) if branch_name is None else None
 
     return {
         "product_count": int(result["product_count"]),
@@ -75,12 +95,15 @@ def get_inventory_summary(
             result["estimated_inventory_cost"]
         ),
         "branch_name": branch_name,
+        "branches_covered": covered,
     }
 
 
 def get_product_stock(
     product_id: int | None = None,
     product_name: str | None = None,
+    *,
+    scope: BranchScope,
 ) -> dict[str, Any]:
     if product_id is None and not product_name:
         raise ValueError("Provide either product_id or product_name")
@@ -105,7 +128,8 @@ def get_product_stock(
             ON pc.id = p.category_id
     """
 
-    stock_query = text("""
+    scope_sql, scope_params = scope.sql_filter("w.branch_id")
+    stock_query = text(f"""
         SELECT
             w.id AS warehouse_id,
             w.name AS warehouse_name,
@@ -119,6 +143,7 @@ def get_product_stock(
         JOIN branches AS b
             ON b.id = w.branch_id
         WHERE s.product_id = :product_id
+          AND {scope_sql}
         ORDER BY w.name
     """)
 
@@ -172,8 +197,9 @@ def get_product_stock(
 
         stock_rows = connection.execute(
             stock_query,
-            {"product_id": product["product_id"]},
+            {"product_id": product["product_id"], **scope_params},
         ).mappings().all()
+        covered = coverage(connection, scope)
 
     warehouses = [
         {
@@ -200,6 +226,7 @@ def get_product_stock(
         "unit_cost": float(product["cost"]),
         "selling_price": float(product["price"]),
         "total_stock_quantity": total_quantity,
+        "branches_covered": covered,
         "warehouse_count": len(warehouses),
         "warehouses": warehouses,
     }
@@ -208,12 +235,16 @@ def get_warehouse_stock(
     warehouse_id: int | None = None,
     warehouse_name: str | None = None,
     limit: int = 100,
+    *,
+    scope: BranchScope,
 ) -> dict[str, Any]:
 
     if warehouse_id is None and not warehouse_name:
         raise ValueError("Provide warehouse_id or warehouse_name.")
 
-    warehouse_by_id_query = text("""
+    scope_sql, scope_params = scope.sql_filter("w.branch_id")
+
+    warehouse_by_id_query = text(f"""
         SELECT
             w.id AS warehouse_id,
             w.name AS warehouse_name,
@@ -224,9 +255,10 @@ def get_warehouse_stock(
         JOIN branches AS b
             ON b.id = w.branch_id
         WHERE w.id = :warehouse_id
+          AND {scope_sql}
     """)
 
-    warehouse_by_name_query = text("""
+    warehouse_by_name_query = text(f"""
         SELECT
             w.id AS warehouse_id,
             w.name AS warehouse_name,
@@ -237,9 +269,12 @@ def get_warehouse_stock(
         JOIN branches AS b
             ON b.id = w.branch_id
         WHERE
-            w.name ILIKE :search
-            OR w.location ILIKE :search
-            OR b.name ILIKE :search
+            (
+                w.name ILIKE :search
+                OR w.location ILIKE :search
+                OR b.name ILIKE :search
+            )
+            AND {scope_sql}
     """)
 
     stock_query = text("""
@@ -264,19 +299,19 @@ def get_warehouse_stock(
         if warehouse_id is not None:
             warehouse_rows = connection.execute(
                 warehouse_by_id_query,
-                {"warehouse_id": warehouse_id},
+                {"warehouse_id": warehouse_id, **scope_params},
             ).mappings().all()
         else:
             search = f"%{warehouse_name.strip()}%"
             warehouse_rows = connection.execute(
                 warehouse_by_name_query,
-                {"search": search},
+                {"search": search, **scope_params},
             ).mappings().all()
 
         if not warehouse_rows:
             return {
                 "status": "not_found",
-                "message": f"No warehouse matched: {warehouse_id or warehouse_name}",
+                "message": _no_warehouse(warehouse_id or warehouse_name, scope),
             }
 
         if len(warehouse_rows) > 1:
@@ -328,6 +363,8 @@ def get_inventory_transaction_history(
     warehouse_name: str,
     transaction_type: str | None = None,
     limit: int = 100,
+    *,
+    scope: BranchScope,
 ) -> list[dict[str, Any]]:
     """
     Return inventory transaction history for a product in a warehouse.
@@ -387,12 +424,16 @@ def get_inventory_transaction_history(
                 f"No matching product found for: {product_name}"
             )
 
-        warehouse_query = text("""
+        scope_sql, scope_params = scope.sql_filter("w.branch_id")
+        warehouse_query = text(f"""
             SELECT w.id, w.name, w.location
             FROM warehouses AS w
             WHERE
-                w.name ILIKE '%' || :warehouse_name || '%'
-                OR w.location ILIKE '%' || :warehouse_name || '%'
+                (
+                    w.name ILIKE '%' || :warehouse_name || '%'
+                    OR w.location ILIKE '%' || :warehouse_name || '%'
+                )
+                AND {scope_sql}
             ORDER BY
                 CASE
                     WHEN LOWER(w.name) = LOWER(:warehouse_name)
@@ -407,13 +448,11 @@ def get_inventory_transaction_history(
 
         warehouse = connection.execute(
             warehouse_query,
-            {"warehouse_name": warehouse_name},
+            {"warehouse_name": warehouse_name, **scope_params},
         ).mappings().one_or_none()
 
         if warehouse is None:
-            raise ValueError(
-                f"No matching warehouse found for: {warehouse_name}"
-            )
+            raise ValueError(_no_warehouse(warehouse_name, scope))
 
         filters = [
             "it.transaction_date >= :start_datetime",
@@ -491,6 +530,8 @@ def get_inventory_movement_summary(
     end_date: date,
     product_id: int | None = None,
     warehouse_id: int | None = None,
+    *,
+    scope: BranchScope,
 ) -> list[dict[str, Any]]:
 
     _validate_date_range(start_date, end_date)
@@ -517,6 +558,10 @@ def get_inventory_movement_summary(
         filters.append("it.warehouse_id = :warehouse_id")
         params["warehouse_id"] = warehouse_id
 
+    scope_sql, scope_params = scope.sql_filter("w.branch_id")
+    filters.append(f"it.warehouse_id IN (SELECT w.id FROM warehouses AS w WHERE {scope_sql})")
+    params.update(scope_params)
+
     where_clause = " AND ".join(filters)
 
     query = text(f"""
@@ -531,6 +576,8 @@ def get_inventory_movement_summary(
     """)
 
     with engine.connect() as connection:
+        if warehouse_id is not None:
+            ensure_warehouse_allowed(connection, scope, warehouse_id)
         rows = connection.execute(
             query, params
         ).mappings().all()

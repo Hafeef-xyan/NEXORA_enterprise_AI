@@ -2,12 +2,18 @@
 from datetime import date
 from typing import Any
 
-from sqlalchemy import text
+from sqlalchemy import bindparam, text
 
-# Connect this import to the engine already created by your
-# existing database service.
+from app.auth.branch_access import (
+    BranchScope,
+    coverage,
+    ensure_branch_allowed,
+    not_found_message,
+)
 from app.database.connection import engine
-from sqlalchemy import text, bindparam
+
+# Every function takes the caller's branch scope (keyword-only, no
+# default) and limits its SQL to it: see app/auth/branch_access.py.
 
 
 # Initial NEXORA sales-reporting rule:
@@ -20,6 +26,8 @@ def get_branch_revenue(
     end_date: date,
     branch_id: int | None = None,
     branch_name: str | None = None,
+    *,
+    scope: BranchScope,
 ) -> dict[str, Any]:
     """
     Return revenue for one branch over an inclusive date range.
@@ -58,6 +66,7 @@ def get_branch_revenue(
     )
 
     with engine.connect() as connection:
+        ensure_branch_allowed(connection, scope, branch_id, branch_name)
         result = connection.execute(
             query,
             {
@@ -88,9 +97,13 @@ def get_sales_summary(
     end_date: date | None = None,
     branch_id: int | None = None,
     branch_name: str | None = None,
+    *,
+    scope: BranchScope,
 ) -> dict[str, Any]:
     """
     Return sales metrics for an optional date range and branch.
+
+    Without a branch: every branch in the caller's scope.
 
     Provide either branch_id or branch_name to filter by branch.
     branch_name supports a full name or a unique partial name.
@@ -129,6 +142,10 @@ def get_sales_summary(
         filters.append("so.branch_id = :branch_id")
         params["branch_id"] = branch_id
 
+    scope_sql, scope_params = scope.sql_filter("so.branch_id")
+    filters.append(scope_sql)
+    params.update(scope_params)
+
     where_clause = " AND ".join(filters)
 
     query = text(f"""
@@ -149,10 +166,13 @@ def get_sales_summary(
     )
 
     with engine.connect() as connection:
+        if branch_id is not None:
+            ensure_branch_allowed(connection, scope, branch_id, branch_name)
         result = connection.execute(
             query,
             params,
         ).mappings().one()
+        covered = coverage(connection, scope) if branch_id is None else None
 
     return {
         "order_count": int(result["order_count"]),
@@ -164,6 +184,7 @@ def get_sales_summary(
         "shipped_orders": int(result["shipped_orders"]),
         "branch_id": branch_id,
         "branch_name": branch_name,
+        "branches_covered": covered,
         "start_date": (
             start_date.isoformat() if start_date else None
         ),
@@ -175,9 +196,14 @@ def get_sales_summary(
 
 def get_order_details(
     order_id: int,
+    *,
+    scope: BranchScope,
 ) -> dict[str, Any]:
     """
     Retrieve an order with its branch, customer and product details.
+
+    An order in a branch outside the caller's scope is reported as not
+    found.
     """
 
     order_query = text("""
@@ -221,10 +247,8 @@ def get_order_details(
             {"order_id": order_id},
         ).mappings().one_or_none()
 
-        if order is None:
-            raise ValueError(
-                f"Order with id {order_id} not found"
-            )
+        if order is None or not scope.allows(order["branch_id"]):
+            raise ValueError(not_found_message("Order", order_id, scope))
 
         items = connection.execute(
             items_query,
@@ -266,6 +290,8 @@ def get_top_selling_products(
     branch_id: int | None = None,
     branch_name: str | None = None,
     limit: int = 10,
+    *,
+    scope: BranchScope,
 ) -> dict[str, Any]:
     """
     Return products ranked by total units sold.
@@ -327,6 +353,10 @@ def get_top_selling_products(
         filters.append("so.branch_id = :branch_id")
         params["branch_id"] = branch_id
 
+    scope_sql, scope_params = scope.sql_filter("so.branch_id")
+    filters.append(scope_sql)
+    params.update(scope_params)
+
     if filters:
         sql += " AND " + " AND ".join(filters)
 
@@ -342,9 +372,12 @@ def get_top_selling_products(
     )
 
     with engine.connect() as connection:
+        if branch_id is not None:
+            ensure_branch_allowed(connection, scope, branch_id, branch_name)
         results = connection.execute(
             query, params
         ).mappings().all()
+        covered = coverage(connection, scope) if branch_id is None else None
 
     return {
         "filters": {
@@ -357,6 +390,7 @@ def get_top_selling_products(
             "branch_id": branch_id,
             "branch_name": branch_name,
         },
+        "branches_covered": covered,
         "included_statuses": list(SALES_STATUSES),
         "products": [
             {
@@ -380,13 +414,15 @@ def compare_branch_sales(
     start_date: date,
     end_date: date,
     branch_names: list[str] | None = None,
+    *,
+    scope: BranchScope,
 ) -> dict[str, Any]:
     """
     Compare branch revenue and order counts over an inclusive date range.
 
-    If branch_names is provided, compare those branches.
-    Each name may be a full name or a unique partial name.
-    If omitted, compare all branches.
+    If branch_names is provided, compare those branches; each must be
+    in the caller's scope. Each name may be a full name or a unique
+    partial name. If omitted, compare every branch in the scope.
     """
 
     if start_date > end_date:
@@ -424,8 +460,11 @@ def compare_branch_sales(
             AND so.status IN :statuses
     """
 
+    scope_sql, scope_params = scope.sql_filter("b.id")
+    query_text += f"\nWHERE {scope_sql}"
+
     if branch_ids is not None:
-        query_text += "\nWHERE b.id IN :branch_ids"
+        query_text += " AND b.id IN :branch_ids"
 
     query_text += """
         GROUP BY b.id, b.name
@@ -447,14 +486,19 @@ def compare_branch_sales(
         "statuses": SALES_STATUSES,
     }
 
+    params.update(scope_params)
+
     if branch_ids is not None:
         params["branch_ids"] = branch_ids
 
     with engine.connect() as connection:
+        for branch_id, name in zip(branch_ids or [], branch_names or []):
+            ensure_branch_allowed(connection, scope, branch_id, name)
         results = connection.execute(
             query,
             params,
         ).mappings().all()
+        covered = coverage(connection, scope)
 
     branches = [
         {
@@ -470,6 +514,7 @@ def compare_branch_sales(
         "start_date": start_date.isoformat(),
         "end_date": end_date.isoformat(),
         "included_statuses": list(SALES_STATUSES),
+        "branches_covered": covered,
         "branches": branches,
         "branch_count": len(branches),
     }

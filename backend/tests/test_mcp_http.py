@@ -18,6 +18,7 @@ from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 
 from app.auth import security
+from app.auth.branch_access import BranchScope
 from app.auth.context import UserContext
 from app.auth.rbac import permissions_for_role
 from app.mcp import http_server
@@ -32,9 +33,15 @@ def anyio_backend():
     return "asyncio"
 
 TOKENS = {
-    "admin-token": UserContext("901", "admin", permissions_for_role("admin"), "mcp-admin"),
-    "fin-token": UserContext("902", "fin", permissions_for_role("fin"), "mcp-fin"),
-    "hr-token": UserContext("903", "hr", permissions_for_role("hr"), "mcp-hr"),
+    "admin-token": UserContext(
+        "901", "admin", permissions_for_role("admin"), "mcp-admin", branch_scope=BranchScope.all()
+    ),
+    "fin-token": UserContext("902", "fin", permissions_for_role("fin"), "mcp-fin", branch_scope=BranchScope.all()),
+    "hr-token": UserContext("903", "hr", permissions_for_role("hr"), "mcp-hr", branch_scope=BranchScope.all()),
+    # A Kochi-only admin (branch 1), for the branch scope checks.
+    "kochi-token": UserContext(
+        "904", "admin", permissions_for_role("admin"), "mcp-kochi", branch_scope=BranchScope.only([1])
+    ),
 }
 
 
@@ -173,3 +180,26 @@ async def test_document_search_returns_passages_with_sources(server_url, audit):
     assert passages and all(p["document"] and p["text"] for p in passages)
     assert audit[-1]["action"] == "document_search"
     assert audit[-1]["status"] == audit_service.SUCCESS
+
+
+@pytest.mark.db
+@pytest.mark.anyio
+async def test_branch_scope_from_the_token_limits_tools(server_url, audit):
+    """A Kochi-only caller can't read another branch's order over HTTP."""
+
+    from sqlalchemy import text
+
+    from app.database.connection import engine
+
+    with engine.connect() as conn:
+        mumbai_order = conn.execute(text("SELECT min(id) FROM sales_orders WHERE branch_id = 6")).scalar_one()
+        kochi_order = conn.execute(text("SELECT min(id) FROM sales_orders WHERE branch_id = 1")).scalar_one()
+
+    async with connect(server_url, "kochi-token") as client:
+        denied = await client.call_tool("get_order_details", {"order_id": mumbai_order})
+        allowed = await client.call_tool("get_order_details", {"order_id": kochi_order})
+
+    assert denied.is_error
+    assert "not found in the branches you can access" in denied.content[0].text
+    assert not allowed.is_error
+    assert audit[-1]["detail"]["branch_scope"] == [1]

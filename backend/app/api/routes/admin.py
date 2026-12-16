@@ -12,11 +12,16 @@ from app.services import audit_service, feedback_service
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
 
+# The audit log and ratings hold every user's questions and answers,
+# with figures from every branch; the usage screen is built from them.
+# So they need access to all branches as well as audit:read.
+require_audit_read = require_permission(AUDIT_READ, all_branches=True)
+
 
 @router.get(
     "/audit",
     response_model=list[AuditEvent],
-    dependencies=[Depends(require_permission(AUDIT_READ))],
+    dependencies=[Depends(require_audit_read)],
 )
 def list_audit_events(
     user_id: str | None = None,
@@ -51,7 +56,7 @@ def list_audit_events(
 @router.get(
     "/feedback",
     response_model=list[FeedbackEntry],
-    dependencies=[Depends(require_permission(AUDIT_READ))],
+    dependencies=[Depends(require_audit_read)],
 )
 def list_feedback(
     rating: Literal["up", "down"] | None = None,

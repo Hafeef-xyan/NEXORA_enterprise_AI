@@ -18,6 +18,7 @@ os.environ["TRACING_ENABLED"] = "false"
 import pytest
 from sqlalchemy import text
 
+from app.auth.branch_access import BranchScope, default_level
 from app.auth.context import UserContext
 from app.auth.rbac import permissions_for_role
 
@@ -48,8 +49,15 @@ def pytest_collection_modifyitems(config, items):
             item.add_marker(skip)
 
 
-def make_user(role: str, user_id: str | None = None) -> UserContext:
-    """A signed-in user with the role's real permissions."""
+def make_user(
+    role: str,
+    user_id: str | None = None,
+    branch_scope: BranchScope | None = None,
+) -> UserContext:
+    """A signed-in user with the role's real permissions.
+
+    Sees every branch unless `branch_scope` says otherwise.
+    """
 
     return UserContext(
         user_id=user_id or f"{TEST_USER_PREFIX}{role}",
@@ -59,6 +67,8 @@ def make_user(role: str, user_id: str | None = None) -> UserContext:
         email="",
         department=None,
         branch_id=None,
+        access_level=default_level(role),
+        branch_scope=branch_scope or BranchScope.all(),
     )
 
 

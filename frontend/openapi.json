@@ -1179,6 +1179,67 @@
         ],
         "title": "Body_login_api_v1_auth_login_post"
       },
+      "BranchAccess": {
+        "properties": {
+          "level": {
+            "type": "string",
+            "title": "Level"
+          },
+          "level_label": {
+            "type": "string",
+            "title": "Level Label"
+          },
+          "all_branches": {
+            "type": "boolean",
+            "title": "All Branches"
+          },
+          "branches": {
+            "items": {
+              "$ref": "#/components/schemas/BranchRef"
+            },
+            "type": "array",
+            "title": "Branches"
+          },
+          "region": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Region"
+          }
+        },
+        "type": "object",
+        "required": [
+          "level",
+          "level_label",
+          "all_branches",
+          "branches"
+        ],
+        "title": "BranchAccess",
+        "description": "Which branches' business data the user may read."
+      },
+      "BranchRef": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "BranchRef"
+      },
       "ChangePasswordRequest": {
         "properties": {
           "current_password": {
@@ -1809,6 +1870,9 @@
             },
             "type": "array",
             "title": "Permissions"
+          },
+          "access": {
+            "$ref": "#/components/schemas/BranchAccess"
           }
         },
         "type": "object",
@@ -1819,7 +1883,8 @@
           "role",
           "department",
           "branch_id",
-          "permissions"
+          "permissions",
+          "access"
         ],
         "title": "UserProfile"
       },

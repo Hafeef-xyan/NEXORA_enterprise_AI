@@ -4,14 +4,35 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 
+class BranchRef(BaseModel):
+    id: int
+    name: str
+
+
+class BranchAccess(BaseModel):
+    """Which branches' business data the user may read."""
+
+    # super_admin, ceo, regional_manager, branch_manager or employee
+    level: str
+    # The level's display name, e.g. "Regional Manager".
+    level_label: str
+    # True for every branch; `branches` then lists them all.
+    all_branches: bool
+    branches: list[BranchRef]
+    # Only for a Regional Manager.
+    region: str | None = None
+
+
 class UserProfile(BaseModel):
     user_id: str
     username: str
     email: str
     role: str
     department: str | None
+    # Branch of the user's ERP department.
     branch_id: int | None
     permissions: list[str]
+    access: BranchAccess
 
 
 class TokenResponse(BaseModel):

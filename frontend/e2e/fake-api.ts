@@ -32,6 +32,19 @@ export const ADMIN: Schema<"UserProfile"> = {
     "pii:read",
     "sales:read",
   ],
+  access: {
+    level: "super_admin",
+    level_label: "Super Admin",
+    all_branches: true,
+    branches: [
+      { id: 1, name: "Kochi Main Branch" },
+      { id: 2, name: "Kozhikode Branch" },
+      { id: 3, name: "Bengaluru Branch" },
+      { id: 4, name: "Chennai Branch" },
+      { id: 5, name: "Hyderabad Branch" },
+      { id: 6, name: "Mumbai Branch" },
+    ],
+  },
 };
 
 /** A test password for this fake only. */

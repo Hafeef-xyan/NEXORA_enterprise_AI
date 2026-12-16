@@ -69,6 +69,10 @@ class AgentState(TypedDict, total=False):
     username: str
     role: str
     permissions: list[str]
+    # Branches whose business data the user may read: "all" or a list
+    # of branch ids (BranchScope.to_claim). Missing means none.
+    branch_scope: str | list[int]
+    access_level: str
     conversation_id: str
 
     # Domains the routing plan wanted but the user may not access.
