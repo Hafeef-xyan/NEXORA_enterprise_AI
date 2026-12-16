@@ -69,6 +69,8 @@ class Settings(BaseSettings):
 
     # Safety limits for domain agents and chat requests.
     AGENT_MAX_TOOL_CALLS: int = 8
+    # A tool that failed this many times in one task isn't called again.
+    AGENT_MAX_FAILURES_PER_TOOL: int = 2
     AGENT_TIMEOUT_SECONDS: float = 240.0
     CHAT_REQUEST_TIMEOUT_SECONDS: float = 600.0
     RAG_REQUEST_TIMEOUT_SECONDS: float = 180.0
