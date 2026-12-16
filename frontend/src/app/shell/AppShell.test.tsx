@@ -10,7 +10,15 @@ import { server } from "@/test/server";
 
 // "New conversation" (the assistant's home) sits above the main nav.
 const ALL_USERS = ["Document search"];
-const ADMIN = ["Usage", "Users", "Audit log", "Feedback", "System health", "Data browser"];
+const ADMIN = [
+  "Usage",
+  "Users",
+  "Documents",
+  "Audit log",
+  "Feedback",
+  "System health",
+  "Data browser",
+];
 
 // The done criterion for F1: each seed role sees exactly its own
 // navigation, and the assistant offers exactly its own agents.
@@ -99,7 +107,7 @@ describe("the shell", () => {
     fakeBackend({ signedInAs: limited });
     renderApp("/");
 
-    expect(await mainNavLinks()).toEqual([...ALL_USERS, "System health"]);
+    expect(await mainNavLinks()).toEqual([...ALL_USERS, "Documents", "System health"]);
   });
 
   it("explains a blocked every-branch screen by branch, not by role", async () => {

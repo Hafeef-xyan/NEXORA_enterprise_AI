@@ -87,6 +87,8 @@ services:
       - models:/var/cache/huggingface
       - state:/var/lib/nexora
       - ./knowledge_base/raw:/nexora/knowledge_base/raw:ro
+      # Uploaded documents: indexing must see them, or it drops them.
+      - uploads:/nexora/knowledge_base/uploads:ro
     depends_on:
       db:
         condition: service_healthy
@@ -94,6 +96,11 @@ services:
 
   api:
     <<: *backend
+    volumes:
+      - models:/var/cache/huggingface
+      - state:/var/lib/nexora
+      # Documents administrators upload in the app.
+      - uploads:/nexora/knowledge_base/uploads
     depends_on:
       db:
         condition: service_healthy
@@ -137,3 +144,4 @@ volumes:
   db:
   models:
   state:
+  uploads:

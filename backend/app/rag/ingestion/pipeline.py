@@ -20,6 +20,7 @@ import argparse
 import logging
 from dataclasses import dataclass, field
 
+import pymupdf
 from sqlalchemy import text
 
 from app.database.connection import engine as db_engine
@@ -96,6 +97,51 @@ def _delete_documents(source_paths: list[str]) -> None:
         )
 
 
+def _store_document(vector_store, pdf_path, document_hash: str) -> int:
+    """Replace one document's chunks with fresh ones. Returns how many
+    chunks were written; raises if the PDF has no readable text."""
+
+    source_path = relative_source_path(pdf_path)
+    pages, metadata = load_pdf(pdf_path, document_hash)
+    chunks = chunk_document(pages, metadata)
+
+    if not chunks:
+        raise ValueError("no text extracted")
+
+    # Replace the document: delete every old chunk first.
+    _delete_documents([source_path])
+
+    for start in range(0, len(chunks), BATCH_SIZE):
+        batch = chunks[start:start + BATCH_SIZE]
+        vector_store.add_documents(
+            documents=batch,
+            ids=[chunk.metadata["chunk_id"] for chunk in batch],
+        )
+    return len(chunks)
+
+
+def ingest_document(pdf_path) -> dict:
+    """Index one document now (an upload), without touching others.
+
+    Returns {"chunks": n, "pages": n}. Raises ValueError when the PDF
+    has no readable text (a scan, say): nothing is stored then.
+    """
+
+    vector_store = initialize_vector_store()
+    document_hash = document_fingerprint(pdf_path)
+    chunks = _store_document(vector_store, pdf_path, document_hash)
+    with pymupdf.open(pdf_path) as pdf:
+        pages = pdf.page_count
+    return {"chunks": chunks, "pages": pages}
+
+
+def remove_document(source_path: str) -> None:
+    """Delete one document's chunks."""
+
+    initialize_vector_store()
+    _delete_documents([source_path])
+
+
 def run_ingestion_pipeline(rebuild: bool = False) -> IngestionResult:
     logger.info("Starting NEXORA ingestion pipeline (rebuild=%s)", rebuild)
 
@@ -127,31 +173,17 @@ def run_ingestion_pipeline(rebuild: bool = False) -> IngestionResult:
             continue
 
         try:
-            pages, metadata = load_pdf(pdf_path, document_hash)
-            chunks = chunk_document(pages, metadata)
-
-            if not chunks:
-                raise ValueError("no text extracted")
-
-            # Replace the document: delete every old chunk first.
-            _delete_documents([source_path])
-
-            for start in range(0, len(chunks), BATCH_SIZE):
-                batch = chunks[start:start + BATCH_SIZE]
-                vector_store.add_documents(
-                    documents=batch,
-                    ids=[chunk.metadata["chunk_id"] for chunk in batch],
-                )
+            written = _store_document(vector_store, pdf_path, document_hash)
         except Exception:
             logger.exception("Failed to ingest %s", source_path)
             result.failed.append(source_path)
             continue
 
-        result.total_chunks_written += len(chunks)
+        result.total_chunks_written += written
         (result.updated if source_path in stored else result.added).append(
             source_path
         )
-        print(f"Stored {source_path} ({len(chunks)} chunks)", flush=True)
+        print(f"Stored {source_path} ({written} chunks)", flush=True)
 
     current = {relative_source_path(path) for path in pdf_files}
     result.removed = sorted(set(stored) - current)

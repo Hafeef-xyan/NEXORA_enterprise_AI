@@ -69,6 +69,8 @@ class Settings(BaseSettings):
 
     # Safety limits for domain agents and chat requests.
     AGENT_MAX_TOOL_CALLS: int = 8
+    # Largest PDF an administrator may upload for document search.
+    DOCUMENT_UPLOAD_MAX_MB: int = 20
     AGENT_TIMEOUT_SECONDS: float = 240.0
     CHAT_REQUEST_TIMEOUT_SECONDS: float = 600.0
     RAG_REQUEST_TIMEOUT_SECONDS: float = 180.0

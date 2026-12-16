@@ -17,33 +17,49 @@ PROJECT_ROOT = Path(__file__).resolve().parents[4]
 KNOWLEDGE_BASE_PATH = (
     PROJECT_ROOT / "knowledge_base" / "raw"
 )
+# Documents administrators upload in the app: uploads/<folder>/<file>.pdf.
+# Kept apart from the provisioned library in raw/, which a document
+# sync manages and may replace.
+UPLOADS_PATH = PROJECT_ROOT / "knowledge_base" / "uploads"
+UPLOADS_COLLECTION = "uploads"
+
+
+def _pdfs(folder: Path) -> list[Path]:
+    if not folder.exists():
+        return []
+    return [
+        path
+        for path in folder.rglob("*")
+        if path.is_file() and path.suffix.lower() == ".pdf"
+    ]
 
 
 def discover_pdf_files() -> list[Path]:
     """
-    Discover all PDF files recursively inside the raw knowledge base.
+    Discover all PDF files in the library (raw) and the uploads folder.
     """
 
-    if not KNOWLEDGE_BASE_PATH.exists():
+    if not KNOWLEDGE_BASE_PATH.exists() and not UPLOADS_PATH.exists():
         raise FileNotFoundError(
             f"Knowledge base not found: {KNOWLEDGE_BASE_PATH}"
         )
 
-    return sorted(
-        path
-        for path in KNOWLEDGE_BASE_PATH.rglob("*")
-        if path.is_file() and path.suffix.lower() == ".pdf"
-    )
+    return sorted(_pdfs(KNOWLEDGE_BASE_PATH) + _pdfs(UPLOADS_PATH))
 
 
 def relative_source_path(pdf_path: Path) -> str:
+    """'nexora_internal/hr/x.pdf' for the library, 'uploads/hr/x.pdf'
+    for an upload: the collection, then the folder, then the file."""
+
+    if pdf_path.is_relative_to(UPLOADS_PATH):
+        return f"{UPLOADS_COLLECTION}/{pdf_path.relative_to(UPLOADS_PATH).as_posix()}"
     return pdf_path.relative_to(KNOWLEDGE_BASE_PATH).as_posix()
 
 
 def category_for(pdf_path: Path) -> str:
     """Folder under the collection, e.g. nexora_internal/<category>/x.pdf."""
 
-    parts = pdf_path.relative_to(KNOWLEDGE_BASE_PATH).parts
+    parts = relative_source_path(pdf_path).split("/")
     return parts[1] if len(parts) > 2 else "general"
 
 
