@@ -30,7 +30,11 @@ class Settings(BaseSettings):
     GEMINI_API_KEY: str = ""
     OLLAMA_BASE_URL: str = "http://localhost:11434"
 
-    SUPERVISOR_PRIMARY_MODEL: str = "qwen2.5:14b-instruct-q4_K_M"
+    # One model for the supervisor and the agents: a second, larger
+    # model doesn't fit beside it in 8 GB of GPU memory, and swapping
+    # them made answers about 4x slower (measured 2026-12-16: routing
+    # 35.5 s -> 5.0 s a question, 30/30 -> 29/30 on the routing eval).
+    SUPERVISOR_PRIMARY_MODEL: str = "qwen3:8b"
     SUPERVISOR_FALLBACK_MODEL: str = DEFAULT_GEMINI_FALLBACK
 
     SALES_PRIMARY_MODEL: str = "qwen3:8b"
