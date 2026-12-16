@@ -17,7 +17,8 @@ export type Permission =
   | "knowledge:restricted"
   | "pii:read"
   | "data:read"
-  | "audit:read";
+  | "audit:read"
+  | "users:manage";
 
 export function can(user: Pick<UserProfile, "permissions">, permission: Permission): boolean {
   return user.permissions.includes(permission);
@@ -45,6 +46,7 @@ export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
   "pii:read": "See customer and vendor contact details in answers",
   "data:read": "Browse ERP tables in the data browser",
   "audit:read": "Review the audit log, usage, feedback and system health",
+  "users:manage": "Invite people, manage their sign-in, and set their branch access",
 };
 
 /** Known permissions this user holds, in display order. Unknown

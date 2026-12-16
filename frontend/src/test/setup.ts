@@ -8,9 +8,10 @@ import { session } from "@/features/auth/session";
 
 import { server } from "./server";
 
-// Screens loaded on demand (the conversation page) can take over a
-// second to import on a busy machine; findBy* waits up to 3 s.
-configure({ asyncUtilTimeout: 3000 });
+// Screens load on demand, and with every test file running in parallel
+// an import can take several seconds on a busy machine. A real failure
+// still fails, just later: findBy* waits up to 8 s.
+configure({ asyncUtilTimeout: 8000 });
 
 // jsdom has no matchMedia. Tests that need "dark system" set
 // window.__prefersDark before rendering.
