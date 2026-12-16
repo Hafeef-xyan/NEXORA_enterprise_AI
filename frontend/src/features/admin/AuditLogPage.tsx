@@ -41,7 +41,7 @@ import {
   type AuditSearch,
 } from "./audit";
 import { AuditEventDetail, EventStatus } from "./AuditEventDetail";
-import { useAuditEvents } from "./queries";
+import { useAuditEvents, useAuditUsers } from "./queries";
 
 /** Drop unset keys, so the URL carries only the filters in use. */
 function compact(search: AuditSearch): AuditSearch {
@@ -64,10 +64,12 @@ export function AuditLogPage() {
   // A filter change starts a new list: close the side panel with it.
   const setFilter = (changes: Partial<AuditSearch>) => update({ ...changes, event: undefined });
 
-  // Names for the user chip, from events already on screen.
-  const userName = search.user
-    ? (loaded.find((event) => event.user_id === search.user)?.username ?? `User ${search.user}`)
-    : null;
+  const people = useAuditUsers();
+  // A user from a link who isn't in the list (yet) still shows by name.
+  const linkedUser =
+    search.user && !people.data?.some((person) => person.user_id === search.user)
+      ? (loaded.find((event) => event.user_id === search.user)?.username ?? `User ${search.user}`)
+      : null;
 
   return (
     <Page title="Audit log" width="wide">
@@ -140,13 +142,20 @@ export function AuditLogPage() {
           </Select>
         </Field>
 
-        {search.user && (
-          <FilterChip
-            label="User"
-            value={userName!}
-            onRemove={() => setFilter({ user: undefined })}
-          />
-        )}
+        <Field label="User" className="w-52">
+          <Select
+            value={search.user ?? ""}
+            onChange={(event) => setFilter({ user: event.target.value || undefined })}
+          >
+            <option value="">Anyone</option>
+            {linkedUser && <option value={search.user}>{linkedUser}</option>}
+            {(people.data ?? []).map((person) => (
+              <option key={person.user_id} value={person.user_id}>
+                {person.username ?? `User ${person.user_id}`}
+              </option>
+            ))}
+          </Select>
+        </Field>
         {search.resource && (
           <FilterChip
             label="About"

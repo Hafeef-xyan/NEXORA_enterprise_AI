@@ -4,7 +4,6 @@ import { useCallback, useMemo, useSyncExternalStore } from "react";
 
 import { api, unwrap, type Schema } from "@/lib/api/client";
 import type { ApiError } from "@/lib/api/errors";
-import { useNow } from "@/lib/useNow";
 
 import { chatStore } from "./chat-store";
 import { buildThread, storedTurns } from "./thread";
@@ -39,17 +38,9 @@ export function useMessages(conversationId: string) {
   });
 }
 
-/** Seconds until the server accepts another question (after a 429). */
-export function useAskWait(): number {
-  const retryAt = useSyncExternalStore(
-    chatStore.subscribe,
-    chatStore.getRetryAt,
-    chatStore.getRetryAt,
-  );
-  const now = useNow(retryAt !== null);
-  if (retryAt === null) return 0;
-  return Math.max(0, Math.ceil((retryAt - now) / 1000));
-}
+/** Seconds until the server accepts another question (after a 429),
+ * shared with document search and other tabs. */
+export { useAskWait } from "@/lib/ask-wait";
 
 /** Every turn asked in this tab, re-rendering as they stream. */
 export function useLiveTurns(): readonly Turn[] {

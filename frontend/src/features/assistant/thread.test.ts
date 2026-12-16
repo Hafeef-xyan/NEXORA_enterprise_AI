@@ -73,6 +73,56 @@ describe("storedTurns", () => {
   });
 });
 
+describe("storedTurns: what a reopened answer remembers", () => {
+  it("keeps each agent's time, your rating and your contact-details choice", () => {
+    const reply: StoredMessage = {
+      id: "m1",
+      role: "assistant",
+      content: "Ravi: 98765 43210",
+      details: {
+        ...details,
+        agents: ["sales", "finance"],
+        agent_status: { sales: "completed", finance: "failed" },
+        agent_ms: { sales: 9_100 },
+        contact_choice: "shown",
+      },
+      feedback: { rating: "down", comment: "wrong month" },
+    };
+    const [turn] = storedTurns([user("Ravi's phone?"), reply], "c1");
+
+    expect(turn!.lanes.map((lane) => [lane.agent, lane.ms])).toEqual([
+      ["sales", 9_100],
+      // An agent with no stored time shows none.
+      ["finance", undefined],
+    ]);
+    expect(turn!.decision).toBe(true);
+    expect(turn!.feedback).toEqual({ rating: "down", comment: "wrong month" });
+
+    const hidden = storedTurns(
+      [
+        user("Ravi's phone?"),
+        { ...reply, details: { ...reply.details!, contact_choice: "hidden" } },
+      ],
+      "c1",
+    );
+    expect(hidden[0]!.decision).toBe(false);
+  });
+
+  it("reads an answered clarifying question as a question, with no trace", () => {
+    const asked: StoredMessage = {
+      id: "q1",
+      role: "assistant",
+      content: "Which period should I use?",
+      details: { ...details, strategy: "clarification", agents: [], agent_status: {}, sources: [] },
+    };
+    const [turn] = storedTurns([user("Revenue?"), asked, user("January 2017")], "c1");
+
+    expect(turn!.clarifying).toBe(true);
+    expect(turn!.strategy).toBeNull();
+    expect(turn!.answer!.needs_clarification).toBe(true);
+  });
+});
+
 describe("buildThread", () => {
   const stored = storedTurns(
     [

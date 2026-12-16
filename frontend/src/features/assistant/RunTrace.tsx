@@ -84,7 +84,7 @@ function contactStep(turn: Turn): { icon: ReactNode; text: string } | null {
 /**
  * How one answer was made: the plan, each agent's status and time, the
  * writing step, and the documents cited. Fed by the stream while the
- * turn runs; reopened answers show the stored statuses, without times.
+ * turn runs; reopened answers show the stored statuses and times.
  */
 export function RunTrace({ turn, className }: { turn: Turn; className?: string }) {
   const headingId = useId();

@@ -1,5 +1,5 @@
 import { screen, waitFor, within } from "@testing-library/react";
-import { http } from "msw";
+import { http, HttpResponse } from "msw";
 
 import { axeViolations } from "@/test/axe";
 import { auditEvent, fakeAdmin } from "@/test/fake-admin";
@@ -135,13 +135,43 @@ describe("audit log", () => {
 
     await waitFor(() => expect(router.state.location.search).toEqual({ user: "1" }));
     expect(calls.audit.at(-1)!.searchParams.get("user_id")).toBe("1");
-    expect(
-      await screen.findByText("vikram.shetty.1", { selector: ".font-medium" }),
-    ).toBeInTheDocument();
+    // The user picker shows them, though the list of people is empty.
+    const picker = screen.getByRole("combobox", { name: "User" });
+    await waitFor(() =>
+      expect(within(picker).getByRole("option", { selected: true })).toHaveTextContent(
+        "vikram.shetty.1",
+      ),
+    );
     expect(within(await table()).getAllByRole("row")).toHaveLength(4);
 
-    await user.click(screen.getByRole("button", { name: "Remove the user filter" }));
+    await user.selectOptions(picker, "Anyone");
     await waitFor(() => expect(router.state.location.search).toEqual({}));
+  });
+
+  it("picks a user from everyone in the log", async () => {
+    fakeBackend({ signedInAs: userWithRole("admin") });
+    const calls = fakeAdmin({ events: TURN });
+    server.use(
+      http.get("*/api/v1/admin/audit/users", () =>
+        HttpResponse.json([
+          { user_id: "7", username: "nikhil.nair.7", last_seen: "2026-12-14T10:00:00Z" },
+          { user_id: "1", username: "vikram.shetty.1", last_seen: "2026-12-13T10:00:00Z" },
+        ]),
+      ),
+    );
+    const { user, router } = renderApp("/admin/audit");
+
+    const picker = await screen.findByRole("combobox", { name: "User" });
+    await screen.findByRole("option", { name: "nikhil.nair.7" });
+    expect(
+      within(picker)
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(["Anyone", "nikhil.nair.7", "vikram.shetty.1"]);
+
+    await user.selectOptions(picker, "vikram.shetty.1");
+    await waitFor(() => expect(router.state.location.search).toEqual({ user: "1" }));
+    expect(calls.audit.at(-1)!.searchParams.get("user_id")).toBe("1");
   });
 
   it("says so when the log can’t load, and tries again", async () => {

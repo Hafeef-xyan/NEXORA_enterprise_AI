@@ -5,8 +5,8 @@ import { Button, IconButton, Textarea, useToast } from "@/ui";
 
 import { useSendFeedback, type Rating } from "./queries";
 
-// Ratings given in this tab, so they survive re-renders and navigation.
-// The API has no "my ratings" endpoint, so a reload starts blank.
+// Ratings given in this tab, so they show before the conversation is
+// read again. A reopened conversation brings the stored rating.
 const given = new Map<string, Rating>();
 
 /** Rate one stored answer. "Not helpful" asks what was wrong; rating
@@ -14,14 +14,17 @@ const given = new Map<string, Rating>();
 export function Feedback({
   conversationId,
   messageId,
+  stored = null,
 }: {
   conversationId: string;
   messageId: string;
+  /** The person's rating as stored, from the reopened conversation. */
+  stored?: Rating | null;
 }) {
   const toast = useToast();
   const send = useSendFeedback();
   const commentId = useId();
-  const [rating, setRating] = useState<Rating | null>(() => given.get(messageId) ?? null);
+  const [rating, setRating] = useState<Rating | null>(() => given.get(messageId) ?? stored);
   const [asking, setAsking] = useState(false);
   const [comment, setComment] = useState("");
 

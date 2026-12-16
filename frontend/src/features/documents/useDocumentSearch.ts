@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api, unwrap } from "@/lib/api/client";
 import { isAbortError, toApiError, type ApiError } from "@/lib/api/errors";
-import { useCountdown } from "@/lib/useCountdown";
+import { useAskWait, waitFor } from "@/lib/ask-wait";
 
 import { toSearchResult, type SearchResult } from "./result";
 
@@ -22,8 +22,8 @@ const LAST_SEARCH = ["documents", "last-search"] as const;
 /**
  * One document search at a time: asking again or leaving the screen
  * stops the one running. The search is not stored on the server, so it
- * is not retried by itself; a rate limit starts a countdown from the
- * server's Retry-After.
+ * is not retried by itself. A rate limit starts the wait shared with
+ * the assistant and other tabs (the server's limit is shared too).
  */
 export function useDocumentSearch() {
   const queryClient = useQueryClient();
@@ -31,7 +31,7 @@ export function useDocumentSearch() {
     () => queryClient.getQueryData<SearchState>(LAST_SEARCH) ?? { status: "idle" },
   );
   const running = useRef<AbortController | null>(null);
-  const { secondsLeft, start: startWait } = useCountdown();
+  const waitSeconds = useAskWait();
 
   useEffect(() => () => running.current?.abort(), []);
 
@@ -59,13 +59,13 @@ export function useDocumentSearch() {
         // Stopped, replaced by a newer search, or the screen was left.
         if (controller.signal.aborted || isAbortError(error)) return;
         const failure = toApiError(error);
-        if (failure.code === "rate_limited") startWait(failure.retryAfterSeconds ?? 5);
+        if (failure.code === "rate_limited") waitFor(failure.retryAfterSeconds ?? 5);
         setState({ status: "failed", query, error: failure });
       } finally {
         if (running.current === controller) running.current = null;
       }
     },
-    [queryClient, startWait],
+    [queryClient],
   );
 
   const stop = useCallback(() => {
@@ -76,5 +76,5 @@ export function useDocumentSearch() {
     );
   }, []);
 
-  return { state, search, stop, waitSeconds: secondsLeft };
+  return { state, search, stop, waitSeconds };
 }

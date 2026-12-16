@@ -1,4 +1,5 @@
 import { isAbortError, toApiError, type ApiError } from "@/lib/api/errors";
+import { clearWait, waitFor } from "@/lib/ask-wait";
 
 import { chatStream } from "./stream";
 import { isSettled, newTurn, turnReducer, type Turn, type TurnAction } from "./turn";
@@ -44,15 +45,11 @@ const CLOSED_EARLY = {
  */
 export class ChatStore {
   private turns: readonly Turn[] = [];
-  /** Epoch ms before which the server will refuse another question. */
-  private retryAt: number | null = null;
   private readonly listeners = new Set<() => void>();
   private readonly controllers = new Map<string, AbortController>();
   private count = 0;
 
   getTurns = (): readonly Turn[] => this.turns;
-
-  getRetryAt = (): number | null => this.retryAt;
 
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
@@ -114,7 +111,7 @@ export class ChatStore {
     for (const controller of this.controllers.values()) controller.abort();
     this.controllers.clear();
     this.turns = [];
-    this.retryAt = null;
+    clearWait();
     this.notify();
   }
 
@@ -160,7 +157,7 @@ export class ChatStore {
     this.controllers.delete(id);
     this.turns = this.turns.filter((turn) => turn.id !== id);
     if (error.code === "rate_limited" && error.retryAfterSeconds) {
-      this.retryAt = Date.now() + error.retryAfterSeconds * 1000;
+      waitFor(error.retryAfterSeconds);
     }
     this.notify();
     onRejected(error);

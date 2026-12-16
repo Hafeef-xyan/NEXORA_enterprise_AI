@@ -1,3 +1,4 @@
+import { readableFolders } from "@/test/fake-backend";
 import { userWithRole } from "@/test/fixtures";
 
 import { folderAccess, folderLabel, searchExamples } from "./folders";
@@ -82,7 +83,7 @@ describe("citesSources", () => {
 
 describe("folders", () => {
   it("covers the company-wide folders for HR and leaves the department ones out", () => {
-    const { readable, withheld } = folderAccess(userWithRole("hr"));
+    const { readable, withheld } = folderAccess(readableFolders(userWithRole("hr").permissions));
     expect(readable.map((folder) => folder.label)).toEqual([
       "Company",
       "Employee handbook",
@@ -98,7 +99,7 @@ describe("folders", () => {
   });
 
   it("adds a department's procedures for those who read its data", () => {
-    const { readable, withheld } = folderAccess(userWithRole("sales"));
+    const { readable, withheld } = folderAccess(readableFolders(userWithRole("sales").permissions));
     expect(readable.map((folder) => folder.id)).toEqual([
       "company",
       "employee_handbook",
@@ -108,21 +109,21 @@ describe("folders", () => {
       "inventory",
     ]);
     expect(withheld.map((folder) => folder.id)).toEqual(["finance", "procurement"]);
-    expect(folderAccess(userWithRole("admin")).withheld).toEqual([]);
+    expect(folderAccess(readableFolders(userWithRole("admin").permissions)).withheld).toEqual([]);
   });
 
   it("offers questions from the person's own folders, departments first", () => {
-    expect(searchExamples(userWithRole("hr"))).toEqual([
+    expect(searchExamples(readableFolders(userWithRole("hr").permissions))).toEqual([
       "How many remote-working days can employees request per week?",
       "Within how many working days must expense claims be submitted?",
       "How many days of annual leave do employees get?",
       "What should employees avoid when choosing a password?",
     ]);
-    expect(searchExamples(userWithRole("sales")).slice(0, 2)).toEqual([
+    expect(searchExamples(readableFolders(userWithRole("sales").permissions)).slice(0, 2)).toEqual([
       "What is the procedure for customer refunds?",
       "What should staff do when goods arrive damaged?",
     ]);
-    expect(searchExamples(userWithRole("hr", { permissions: [] }))).toEqual([]);
+    expect(searchExamples([])).toEqual([]);
   });
 
   it("names folders as people call them, including ones added later", () => {

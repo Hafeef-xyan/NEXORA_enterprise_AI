@@ -22,6 +22,7 @@ export const adminKeys = {
   request: (requestId: string) => ["admin", "audit", "request", requestId] as const,
   feedback: (rating: FeedbackRating | undefined) => ["admin", "feedback", rating ?? "all"] as const,
   raters: ["admin", "feedback", "raters"] as const,
+  auditUsers: ["admin", "audit", "users"] as const,
   turn: (feedbackId: number) => ["admin", "feedback", feedbackId, "turn"] as const,
   usage: (range: RangeKey, from: string) => ["admin", "usage", range, from] as const,
   readiness: ["admin", "health", "ready"] as const,
@@ -138,6 +139,16 @@ export function useUsageSource(range: RangeKey) {
 }
 
 export type Rater = Pick<AuditEvent, "username" | "role">;
+
+/** Everyone with events in the audit log, most recently active first:
+ * the choices for the audit log's user filter. */
+export function useAuditUsers() {
+  return useQuery({
+    queryKey: adminKeys.auditUsers,
+    queryFn: ({ signal }) => unwrap(api.GET("/api/v1/admin/audit/users", { signal })),
+    staleTime: 60_000,
+  });
+}
 
 /**
  * Who rated: the feedback API gives user ids only, and every rating
