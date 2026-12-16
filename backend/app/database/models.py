@@ -96,7 +96,9 @@ class UserCredential(Base):
         primary_key=True,
         autoincrement=False,
     )
-    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    # NULL until a password is set (an account that signs in only
+    # through an outside identity, app_user_identities).
+    password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
     is_active: Mapped[bool] = mapped_column(
         Boolean,
         nullable=False,
@@ -401,3 +403,64 @@ class UserBranch(Base):
     # ERP users.id and branches.id.
     user_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
     branch_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+
+
+class AuthLink(Base):
+    """A single-use link sent by email: password reset or invitation.
+
+    Only the SHA-256 of the token is stored. A link is spent once used,
+    and sending a new one for the same purpose cancels the earlier one.
+    """
+
+    __tablename__ = "app_auth_links"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    # ERP users.id.
+    user_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    # password_reset or invite.
+    purpose: Mapped[str] = mapped_column(String(32), nullable=False)
+    token_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=_utcnow,
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    # Set when used, or when a newer link replaced it.
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # users.id of the administrator who sent it; NULL when the user asked.
+    created_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+    __table_args__ = (
+        CheckConstraint(
+            "purpose IN ('password_reset', 'invite')",
+            name="ck_app_auth_links_purpose",
+        ),
+    )
+
+
+class UserIdentity(Base):
+    """A user's identity at an outside sign-in provider (future SSO).
+
+    provider is e.g. "entra" or "google"; subject is that provider's
+    stable id for the person. No provider is configured yet.
+    """
+
+    __tablename__ = "app_user_identities"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    # ERP users.id.
+    user_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    provider: Mapped[str] = mapped_column(String(32), nullable=False)
+    subject: Mapped[str] = mapped_column(String(255), nullable=False)
+    email: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=_utcnow,
+    )
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    __table_args__ = (
+        UniqueConstraint("provider", "subject", name="uq_app_user_identities_provider_subject"),
+    )

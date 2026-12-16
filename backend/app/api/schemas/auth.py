@@ -60,6 +60,33 @@ class ChangePasswordRequest(BaseModel):
     new_password: str = Field(min_length=1, max_length=256)
 
 
+class ForgotPasswordRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=255)
+
+
+class ForgotPasswordResponse(BaseModel):
+    detail: str
+
+
+class PasswordLinkRequest(BaseModel):
+    # From the link's #token=... fragment.
+    token: str = Field(min_length=16, max_length=256)
+
+
+class PasswordLink(BaseModel):
+    """What a valid link is for, so the page can greet the person."""
+
+    # password_reset or invite
+    purpose: str
+    username: str
+    email: str
+    expires_at: datetime
+
+
+class UsePasswordLinkRequest(PasswordLinkRequest):
+    new_password: str = Field(min_length=1, max_length=256)
+
+
 class AuditEvent(BaseModel):
     id: int
     created_at: datetime

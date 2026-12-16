@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
 from fastapi.security import OAuth2PasswordRequestForm
 
 from app.api.deps import client_ip, get_current_user
@@ -6,17 +6,22 @@ from app.api.schemas.auth import (
     BranchAccess,
     BranchRef,
     ChangePasswordRequest,
+    ForgotPasswordRequest,
+    ForgotPasswordResponse,
+    PasswordLink,
+    PasswordLinkRequest,
+    UsePasswordLinkRequest,
     LogoutAllResponse,
     RefreshRequest,
     TokenResponse,
     UserProfile,
 )
-from app.auth import service
+from app.auth import links, service
 from app.auth.branch_access import LEVEL_LABELS, REGIONAL_MANAGER, branch_refs, region_name
 from app.auth.context import UserContext
 from app.core.config import settings
 from app.database.connection import SessionLocal
-from app.auth.throttle import login_throttle
+from app.auth.throttle import login_throttle, reset_account_throttle, reset_ip_throttle
 from app.services import audit_service
 
 
@@ -230,4 +235,85 @@ def change_password(
             detail=str(exc),
         )
 
+    return Response(status_code=204)
+
+
+FORGOT_PASSWORD_REPLY = (
+    "If that email belongs to a NEXORA account, a link to reset the password is on its way. "
+    "It works once, for {minutes} minutes."
+)
+
+
+@router.post("/forgot-password", status_code=202, response_model=ForgotPasswordResponse)
+def forgot_password(body: ForgotPasswordRequest, request: Request, background: BackgroundTasks):
+    """Email a single-use password reset link.
+
+    The reply is the same whether or not the email belongs to an
+    account, and the work happens after the reply, so neither the
+    answer nor its timing reveals which emails exist. Requests over the
+    per-IP or per-email limit are dropped (still answered the same) and
+    audited.
+    """
+
+    ip_address = client_ip(request)
+    email = body.email.strip().lower()
+    reply = ForgotPasswordResponse(
+        detail=FORGOT_PASSWORD_REPLY.format(minutes=settings.PASSWORD_RESET_EXPIRE_MINUTES)
+    )
+
+    if reset_ip_throttle.retry_after(ip_address) or reset_account_throttle.retry_after(email):
+        audit_service.record_event(
+            action="password_reset_requested",
+            status=audit_service.DENIED,
+            username=email[:255],
+            detail={"emailed": False, "reason": "too many reset requests"},
+            ip_address=ip_address,
+        )
+        return reply
+
+    reset_ip_throttle.record_failure(ip_address)
+    reset_account_throttle.record_failure(email)
+    background.add_task(links.request_password_reset, email, ip_address)
+    return reply
+
+
+@router.post(
+    "/password-link",
+    response_model=PasswordLink,
+    responses={410: {"description": "The link has expired, was used, or never existed."}},
+)
+def inspect_password_link(body: PasswordLinkRequest):
+    """What a reset or invitation link is for, before choosing a password."""
+
+    try:
+        info = links.inspect(body.token)
+    except links.LinkError as exc:
+        raise HTTPException(status_code=status.HTTP_410_GONE, detail=str(exc))
+    return PasswordLink(
+        purpose=info.purpose,
+        username=info.username,
+        email=info.email,
+        expires_at=info.expires_at,
+    )
+
+
+@router.post(
+    "/password-link/use",
+    status_code=204,
+    responses={410: {"description": "The link has expired, was used, or never existed."}},
+)
+def use_password_link(body: UsePasswordLinkRequest, request: Request):
+    """Choose a password through a reset or invitation link.
+
+    Spends the link (and any other open link of the account), unlocks
+    the account, and ends every session. Then sign in with the new
+    password.
+    """
+
+    try:
+        links.use(body.token, body.new_password, ip_address=client_ip(request))
+    except links.LinkError as exc:
+        raise HTTPException(status_code=status.HTTP_410_GONE, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
     return Response(status_code=204)
