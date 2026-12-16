@@ -4,7 +4,7 @@ import { http, HttpResponse } from "msw";
 import { axeViolations } from "@/test/axe";
 import { fakeAdmin } from "@/test/fake-admin";
 import { fakeBackend } from "@/test/fake-backend";
-import { ROLES, userWithRole, type Role } from "@/test/fixtures";
+import { KOCHI, ROLES, userWithRole, type Role } from "@/test/fixtures";
 import { renderApp } from "@/test/render-app";
 import { server } from "@/test/server";
 
@@ -85,6 +85,39 @@ describe("the shell", () => {
       await screen.findByRole("heading", { name: "Audit log isn’t available for your role" }),
     ).toBeInTheDocument();
     expect(screen.getByText(/The Finance role doesn’t include it/)).toBeInTheDocument();
+  });
+
+  it("hides screens that mix every branch from an admin limited to some", async () => {
+    const limited = userWithRole("admin", {
+      access: {
+        level: "branch_manager",
+        level_label: "Branch Manager",
+        all_branches: false,
+        branches: [KOCHI],
+      },
+    });
+    fakeBackend({ signedInAs: limited });
+    renderApp("/");
+
+    expect(await mainNavLinks()).toEqual([...ALL_USERS, "System health"]);
+  });
+
+  it("explains a blocked every-branch screen by branch, not by role", async () => {
+    const limited = userWithRole("admin", {
+      access: {
+        level: "branch_manager",
+        level_label: "Branch Manager",
+        all_branches: false,
+        branches: [KOCHI],
+      },
+    });
+    fakeBackend({ signedInAs: limited });
+    renderApp("/admin/audit");
+
+    expect(
+      await screen.findByRole("heading", { name: "Audit log needs access to every branch" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/your access covers Kochi Main Branch/)).toBeInTheDocument();
   });
 
   it("shows a not-found page inside the shell", async () => {

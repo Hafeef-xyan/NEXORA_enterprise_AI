@@ -23,6 +23,7 @@ import {
 } from "@/ui";
 
 import { chatStore } from "./chat-store";
+import { ScopeNote } from "./ScopeNote";
 import { Composer, type ComposerHandle } from "./Composer";
 import { ComposerNotice } from "./ComposerNotice";
 import {
@@ -195,6 +196,7 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
               placeholder={replyExpected ? "Your reply…" : undefined}
               autoFocus
             />
+            <ScopeNote />
           </div>
         </div>
       </div>
