@@ -1,7 +1,7 @@
-import { Check, LogOut, MapPin } from "lucide-react";
+import { Check, LogOut, MapPin, Minus } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 
-import { branchName, levelSummary } from "@/features/auth/branch-scope";
+import { branchName, heldBack, levelSummary } from "@/features/auth/branch-scope";
 import { describedPermissions, roleLabel } from "@/features/auth/permissions";
 import { session } from "@/features/auth/session";
 import { useUser } from "@/features/auth/useSession";
@@ -49,7 +49,9 @@ export function AccountPage() {
             <Row label="Branch">
               {user.branch_id === null
                 ? "Not set"
-                : (branchName(user.access, user.branch_id) ?? `Branch ${user.branch_id}`)}
+                : (user.branch?.name ??
+                  branchName(user.access, user.branch_id) ??
+                  `Branch ${user.branch_id}`)}
             </Row>
           </dl>
         </Section>
@@ -62,17 +64,32 @@ export function AccountPage() {
             <p className="text-ui text-ink-2">Your account has no permissions yet.</p>
           ) : (
             <ul className="flex flex-col gap-3">
-              {permissions.map(({ permission, description }) => (
-                <li key={permission} className="flex gap-2.5 text-ui text-ink">
-                  <Check aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-brand" />
-                  <span>
-                    {description}{" "}
-                    <span className="font-mono text-caption whitespace-nowrap text-ink-3">
-                      {permission}
+              {permissions.map(({ permission, description }) => {
+                const limited = heldBack(user.access, permission);
+                return (
+                  <li
+                    key={permission}
+                    className={`flex gap-2.5 text-ui ${limited ? "text-ink-2" : "text-ink"}`}
+                  >
+                    {limited ? (
+                      <Minus aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-ink-3" />
+                    ) : (
+                      <Check aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-brand" />
+                    )}
+                    <span>
+                      {description}{" "}
+                      <span className="font-mono text-caption whitespace-nowrap text-ink-3">
+                        {permission}
+                      </span>
+                      {limited && (
+                        <span className="block text-label text-ink-3">
+                          Needs access to every branch, so it’s off for you.
+                        </span>
+                      )}
                     </span>
-                  </span>
-                </li>
-              ))}
+                  </li>
+                );
+              })}
             </ul>
           )}
         </Section>

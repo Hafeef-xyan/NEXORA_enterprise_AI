@@ -1,21 +1,24 @@
-const SIGN_OUT_REASONS = [
+const SIGN_IN_REASONS = [
   "signed-out",
   "signed-out-everywhere",
   "session-ended",
   "password-changed",
+  // A password chosen through a reset or invitation link.
+  "password-set",
 ] as const;
 
-export type SignOutReason = (typeof SIGN_OUT_REASONS)[number];
+/** Why the sign-in page opened: a session ended, or a password was set. */
+export type SignInReason = (typeof SIGN_IN_REASONS)[number];
 
 export interface SignInSearch {
   /** Where to go after signing in; checked by safeRedirect(). */
   redirect?: string;
-  /** Why the last session ended, for the notice above the form. */
-  reason?: SignOutReason;
+  /** Why the page opened, for the notice above the form. */
+  reason?: SignInReason;
 }
 
-function isReason(value: unknown): value is SignOutReason {
-  return (SIGN_OUT_REASONS as readonly unknown[]).includes(value);
+function isReason(value: unknown): value is SignInReason {
+  return (SIGN_IN_REASONS as readonly unknown[]).includes(value);
 }
 
 /**

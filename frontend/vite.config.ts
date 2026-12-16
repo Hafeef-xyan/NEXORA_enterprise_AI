@@ -46,5 +46,7 @@ export default defineConfig({
     setupFiles: ["./src/test/setup.ts"],
     css: true,
     restoreMocks: true,
+    // Room for a few findBy* waits in one test (see src/test/setup.ts).
+    testTimeout: 30_000,
   },
 });
