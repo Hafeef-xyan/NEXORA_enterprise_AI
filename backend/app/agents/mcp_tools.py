@@ -41,6 +41,7 @@ SALES_TOOL_NAMES = set(DOMAIN_TOOL_NAMES["sales"])
 FINANCE_TOOL_NAMES = set(DOMAIN_TOOL_NAMES["finance"])
 OPERATIONS_TOOL_NAMES = set(DOMAIN_TOOL_NAMES["operations"])
 INVENTORY_TOOL_NAMES = set(DOMAIN_TOOL_NAMES["inventory"])
+HR_TOOL_NAMES = set(DOMAIN_TOOL_NAMES["hr"])
 
 _PRIMITIVE_TYPES: dict[str, Any] = {
     "string": str,

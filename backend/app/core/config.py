@@ -45,6 +45,9 @@ class Settings(BaseSettings):
     INVENTORY_PRIMARY_MODEL: str = "qwen3:8b"
     INVENTORY_FALLBACK_MODEL: str = DEFAULT_GEMINI_FALLBACK
 
+    HR_PRIMARY_MODEL: str = "qwen3:8b"
+    HR_FALLBACK_MODEL: str = DEFAULT_GEMINI_FALLBACK
+
     RAG_GENERATION_LLM: str = "qwen3:8b"
     # Grades RAG answers in the evaluation only (LLM-as-judge). A
     # different, larger model than the one that wrote the answers.

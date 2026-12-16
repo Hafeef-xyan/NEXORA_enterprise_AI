@@ -41,6 +41,10 @@ _ROLE_SETTINGS = {
         settings.INVENTORY_PRIMARY_MODEL,
         settings.INVENTORY_FALLBACK_MODEL,
     ),
+    "hr": (
+        settings.HR_PRIMARY_MODEL,
+        settings.HR_FALLBACK_MODEL,
+    ),
     "rag": (
         settings.RAG_GENERATION_LLM,
         settings.RAG_FALLBACK_MODEL,

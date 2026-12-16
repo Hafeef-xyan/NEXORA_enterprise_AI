@@ -150,7 +150,7 @@ describe("usage", () => {
       within(rows.at(-1)!)
         .getAllByRole("cell")
         .map((cell) => cell.textContent),
-    ).toEqual([formatWeekday(today), "1", "1", "0", "1", "1", "0", "0", "0"]);
+    ).toEqual([formatWeekday(today), "1", "1", "0", "1", "1", "0", "0", "0", "0"]);
     expect(within(card("Turns per day")).queryByRole("group")).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Show chart: Turns per day" }));

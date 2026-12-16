@@ -3,7 +3,7 @@
 Two independent checks decide what a user can read:
 
 - Their ERP role gives domain permissions (app/auth/rbac.py): which
-  kinds of data (sales, finance, operations, inventory, documents).
+  kinds of data (sales, finance, operations, inventory, HR, documents).
 - Their access level gives a branch scope (this module): which
   branches' records within those domains.
 

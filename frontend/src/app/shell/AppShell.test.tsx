@@ -25,14 +25,14 @@ const ADMIN = [
 const EXPECTED: Record<Role, { nav: string[]; agents: string[] }> = {
   admin: {
     nav: [...ALL_USERS, ...ADMIN],
-    agents: ["Sales", "Finance", "Operations", "Inventory", "Documents"],
+    agents: ["Sales", "Finance", "Operations", "Inventory", "HR", "Documents"],
   },
   sales: { nav: ALL_USERS, agents: ["Sales", "Inventory", "Documents"] },
   fin: { nav: ALL_USERS, agents: ["Sales", "Finance", "Documents"] },
   ops: { nav: ALL_USERS, agents: ["Operations", "Inventory", "Documents"] },
   buyer: { nav: ALL_USERS, agents: ["Operations", "Inventory", "Documents"] },
   cs: { nav: ALL_USERS, agents: ["Sales", "Documents"] },
-  hr: { nav: ALL_USERS, agents: ["Documents"] },
+  hr: { nav: ALL_USERS, agents: ["HR", "Documents"] },
 };
 
 async function mainNavLinks() {

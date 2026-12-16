@@ -21,6 +21,8 @@ SALES_READ = "sales:read"
 FINANCE_READ = "finance:read"
 OPERATIONS_READ = "operations:read"
 INVENTORY_READ = "inventory:read"
+# Headcount, payroll, attendance and hiring: salaries included.
+HR_READ = "hr:read"
 
 # Company documents through RAG. knowledge:read opens the knowledge
 # agent and company-wide documents; department documents also need
@@ -46,6 +48,7 @@ ALL_PERMISSIONS = frozenset(
         FINANCE_READ,
         OPERATIONS_READ,
         INVENTORY_READ,
+        HR_READ,
         KNOWLEDGE_READ,
         KNOWLEDGE_RESTRICTED,
         PII_READ,
@@ -73,8 +76,8 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
     ),
     # Customer service: order lookups and customer contacts.
     "cs": frozenset({SALES_READ, KNOWLEDGE_READ, PII_READ}),
-    # HR: company documents only (no HR data agent yet).
-    "hr": frozenset({KNOWLEDGE_READ}),
+    # HR: their people data (salaries included) and company documents.
+    "hr": frozenset({HR_READ, KNOWLEDGE_READ}),
 }
 
 

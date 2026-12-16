@@ -44,6 +44,13 @@ export const CAPABILITIES: Record<AgentId, Capability> = {
       "Show the available stock in the Kochi warehouse.",
     ],
   },
+  hr: {
+    scope: "Headcount, payroll, attendance and hiring",
+    examples: [
+      "How many employees work in each branch?",
+      "What was the total payroll for March 2017?",
+    ],
+  },
   knowledge: {
     scope: "Company policies and procedures",
     examples: [
@@ -63,6 +70,11 @@ const COMBINED: readonly { agents: readonly AgentId[]; question: string }[] = [
   {
     agents: ["sales", "finance"],
     question: "Compare sales revenue and invoiced amounts for January 2017.",
+  },
+  {
+    agents: ["knowledge", "hr"],
+    question:
+      "What is the attendance policy, and how many late arrivals were there across all branches in February 2017?",
   },
   {
     agents: ["knowledge", "sales"],

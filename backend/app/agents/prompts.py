@@ -148,6 +148,26 @@ _DOMAINS: dict[str, dict[str, str]] = {
             "available and report it as current stock."
         ),
     },
+    "hr": {
+        "title": "HR",
+        "responsibility": (
+            "People data: headcount by branch and department, payroll "
+            "(gross and net salary, deductions), attendance (hours "
+            "worked, late arrivals), hiring, and one employee's record."
+        ),
+        "notes": (
+            "- Salaries are confidential. Report only what the task asks "
+            "for; give totals and averages unless one person's record is "
+            "asked for.\n"
+            "- Payroll covers payslips whose pay period ends in the range, "
+            "and attendance states its late rule: say both when "
+            "reporting them.\n"
+            "- If several employees match a name, list them and ask which "
+            "one is meant. Never guess.\n"
+            "- Leave, attendance and HR policies (what the rules are) come "
+            "from company documents, not from these tools."
+        ),
+    },
 }
 
 
