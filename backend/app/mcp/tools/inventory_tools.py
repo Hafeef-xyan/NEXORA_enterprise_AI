@@ -8,6 +8,7 @@ from app.mcp.tools.common import (
     parse_date,
     validate_date_range,
 )
+from app.mcp.scope import current_scope
 from app.services import inventory_service
 
 
@@ -29,6 +30,7 @@ def register_inventory_tools(mcp: MCPServer) -> None:
             raise ValueError("branch_name cannot be empty")
 
         return inventory_service.get_inventory_summary(
+            scope=current_scope(),
             branch_name=branch_name.strip() if branch_name else None
         )
 
@@ -53,6 +55,7 @@ def register_inventory_tools(mcp: MCPServer) -> None:
             )
 
         return inventory_service.get_product_stock(
+            scope=current_scope(),
             product_name=product_name.strip(),
         )
 
@@ -77,6 +80,7 @@ def register_inventory_tools(mcp: MCPServer) -> None:
             raise ValueError("limit must be between 1 and 500")
 
         return inventory_service.get_warehouse_stock(
+            scope=current_scope(),
             warehouse_name=warehouse_name.strip(),
             limit=limit,
         )
@@ -116,6 +120,7 @@ def register_inventory_tools(mcp: MCPServer) -> None:
             raise ValueError("limit must be between 1 and 500")
 
         return inventory_service.get_inventory_transaction_history(
+            scope=current_scope(),
             start_date=start_date,
             end_date=end_date,
             product_name=product_name.strip(),
@@ -153,6 +158,7 @@ def register_inventory_tools(mcp: MCPServer) -> None:
             raise ValueError("warehouse_id must be positive")
 
         return inventory_service.get_inventory_movement_summary(
+            scope=current_scope(),
             start_date=parsed_start,
             end_date=parsed_end,
             product_id=product_id,

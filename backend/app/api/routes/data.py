@@ -24,7 +24,9 @@ _RESOURCE_MAX = 255
 # Raw table browser: administrators only (data:read). It returns rows
 # without field masking, so it is never open to regular roles.
 # One shared dependency, so FastAPI runs the check once per request.
-require_data_read = require_permission(DATA_READ)
+# Raw tables mix every branch's rows, so they need access to all
+# branches as well as data:read.
+require_data_read = require_permission(DATA_READ, all_branches=True)
 
 router = APIRouter(
     prefix="/data",

@@ -12,13 +12,34 @@ from datetime import date
 import pytest
 from sqlalchemy import text
 
+from functools import partial
+from types import SimpleNamespace
+
+from app.auth.branch_access import BranchScope
 from app.database.connection import engine
 from app.services import (
-    finance_service,
-    inventory_service,
-    operations_service,
-    sales_service,
+    finance_service as _finance,
+    inventory_service as _inventory,
+    operations_service as _operations,
+    sales_service as _sales,
 )
+
+
+def _unscoped(module):
+    """The service with every branch in scope: these tests check the
+    numbers themselves (branch scoping: test_branch_access.py)."""
+
+    return SimpleNamespace(**{
+        name: partial(fn, scope=BranchScope.all())
+        for name, fn in vars(module).items()
+        if callable(fn) and not name.startswith("_") and getattr(fn, "__module__", None) == module.__name__
+    })
+
+
+finance_service = _unscoped(_finance)
+inventory_service = _unscoped(_inventory)
+operations_service = _unscoped(_operations)
+sales_service = _unscoped(_sales)
 
 
 pytestmark = pytest.mark.db

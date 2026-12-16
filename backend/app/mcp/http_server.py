@@ -40,7 +40,9 @@ from app.auth import service as auth_service
 from app.auth.context import UserContext
 from app.auth.rbac import KNOWLEDGE_READ, PII_READ, domain_permission
 from app.core.config import settings
-from app.mcp.policy import ACCESS_DENIED_MESSAGE, TOOL_DOMAINS, mask_pii
+from app.auth.branch_access import BranchScope
+from app.mcp.policy import ACCESS_DENIED_MESSAGE, TOOL_DOMAINS, is_access_denial, mask_pii
+from app.mcp.scope import run_in_scope
 from app.mcp.tools.finance_tools import register_finance_tools
 from app.mcp.tools.inventory_tools import register_inventory_tools
 from app.mcp.tools.operations_tools import register_operations_tools
@@ -111,14 +113,28 @@ async def _guarded_call(
         )
         raise ToolError(ACCESS_DENIED_MESSAGE)
 
+    try:
+        scope = BranchScope.from_claim(user.get("branch_scope"))
+    except ValueError:
+        await audit_service.audit_event(
+            action="tool_call",
+            status=audit_service.DENIED,
+            user=user,
+            resource=tool_name,
+            detail={**detail, "reason": "no branch scope"},
+        )
+        raise ToolError(ACCESS_DENIED_MESSAGE) from None
+
+    detail["branch_scope"] = scope.to_claim()
     started = time.perf_counter()
     try:
-        # The tools are blocking database code.
-        value = await asyncio.to_thread(functools.partial(fn, **arguments))
+        # The tools are blocking database code; the scope is set in the
+        # worker thread that runs them.
+        value = await asyncio.to_thread(functools.partial(run_in_scope, scope, fn, **arguments))
     except Exception as exc:
         await audit_service.audit_event(
             action="tool_call",
-            status=audit_service.FAILURE,
+            status=audit_service.DENIED if is_access_denial(exc) else audit_service.FAILURE,
             user=user,
             resource=tool_name,
             detail={**detail, "error": f"{type(exc).__name__}: {exc}"},

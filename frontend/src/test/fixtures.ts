@@ -34,6 +34,18 @@ export const ROLES = Object.keys(ROLE_PERMISSIONS) as Role[];
 // A test password for the fake backend only.
 export const TEST_PASSWORD = "test-password-123";
 
+/** The seed ERP's branches. */
+const KOCHI = { id: 1, name: "Kochi Main Branch" };
+
+export const BRANCHES = [
+  KOCHI,
+  { id: 2, name: "Kozhikode Branch" },
+  { id: 3, name: "Bengaluru Branch" },
+  { id: 4, name: "Chennai Branch" },
+  { id: 5, name: "Hyderabad Branch" },
+  { id: 6, name: "Mumbai Branch" },
+];
+
 export function userWithRole(role: Role, overrides: Partial<UserProfile> = {}): UserProfile {
   return {
     user_id: "7",
@@ -43,6 +55,20 @@ export function userWithRole(role: Role, overrides: Partial<UserProfile> = {}): 
     department: role === "admin" ? "IT" : "Head Office",
     branch_id: 1,
     permissions: [...ROLE_PERMISSIONS[role]].sort(),
+    access:
+      role === "admin"
+        ? {
+            level: "super_admin",
+            level_label: "Super Admin",
+            all_branches: true,
+            branches: BRANCHES,
+          }
+        : {
+            level: "employee",
+            level_label: "Employee",
+            all_branches: false,
+            branches: [KOCHI],
+          },
     ...overrides,
   };
 }

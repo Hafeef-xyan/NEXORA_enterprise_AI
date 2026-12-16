@@ -495,6 +495,8 @@ class ChatService:
             "username": user.username,
             "role": user.role,
             "permissions": sorted(user.permissions),
+            "access_level": user.access_level,
+            "branch_scope": user.branch_scope.to_claim(),
             "conversation_id": conversation_id,
         }
 

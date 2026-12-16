@@ -105,9 +105,13 @@ class MCPClient:
         self,
         tool_name: str,
         arguments: dict[str, Any] | None = None,
+        meta: dict[str, Any] | None = None,
     ):
         """
         Execute an MCP tool by name.
+
+        `meta` travels as the request's _meta: out-of-band data such as
+        the caller's branch scope, which the model cannot set.
         """
 
         client = self._get_client()
@@ -117,6 +121,7 @@ class MCPClient:
         result = await client.call_tool(
             tool_name,
             arguments or {},
+            meta=meta,
         )
 
         if result.is_error:

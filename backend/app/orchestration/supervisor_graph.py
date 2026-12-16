@@ -116,6 +116,9 @@ def build_agent_input(
         "username": state.get("username", ""),
         "role": state.get("role", ""),
         "permissions": state.get("permissions", []),
+        # No scope in state means no branch, never every branch.
+        "branch_scope": state.get("branch_scope", []),
+        "access_level": state.get("access_level", ""),
         "conversation_id": state.get("conversation_id", ""),
         "task": task,
         "task_input": task_input,

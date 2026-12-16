@@ -68,6 +68,21 @@ ACCESS_DENIED_MESSAGE = (
 )
 
 
+def is_access_denial(error: BaseException) -> bool:
+    """A tool error that refused the caller (for the audit status).
+
+    Branch refusals start with "Access denied:" whichever way they
+    arrive: raised in this process, or as text from the stdio server.
+    """
+
+    seen: BaseException | None = error
+    while seen is not None:
+        if "Access denied" in str(seen):
+            return True
+        seen = seen.__cause__
+    return False
+
+
 def is_pii_field(key: str) -> bool:
     lowered = key.lower()
     return any(marker in lowered for marker in PII_FIELD_MARKERS)

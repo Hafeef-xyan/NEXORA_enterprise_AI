@@ -3,6 +3,8 @@ from fastapi.security import OAuth2PasswordRequestForm
 
 from app.api.deps import client_ip, get_current_user
 from app.api.schemas.auth import (
+    BranchAccess,
+    BranchRef,
     ChangePasswordRequest,
     LogoutAllResponse,
     RefreshRequest,
@@ -10,8 +12,10 @@ from app.api.schemas.auth import (
     UserProfile,
 )
 from app.auth import service
+from app.auth.branch_access import LEVEL_LABELS, REGIONAL_MANAGER, branch_refs, region_name
 from app.auth.context import UserContext
 from app.core.config import settings
+from app.database.connection import SessionLocal
 from app.auth.throttle import login_throttle
 from app.services import audit_service
 
@@ -57,6 +61,11 @@ def _clear_refresh_cookie(response: Response) -> None:
 
 
 def _profile(user: UserContext) -> UserProfile:
+    scope = user.branch_scope
+    with SessionLocal() as db:
+        branches = branch_refs(db, scope)
+        region = region_name(db, int(user.user_id)) if user.access_level == REGIONAL_MANAGER else None
+
     return UserProfile(
         user_id=user.user_id,
         username=user.username,
@@ -65,6 +74,13 @@ def _profile(user: UserContext) -> UserProfile:
         department=user.department,
         branch_id=user.branch_id,
         permissions=sorted(user.permissions),
+        access=BranchAccess(
+            level=user.access_level,
+            level_label=LEVEL_LABELS.get(user.access_level, user.access_level),
+            all_branches=scope.all_branches,
+            branches=[BranchRef(id=branch_id, name=name) for branch_id, name in branches],
+            region=region,
+        ),
     )
 
 

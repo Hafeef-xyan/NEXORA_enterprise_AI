@@ -7,6 +7,7 @@ from app.mcp.tools.common import (
     parse_date,
     validate_date_range,
 )
+from app.mcp.scope import current_scope
 from app.services import finance_service
 
 
@@ -35,6 +36,7 @@ def register_finance_tools(mcp: MCPServer) -> None:
             raise ValueError("account_id must be positive")
 
         return finance_service.get_account_activity(
+            scope=current_scope(),
             start_date=parsed_start,
             end_date=parsed_end,
             account_id=account_id,
@@ -64,6 +66,7 @@ def register_finance_tools(mcp: MCPServer) -> None:
             raise ValueError("branch_id must be positive")
 
         return finance_service.get_invoice_summary(
+            scope=current_scope(),
             start_date=parsed_start,
             end_date=parsed_end,
             branch_id=branch_id,
@@ -94,6 +97,7 @@ def register_finance_tools(mcp: MCPServer) -> None:
             raise ValueError("branch_id must be positive")
 
         return finance_service.get_bill_summary(
+            scope=current_scope(),
             start_date=parsed_start,
             end_date=parsed_end,
             branch_id=branch_id,
@@ -121,6 +125,7 @@ def register_finance_tools(mcp: MCPServer) -> None:
             raise ValueError("branch_id must be positive")
 
         return finance_service.get_payment_summary(
+            scope=current_scope(),
             start_date=parsed_start,
             end_date=parsed_end,
             branch_id=branch_id,
@@ -140,5 +145,6 @@ def register_finance_tools(mcp: MCPServer) -> None:
             raise ValueError("entry_id must be positive")
 
         return finance_service.get_journal_entry_details(
+            scope=current_scope(),
             entry_id=entry_id
         )

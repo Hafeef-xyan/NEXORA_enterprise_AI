@@ -53,9 +53,15 @@ def get_current_user(
         raise _UNAUTHORIZED
 
 
-def require_permission(permission: str) -> Callable[..., UserContext]:
+def require_permission(
+    permission: str,
+    *,
+    all_branches: bool = False,
+) -> Callable[..., UserContext]:
     """Dependency factory: the caller must hold `permission`.
 
+    With all_branches, the caller must also see every branch: for data
+    that cannot be limited to some branches (the raw table browser).
     Denials are written to the audit log.
     """
 
@@ -75,6 +81,20 @@ def require_permission(permission: str) -> Callable[..., UserContext]:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="You do not have permission to access this resource.",
+            )
+
+        if all_branches and not user.branch_scope.all_branches:
+            audit_service.record_event(
+                action="access_denied",
+                status=audit_service.DENIED,
+                user=user,
+                resource=f"{request.method} {request.url.path}",
+                detail={"required_permission": permission, "required_scope": "all branches"},
+                ip_address=client_ip(request),
+            )
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="This shows every branch's data, so it needs access to all branches.",
             )
 
         return user

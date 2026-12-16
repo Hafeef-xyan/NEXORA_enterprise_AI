@@ -132,6 +132,10 @@ def user_from_state(state: Mapping[str, Any]) -> dict[str, Any]:
         "username": state.get("username") or "",
         "role": state.get("role") or "",
         "permissions": list(state.get("permissions") or []),
+        # Passed on as is; the tool wrapper refuses a missing or
+        # malformed scope.
+        "branch_scope": state.get("branch_scope"),
+        "access_level": state.get("access_level") or "",
     }
 
 

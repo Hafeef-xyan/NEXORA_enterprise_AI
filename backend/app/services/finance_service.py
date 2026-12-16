@@ -3,7 +3,20 @@ from datetime import date
 from typing import Any
 
 from sqlalchemy import text
+
+from app.auth.branch_access import (
+    BranchScope,
+    coverage,
+    ensure_branch_allowed,
+    require_all_branches,
+)
 from app.database.connection import engine
+
+# Every function takes the caller's branch scope (keyword-only, no
+# default) and limits its SQL to it: see app/auth/branch_access.py.
+# Invoices follow their sales order's branch and bills their purchase
+# order's. The general ledger (journals, accounts) has no branch, so it
+# is only for callers who may see every branch.
 
 
 def _validate_date_range(start_date: date, end_date: date) -> None:
@@ -15,8 +28,11 @@ def get_account_activity(
     start_date: date,
     end_date: date,
     account_id: int | None = None,
+    *,
+    scope: BranchScope,
 ) -> list[dict[str, Any]]:
 
+    require_all_branches(scope, "the general ledger")
     _validate_date_range(start_date, end_date)
 
     query = text("""
@@ -80,6 +96,8 @@ def get_invoice_summary(
     end_date: date,
     branch_id: int | None = None,
     status: str | None = None,
+    *,
+    scope: BranchScope,
 ) -> dict[str, Any]:
 
     _validate_date_range(start_date, end_date)
@@ -97,6 +115,10 @@ def get_invoice_summary(
     if branch_id is not None:
         filters.append("so.branch_id = :branch_id")
         params["branch_id"] = branch_id
+
+    scope_sql, scope_params = scope.sql_filter("so.branch_id")
+    filters.append(scope_sql)
+    params.update(scope_params)
 
     if status is not None:
         filters.append("i.status = :status")
@@ -129,9 +151,12 @@ def get_invoice_summary(
     """)
 
     with engine.connect() as connection:
+        if branch_id is not None:
+            ensure_branch_allowed(connection, scope, branch_id)
         result = connection.execute(
             query, params
         ).mappings().one()
+        covered = coverage(connection, scope) if branch_id is None else None
 
     return {
         "invoice_count": int(result["invoice_count"]),
@@ -139,6 +164,7 @@ def get_invoice_summary(
         "total_received": float(result["total_received"]),
         "outstanding_amount": float(result["outstanding_amount"]),
         "branch_id": branch_id,
+        "branches_covered": covered,
         "status": status,
         "start_date": start_date.isoformat(),
         "end_date": end_date.isoformat(),
@@ -150,6 +176,8 @@ def get_bill_summary(
     end_date: date,
     branch_id: int | None = None,
     status: str | None = None,
+    *,
+    scope: BranchScope,
 ) -> dict[str, Any]:
 
     _validate_date_range(start_date, end_date)
@@ -167,6 +195,10 @@ def get_bill_summary(
     if branch_id is not None:
         filters.append("po.branch_id = :branch_id")
         params["branch_id"] = branch_id
+
+    scope_sql, scope_params = scope.sql_filter("po.branch_id")
+    filters.append(scope_sql)
+    params.update(scope_params)
 
     if status is not None:
         filters.append("b.status = :status")
@@ -199,9 +231,12 @@ def get_bill_summary(
     """)
 
     with engine.connect() as connection:
+        if branch_id is not None:
+            ensure_branch_allowed(connection, scope, branch_id)
         result = connection.execute(
             query, params
         ).mappings().one()
+        covered = coverage(connection, scope) if branch_id is None else None
 
     return {
         "bill_count": int(result["bill_count"]),
@@ -209,6 +244,7 @@ def get_bill_summary(
         "total_paid": float(result["total_paid"]),
         "outstanding_amount": float(result["outstanding_amount"]),
         "branch_id": branch_id,
+        "branches_covered": covered,
         "status": status,
         "start_date": start_date.isoformat(),
         "end_date": end_date.isoformat(),
@@ -219,6 +255,8 @@ def get_payment_summary(
     start_date: date,
     end_date: date,
     branch_id: int | None = None,
+    *,
+    scope: BranchScope,
 ) -> dict[str, Any]:
 
     _validate_date_range(start_date, end_date)
@@ -235,6 +273,12 @@ def get_payment_summary(
         incoming_branch_filter = "AND so.branch_id = :branch_id"
         outgoing_branch_filter = "AND po.branch_id = :branch_id"
         params["branch_id"] = branch_id
+
+    incoming_scope, scope_params = scope.sql_filter("so.branch_id")
+    outgoing_scope, _ = scope.sql_filter("po.branch_id")
+    incoming_branch_filter += f" AND {incoming_scope}"
+    outgoing_branch_filter += f" AND {outgoing_scope}"
+    params.update(scope_params)
 
     query = text(f"""
         SELECT
@@ -264,9 +308,12 @@ def get_payment_summary(
     """)
 
     with engine.connect() as connection:
+        if branch_id is not None:
+            ensure_branch_allowed(connection, scope, branch_id)
         result = connection.execute(
             query, params
         ).mappings().one()
+        covered = coverage(connection, scope) if branch_id is None else None
 
     incoming = float(result["incoming_payments"])
     outgoing = float(result["outgoing_payments"])
@@ -276,6 +323,7 @@ def get_payment_summary(
         "outgoing_payments": outgoing,
         "net_payment_movement": incoming - outgoing,
         "branch_id": branch_id,
+        "branches_covered": covered,
         "start_date": start_date.isoformat(),
         "end_date": end_date.isoformat(),
     }
@@ -283,7 +331,11 @@ def get_payment_summary(
 
 def get_journal_entry_details(
     entry_id: int,
+    *,
+    scope: BranchScope,
 ) -> dict[str, Any]:
+
+    require_all_branches(scope, "the general ledger")
 
     query = text("""
         SELECT

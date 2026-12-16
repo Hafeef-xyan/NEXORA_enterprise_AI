@@ -15,6 +15,7 @@ from typing import Any
 from sqlalchemy import (
     BigInteger,
     Boolean,
+    CheckConstraint,
     DateTime,
     ForeignKey,
     Index,
@@ -324,3 +325,79 @@ class AnswerDetails(Base):
     __table_args__ = (
         Index("ix_app_answer_details_conversation", "conversation_id"),
     )
+
+
+class Region(Base):
+    """A named group of ERP branches, for Regional Managers.
+
+    NEXORA owns regions: the ERP has none. A branch belongs to at most
+    one region.
+    """
+
+    __tablename__ = "app_regions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(120), nullable=False, unique=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=_utcnow,
+    )
+
+
+class RegionBranch(Base):
+    """One ERP branch (branches.id) in a region."""
+
+    __tablename__ = "app_region_branches"
+
+    region_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("app_regions.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    # ERP branches.id. Unique: a branch is in one region at most.
+    branch_id: Mapped[int] = mapped_column(Integer, primary_key=True, unique=True)
+
+
+class UserAccess(Base):
+    """A user's access level (app/auth/branch_access.py).
+
+    No row means the default: ERP admins are Super Admins, everyone
+    else an Employee of their own department's branch.
+    """
+
+    __tablename__ = "app_user_access"
+
+    # ERP users.id.
+    user_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    level: Mapped[str] = mapped_column(String(32), nullable=False)
+    # Only for regional_manager.
+    region_id: Mapped[int | None] = mapped_column(
+        Integer,
+        ForeignKey("app_regions.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=_utcnow,
+    )
+    # users.id of whoever set it; NULL from the command line.
+    updated_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+    __table_args__ = (
+        CheckConstraint(
+            "level IN ('super_admin', 'ceo', 'regional_manager', 'branch_manager', 'employee')",
+            name="ck_app_user_access_level",
+        ),
+    )
+
+
+class UserBranch(Base):
+    """A branch assigned to a Branch Manager or Employee."""
+
+    __tablename__ = "app_user_branches"
+
+    # ERP users.id and branches.id.
+    user_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    branch_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)

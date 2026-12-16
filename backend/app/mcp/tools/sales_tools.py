@@ -7,6 +7,7 @@ from app.mcp.tools.common import (
     parse_date,
     validate_date_range,
 )
+from app.mcp.scope import current_scope
 from app.services import sales_service
 
 
@@ -34,6 +35,7 @@ def register_sales_tools(mcp: MCPServer) -> None:
         validate_date_range(parsed_start, parsed_end)
 
         return sales_service.get_branch_revenue(
+            scope=current_scope(),
             branch_name=branch_name.strip(),
             start_date=parsed_start,
             end_date=parsed_end,
@@ -67,6 +69,7 @@ def register_sales_tools(mcp: MCPServer) -> None:
             validate_date_range(parsed_start, parsed_end)
 
         return sales_service.get_sales_summary(
+            scope=current_scope(),
             start_date=parsed_start,
             end_date=parsed_end,
             branch_name=branch_name.strip() if branch_name else None,
@@ -88,6 +91,7 @@ def register_sales_tools(mcp: MCPServer) -> None:
             raise ValueError("order_id must be positive")
 
         return sales_service.get_order_details(
+            scope=current_scope(),
             order_id=order_id,
         )
 
@@ -118,6 +122,7 @@ def register_sales_tools(mcp: MCPServer) -> None:
             validate_date_range(parsed_start, parsed_end)
 
         return sales_service.get_top_selling_products(
+            scope=current_scope(),
             start_date=parsed_start,
             end_date=parsed_end,
             branch_name=branch_name.strip() if branch_name else None,
@@ -154,6 +159,7 @@ def register_sales_tools(mcp: MCPServer) -> None:
             ]
 
         return sales_service.compare_branch_sales(
+            scope=current_scope(),
             start_date=parsed_start,
             end_date=parsed_end,
             branch_names=parsed_branch_names,
