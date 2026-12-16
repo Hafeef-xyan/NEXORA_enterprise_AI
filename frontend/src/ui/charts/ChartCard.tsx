@@ -24,8 +24,11 @@ export function ChartCard({
   table,
   dimmed = false,
   className,
+  headingLevel = 2,
 }: {
   title: string;
+  /** 3 when the card sits under a section heading of its own. */
+  headingLevel?: 2 | 3;
   /** One line under the title: what the chart shows, in words. */
   finding?: ReactNode;
   legend?: LegendItem[];
@@ -38,6 +41,7 @@ export function ChartCard({
 }) {
   const [asTable, setAsTable] = useState(false);
   const titleId = useId();
+  const Heading = headingLevel === 3 ? "h3" : "h2";
 
   return (
     <section
@@ -49,9 +53,9 @@ export function ChartCard({
     >
       <header className="flex items-start justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-1">
-          <h2 id={titleId} className="text-lead font-semibold text-ink">
+          <Heading id={titleId} className="text-lead font-semibold text-ink">
             {title}
-          </h2>
+          </Heading>
           {finding && <p className="text-ui text-ink-2">{finding}</p>}
         </div>
         <Button

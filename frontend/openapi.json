@@ -1956,6 +1956,69 @@
           }
         }
       }
+    },
+    "/api/v1/insights/overview": {
+      "get": {
+        "tags": [
+          "Insights"
+        ],
+        "summary": "Insights Overview",
+        "description": "Figures for one period, for every area the caller's role can read,\nlimited in the SQL to the caller's branches (app/auth/branch_access.py).",
+        "operationId": "insights_overview_api_v1_insights_overview_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "start_date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "description": "First day, YYYY-MM-DD",
+              "title": "Start Date"
+            },
+            "description": "First day, YYYY-MM-DD"
+          },
+          {
+            "name": "end_date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "description": "Last day, YYYY-MM-DD",
+              "title": "End Date"
+            },
+            "description": "Last day, YYYY-MM-DD"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InsightsOverview"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2398,6 +2461,29 @@
         ],
         "title": "BranchRef"
       },
+      "BranchRevenue": {
+        "properties": {
+          "branch_name": {
+            "type": "string",
+            "title": "Branch Name"
+          },
+          "revenue": {
+            "type": "number",
+            "title": "Revenue"
+          },
+          "order_count": {
+            "type": "integer",
+            "title": "Order Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "branch_name",
+          "revenue",
+          "order_count"
+        ],
+        "title": "BranchRevenue"
+      },
       "ChangePasswordRequest": {
         "properties": {
           "current_password": {
@@ -2669,6 +2755,38 @@
         ],
         "title": "ConversationSummary"
       },
+      "DataSpan": {
+        "properties": {
+          "first": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First"
+          },
+          "last": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last"
+          }
+        },
+        "type": "object",
+        "required": [
+          "first",
+          "last"
+        ],
+        "title": "DataSpan"
+      },
       "DocumentFolder": {
         "properties": {
           "folder": {
@@ -2884,6 +3002,64 @@
         ],
         "title": "FeedbackRequest"
       },
+      "FinanceInsights": {
+        "properties": {
+          "total_invoiced": {
+            "type": "number",
+            "title": "Total Invoiced"
+          },
+          "total_received": {
+            "type": "number",
+            "title": "Total Received"
+          },
+          "receivables_outstanding": {
+            "type": "number",
+            "title": "Receivables Outstanding"
+          },
+          "invoice_count": {
+            "type": "integer",
+            "title": "Invoice Count"
+          },
+          "total_billed": {
+            "type": "number",
+            "title": "Total Billed"
+          },
+          "total_paid": {
+            "type": "number",
+            "title": "Total Paid"
+          },
+          "payables_outstanding": {
+            "type": "number",
+            "title": "Payables Outstanding"
+          },
+          "bill_count": {
+            "type": "integer",
+            "title": "Bill Count"
+          },
+          "incoming_payments": {
+            "type": "number",
+            "title": "Incoming Payments"
+          },
+          "outgoing_payments": {
+            "type": "number",
+            "title": "Outgoing Payments"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total_invoiced",
+          "total_received",
+          "receivables_outstanding",
+          "invoice_count",
+          "total_billed",
+          "total_paid",
+          "payables_outstanding",
+          "bill_count",
+          "incoming_payments",
+          "outgoing_payments"
+        ],
+        "title": "FinanceInsights"
+      },
       "ForgotPasswordRequest": {
         "properties": {
           "email": {
@@ -2957,6 +3133,150 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "HrInsights": {
+        "properties": {
+          "employee_count": {
+            "type": "integer",
+            "title": "Employee Count"
+          },
+          "total_monthly_salary": {
+            "type": "number",
+            "title": "Total Monthly Salary"
+          },
+          "payroll_gross": {
+            "type": "number",
+            "title": "Payroll Gross"
+          },
+          "payroll_net": {
+            "type": "number",
+            "title": "Payroll Net"
+          },
+          "payroll_rule": {
+            "type": "string",
+            "title": "Payroll Rule"
+          },
+          "late_arrival_rate_percent": {
+            "type": "number",
+            "title": "Late Arrival Rate Percent"
+          },
+          "late_rule": {
+            "type": "string",
+            "title": "Late Rule"
+          },
+          "by_month": {
+            "items": {
+              "$ref": "#/components/schemas/MonthPayroll"
+            },
+            "type": "array",
+            "title": "By Month"
+          }
+        },
+        "type": "object",
+        "required": [
+          "employee_count",
+          "total_monthly_salary",
+          "payroll_gross",
+          "payroll_net",
+          "payroll_rule",
+          "late_arrival_rate_percent",
+          "late_rule",
+          "by_month"
+        ],
+        "title": "HrInsights"
+      },
+      "InsightsOverview": {
+        "properties": {
+          "start_date": {
+            "type": "string",
+            "title": "Start Date"
+          },
+          "end_date": {
+            "type": "string",
+            "title": "End Date"
+          },
+          "branches_covered": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            ],
+            "title": "Branches Covered"
+          },
+          "data_span": {
+            "$ref": "#/components/schemas/DataSpan"
+          },
+          "sales": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SalesInsights"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "finance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FinanceInsights"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "operations": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OperationsInsights"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "inventory": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InventoryInsights"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hr": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HrInsights"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "start_date",
+          "end_date",
+          "branches_covered",
+          "data_span",
+          "sales",
+          "finance",
+          "operations",
+          "inventory",
+          "hr"
+        ],
+        "title": "InsightsOverview",
+        "description": "One period's figures for each area the caller's role can read,\nlimited to their branches. An area they can't read is null."
+      },
       "Interrupt": {
         "properties": {
           "type": {
@@ -2979,6 +3299,39 @@
         ],
         "title": "Interrupt",
         "description": "The conversation is paused, waiting for the user.\n\nclarification: answer the question in the next message.\nconfirm_sensitive: reply yes/no (or approve=true/false) to show or\nhide personal contact details in the answer."
+      },
+      "InventoryInsights": {
+        "properties": {
+          "as_of": {
+            "type": "string",
+            "title": "As Of"
+          },
+          "product_count": {
+            "type": "integer",
+            "title": "Product Count"
+          },
+          "warehouse_count": {
+            "type": "integer",
+            "title": "Warehouse Count"
+          },
+          "total_stock_quantity": {
+            "type": "number",
+            "title": "Total Stock Quantity"
+          },
+          "estimated_inventory_cost": {
+            "type": "number",
+            "title": "Estimated Inventory Cost"
+          }
+        },
+        "type": "object",
+        "required": [
+          "as_of",
+          "product_count",
+          "warehouse_count",
+          "total_stock_quantity",
+          "estimated_inventory_cost"
+        ],
+        "title": "InventoryInsights"
       },
       "LibraryDocument": {
         "properties": {
@@ -3104,6 +3457,88 @@
           "sessions_revoked"
         ],
         "title": "LogoutAllResponse"
+      },
+      "MonthPayroll": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "title": "Month"
+          },
+          "gross_salary": {
+            "type": "number",
+            "title": "Gross Salary"
+          }
+        },
+        "type": "object",
+        "required": [
+          "month",
+          "gross_salary"
+        ],
+        "title": "MonthPayroll"
+      },
+      "MonthRevenue": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "title": "Month"
+          },
+          "revenue": {
+            "type": "number",
+            "title": "Revenue"
+          },
+          "order_count": {
+            "type": "integer",
+            "title": "Order Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "month",
+          "revenue",
+          "order_count"
+        ],
+        "title": "MonthRevenue"
+      },
+      "OperationsInsights": {
+        "properties": {
+          "purchase_order_count": {
+            "type": "integer",
+            "title": "Purchase Order Count"
+          },
+          "total_procurement_value": {
+            "type": "number",
+            "title": "Total Procurement Value"
+          },
+          "production_order_count": {
+            "type": "integer",
+            "title": "Production Order Count"
+          },
+          "total_planned_quantity": {
+            "type": "number",
+            "title": "Total Planned Quantity"
+          },
+          "production_rule": {
+            "type": "string",
+            "title": "Production Rule"
+          },
+          "top_vendors": {
+            "items": {
+              "$ref": "#/components/schemas/TopVendor"
+            },
+            "type": "array",
+            "title": "Top Vendors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "purchase_order_count",
+          "total_procurement_value",
+          "production_order_count",
+          "total_planned_quantity",
+          "production_rule",
+          "top_vendors"
+        ],
+        "title": "OperationsInsights"
       },
       "OwnFeedback": {
         "properties": {
@@ -3486,6 +3921,61 @@
         ],
         "title": "Region"
       },
+      "SalesInsights": {
+        "properties": {
+          "total_revenue": {
+            "type": "number",
+            "title": "Total Revenue"
+          },
+          "order_count": {
+            "type": "integer",
+            "title": "Order Count"
+          },
+          "average_order_value": {
+            "type": "number",
+            "title": "Average Order Value"
+          },
+          "included_statuses": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Included Statuses"
+          },
+          "by_branch": {
+            "items": {
+              "$ref": "#/components/schemas/BranchRevenue"
+            },
+            "type": "array",
+            "title": "By Branch"
+          },
+          "by_month": {
+            "items": {
+              "$ref": "#/components/schemas/MonthRevenue"
+            },
+            "type": "array",
+            "title": "By Month"
+          },
+          "top_products": {
+            "items": {
+              "$ref": "#/components/schemas/TopProduct"
+            },
+            "type": "array",
+            "title": "Top Products"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total_revenue",
+          "order_count",
+          "average_order_value",
+          "included_statuses",
+          "by_branch",
+          "by_month",
+          "top_products"
+        ],
+        "title": "SalesInsights"
+      },
       "SessionsEnded": {
         "properties": {
           "sessions_ended": {
@@ -3574,6 +4064,52 @@
           "user"
         ],
         "title": "TokenResponse"
+      },
+      "TopProduct": {
+        "properties": {
+          "product_name": {
+            "type": "string",
+            "title": "Product Name"
+          },
+          "units_sold": {
+            "type": "number",
+            "title": "Units Sold"
+          },
+          "gross_sales": {
+            "type": "number",
+            "title": "Gross Sales"
+          }
+        },
+        "type": "object",
+        "required": [
+          "product_name",
+          "units_sold",
+          "gross_sales"
+        ],
+        "title": "TopProduct"
+      },
+      "TopVendor": {
+        "properties": {
+          "vendor_name": {
+            "type": "string",
+            "title": "Vendor Name"
+          },
+          "purchase_order_count": {
+            "type": "integer",
+            "title": "Purchase Order Count"
+          },
+          "total_procurement_value": {
+            "type": "number",
+            "title": "Total Procurement Value"
+          }
+        },
+        "type": "object",
+        "required": [
+          "vendor_name",
+          "purchase_order_count",
+          "total_procurement_value"
+        ],
+        "title": "TopVendor"
       },
       "UsePasswordLinkRequest": {
         "properties": {

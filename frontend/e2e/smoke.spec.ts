@@ -36,6 +36,7 @@ async function expectAccessible(page: Page) {
 
 const SCREENS = [
   ["/", "Assistant"],
+  ["/insights", "Insights"],
   ["/documents", "Document search"],
   ["/account", "Account"],
   ["/admin/usage", "Usage"],

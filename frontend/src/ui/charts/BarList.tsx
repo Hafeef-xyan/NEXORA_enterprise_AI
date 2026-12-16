@@ -25,7 +25,9 @@ export function BarList({ label, rows }: { label: string; rows: BarRow[] }) {
   const max = Math.max(0, ...rows.map((row) => row.value));
 
   return (
-    <ul aria-label={label} className="flex flex-col">
+    // Sized by its own width, not the screen's: on a narrow card each
+    // label sits above its bar, so the bar keeps room to show its length.
+    <ul aria-label={label} className="@container flex flex-col">
       {rows.map((row) => {
         const share = max > 0 ? (row.value / max) * 100 : 0;
         const open = active === row.key && row.tooltip;
@@ -39,7 +41,8 @@ export function BarList({ label, rows }: { label: string; rows: BarRow[] }) {
             onFocus={() => setActive(row.key)}
             onBlur={() => setActive(null)}
             className={cx(
-              "relative grid grid-cols-[minmax(5.5rem,9rem)_minmax(0,1fr)] items-center gap-3 rounded-sm px-1 py-1.5",
+              "relative grid grid-cols-1 items-center gap-x-3 gap-y-1 rounded-sm px-1 py-1.5",
+              "@sm:grid-cols-[minmax(5.5rem,9rem)_minmax(0,1fr)]",
               "focus-visible:outline-2 focus-visible:outline-focus",
               active === row.key && "bg-sunk",
             )}

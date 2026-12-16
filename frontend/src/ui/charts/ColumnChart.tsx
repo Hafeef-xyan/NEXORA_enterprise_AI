@@ -60,6 +60,7 @@ export function ColumnChart({
   columns,
   tooltip,
   describe,
+  formatValue = (value) => value.toLocaleString(),
 }: {
   /** The chart's accessible name. */
   label: string;
@@ -68,17 +69,24 @@ export function ColumnChart({
   tooltip: (index: number) => ReactNode;
   /** The column's values in words, for screen readers. */
   describe: (index: number) => string;
+  /** Axis and peak labels: "₹2 Cr" rather than 20,000,000. */
+  formatValue?: (value: number) => string;
 }) {
   const [ref, width] = useWidth();
   const [active, setActive] = useState<number | null>(null);
 
-  const innerWidth = Math.max(0, width - MARGIN.left - MARGIN.right);
   const totals = columns.map((column) => column.values.reduce((sum, value) => sum + value, 0));
   const max = Math.max(1, ...totals);
-
-  const x = scaleBand({ domain: columns.map((column) => column.key), range: [0, innerWidth] });
   const y = scaleLinear({ domain: [0, max], range: [PLOT_HEIGHT, 0], nice: true });
   const ticks = y.ticks(4).filter((tick) => Number.isInteger(tick));
+  // Room for the widest axis label (caption text is about 7px a character).
+  const left = Math.max(
+    MARGIN.left,
+    8 + 7 * Math.max(0, ...ticks.map((tick) => formatValue(tick).length)),
+  );
+
+  const innerWidth = Math.max(0, width - left - MARGIN.right);
+  const x = scaleBand({ domain: columns.map((column) => column.key), range: [0, innerWidth] });
   const step = x.step();
   const barWidth = Math.max(2, Math.min(MAX_BAR, step * 0.6));
   const labelEvery = Math.max(1, Math.ceil(LABEL_ROOM / Math.max(step, 1)));
@@ -108,7 +116,7 @@ export function ColumnChart({
 
   // The tooltip sits beside the column, inside the plot: to its right,
   // or to its left in the right half, so it never covers the column.
-  const activeLeft = active === null ? 0 : MARGIN.left + (x(columns[active]!.key) ?? 0);
+  const activeLeft = active === null ? 0 : left + (x(columns[active]!.key) ?? 0);
   const onRight = activeLeft + step / 2 < width / 2;
 
   return (
@@ -129,7 +137,7 @@ export function ColumnChart({
             aria-hidden
             className="block overflow-visible"
           >
-            <g transform={`translate(${MARGIN.left},${MARGIN.top})`}>
+            <g transform={`translate(${left},${MARGIN.top})`}>
               {ticks.map((tick) => (
                 <g key={tick} transform={`translate(0,${y(tick)})`}>
                   <line
@@ -144,7 +152,7 @@ export function ColumnChart({
                     textAnchor="end"
                     className="fill-ink-3 text-caption tabular-nums"
                   >
-                    {tick.toLocaleString()}
+                    {formatValue(tick)}
                   </text>
                 </g>
               ))}
@@ -193,7 +201,7 @@ export function ColumnChart({
                         textAnchor="middle"
                         className="fill-ink-2 text-caption font-medium tabular-nums"
                       >
-                        {totals[index]!.toLocaleString()}
+                        {formatValue(totals[index]!)}
                       </text>
                     )}
                     {(columns.length - 1 - index) % labelEvery === 0 && (
