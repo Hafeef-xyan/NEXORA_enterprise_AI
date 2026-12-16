@@ -1,3 +1,4 @@
+import type { Schema } from "@/lib/api/client";
 import { screen, waitFor, within } from "@testing-library/react";
 
 import { axeViolations } from "@/test/axe";
@@ -270,6 +271,64 @@ describe("a stored conversation", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/"));
     expect(chat.deleted).toEqual(["c1"]);
     expect(screen.queryByRole("link", { name: "Leave policy" })).not.toBeInTheDocument();
+  });
+
+  it("says when an answer's figures were checked, and names any that weren't found", async () => {
+    fakeBackend({ signedInAs: userWithRole("fin") });
+    const details = (grounding: Schema<"AnswerGrounding">) => ({
+      agents: ["finance"],
+      strategy: "single",
+      agent_status: { finance: "completed" },
+      errors: {},
+      sources: [],
+      duration_ms: 3_000,
+      agent_ms: {},
+      contact_choice: null,
+      grounding,
+    });
+    fakeChat({
+      conversations: [
+        {
+          id: "c9",
+          title: "Invoices",
+          messages: [
+            { id: null, role: "user", content: "Invoice total for March?" },
+            {
+              id: "m1",
+              role: "assistant",
+              content: "Invoices came to ₹4,10,000.",
+              details: details({
+                checked_against: "data",
+                grounded: true,
+                unsupported_numbers: [],
+                unknown_citations: [],
+              }),
+            },
+            { id: null, role: "user", content: "And compared with February?" },
+            {
+              id: "m2",
+              role: "assistant",
+              content: "That is 12.5% more, ₹2,900,000 in total.",
+              details: details({
+                checked_against: "data",
+                grounded: false,
+                unsupported_numbers: ["12.5", "2,900,000"],
+                unknown_citations: [],
+              }),
+            },
+          ],
+        },
+      ],
+    });
+    renderApp("/conversations/c9");
+
+    expect(
+      await screen.findByText("Figures checked against the data NEXORA read."),
+    ).toBeInTheDocument();
+    const warning = await screen.findByText("Check these figures before relying on them");
+    expect(warning.closest("[role=status]")).toHaveTextContent(
+      "12.5 and 2,900,000 aren’t in the data NEXORA read.",
+    );
   });
 
   it("renames a conversation", async () => {

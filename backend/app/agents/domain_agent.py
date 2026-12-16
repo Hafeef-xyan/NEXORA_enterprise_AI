@@ -35,6 +35,7 @@ from app.agents.mcp_tools import CONVERSATION_CONFIG_KEY, USER_CONFIG_KEY
 from app.agents.prompts import DOMAIN_NAMES, build_domain_system_prompt
 from app.agents.state import AgentState
 from app.core.config import settings
+from app.guardrails.grounding import check_figures
 from app.llm.factory import get_llm
 
 
@@ -47,6 +48,25 @@ STOP_INSTRUCTION = (
 SKIPPED_TOOL_RESULT = (
     "Not executed: {reason}. Do not call tools again for this task."
 )
+
+
+def data_grounding(state: Mapping[str, Any], answer: str) -> dict[str, Any] | None:
+    """Check the answer's figures against the tool results the agent
+    read in this task. None when it read no data: nothing to check."""
+
+    data = [
+        str(message.content)
+        for message in state.get("messages") or []
+        if isinstance(message, ToolMessage) and getattr(message, "status", "success") != "error"
+    ]
+    if not data:
+        return None
+    question = " ".join(
+        str(message.content)
+        for message in state.get("messages") or []
+        if isinstance(message, HumanMessage)
+    )
+    return check_figures(answer, data, question=question).as_dict()
 
 
 def get_answer_text(messages: Sequence[Any]) -> str:
@@ -253,6 +273,7 @@ def build_domain_agent(domain: str, tools: Sequence[BaseTool]):
                 domain: {
                     "answer": answer,
                     "status": "completed",
+                    "grounding": data_grounding(state, answer),
                 }
             },
             "final_response": answer,

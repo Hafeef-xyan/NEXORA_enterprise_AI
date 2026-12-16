@@ -39,6 +39,20 @@ class Interrupt(BaseModel):
     message: str
 
 
+class AnswerGrounding(BaseModel):
+    """Whether the answer's figures (and, for documents, its "Source N"
+    citations) were found in what it was written from."""
+
+    # "data" (tool results), "documents" (retrieved passages) or "both".
+    checked_against: Literal["data", "documents", "both"]
+    grounded: bool
+    # Figures not found in the data or passages: invented, or
+    # calculated from them. Either way, worth checking.
+    unsupported_numbers: list[str] = []
+    # "Source N" citations that point at no retrieved passage.
+    unknown_citations: list[int] = []
+
+
 class ChatResponse(BaseModel):
     conversation_id: str
     # Id of the stored answer message; send feedback against it.
@@ -53,6 +67,8 @@ class ChatResponse(BaseModel):
     sources: list[DocumentSource] = []
     # How long the turn took, from the request to the final answer.
     duration_ms: int | None = None
+    # None when nothing was checked (no agent read data or documents).
+    grounding: AnswerGrounding | None = None
 
 
 class ConversationSummary(BaseModel):
@@ -114,6 +130,9 @@ class AnswerDetails(BaseModel):
     # For an answer that paused for the contact-details choice: what
     # the user chose. None when the answer never asked.
     contact_choice: Literal["shown", "hidden"] | None = None
+    # The grounding check, as the live answer showed it. None for
+    # answers nothing was checked for, or stored before it existed.
+    grounding: AnswerGrounding | None = None
 
 
 class OwnFeedback(BaseModel):

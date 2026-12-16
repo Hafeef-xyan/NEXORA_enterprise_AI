@@ -30,6 +30,7 @@ from app.core.logging import current_request_id
 from app.guardrails.injection import injection_signals
 from app.guardrails.output import StreamMasker, mask_sensitive
 from app.database.connection import SessionLocal
+from app.guardrails.grounding import check_figures
 from app.database.models import AnswerDetails, AuditLog, ChatFeedback, Conversation
 from app.services import audit_service, feedback_service
 
@@ -67,6 +68,59 @@ def _parse_yes_no(message: str) -> bool | None:
 
 class ChatTimeoutError(TimeoutError):
     """The whole chat request took longer than allowed."""
+
+
+def _answer_grounding(state: dict[str, Any], answer: str) -> dict[str, Any] | None:
+    """The grounding of the final answer, from each agent's own check.
+
+    One agent: its check is the answer's. Several: the combined answer's
+    figures are checked against the agents' answers, and a figure an
+    agent couldn't back is reported if the combined answer repeats it.
+    None when no agent read data or documents.
+    """
+
+    results = state.get("domain_results") or {}
+    agents = [agent for agent in state.get("active_agents") or [] if agent in results]
+    checks = {
+        agent: results[agent]["grounding"]
+        for agent in agents
+        if isinstance(results[agent], dict) and results[agent].get("grounding")
+    }
+    if not checks:
+        return None
+
+    kinds = {"documents" if agent == "knowledge" else "data" for agent in checks}
+    unsupported: set[str] = set()
+    unknown: set[int] = set()
+
+    if len(agents) == 1:
+        check = next(iter(checks.values()))
+        unsupported.update(check.get("unsupported_numbers") or [])
+        unknown.update(check.get("unknown_citations") or [])
+    else:
+        question = next(
+            (
+                str(message.content)
+                for message in reversed(state.get("messages") or [])
+                if isinstance(message, HumanMessage)
+            ),
+            "",
+        )
+        combined = check_figures(
+            answer, [str(results[agent].get("answer") or "") for agent in agents], question
+        )
+        unsupported.update(combined.unsupported_numbers)
+        for check in checks.values():
+            unsupported.update(
+                number for number in check.get("unsupported_numbers") or [] if number in answer
+            )
+
+    return {
+        "checked_against": "both" if len(kinds) == 2 else kinds.pop(),
+        "grounded": not unsupported and not unknown,
+        "unsupported_numbers": sorted(unsupported),
+        "unknown_citations": sorted(unknown),
+    }
 
 
 def _summary(row: Conversation) -> dict[str, Any]:
@@ -145,6 +199,11 @@ def _summarize_turn(
         "sources": list(knowledge.get("sources") or []),
         "duration_ms": duration_ms,
         "agent_ms": dict(state.get("agent_ms") or {}),
+        "grounding": (
+            None
+            if pending and pending["type"] == CLARIFICATION
+            else _answer_grounding(state, state.get("final_response") or "")
+        ),
         # Set by _finish_turn on the answer that follows the choice.
         "contact_choice": None,
     }
@@ -160,6 +219,7 @@ DETAIL_FIELDS = (
     "duration_ms",
     "agent_ms",
     "contact_choice",
+    "grounding",
 )
 
 CLARIFICATION_STRATEGY = "clarification"
@@ -428,6 +488,7 @@ class ChatService:
                 "errors": {},
                 "sources": [],
                 "agent_ms": {},
+                "grounding": None,
                 "contact_choice": None,
             }
         )

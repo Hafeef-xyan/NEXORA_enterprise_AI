@@ -68,6 +68,7 @@ function storedTurn(
         interrupt: pending,
         sources: details?.sources ?? [],
         duration_ms: details?.duration_ms ?? null,
+        grounding: details?.grounding ?? null,
       }
     : null;
 

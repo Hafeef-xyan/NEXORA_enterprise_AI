@@ -11,6 +11,7 @@ import { Feedback } from "./Feedback";
 import { agentLabel, askedTime, formatClock, formatDuration, listJoin } from "./format";
 import { ClarificationCard, ConfirmContactsCard } from "./Interrupts";
 import { Markdown } from "./Markdown";
+import { GroundingNote } from "./Grounding";
 import { RunTrace } from "./RunTrace";
 import { elapsedMs, isSettled, type Turn } from "./turn";
 
@@ -265,6 +266,10 @@ export function TurnView({
               ? "Contact details shown at your request."
               : "Contact details kept hidden, as you chose."}
           </p>
+        )}
+
+        {turn.phase === "done" && !clarification && answer?.grounding && (
+          <GroundingNote grounding={answer.grounding} />
         )}
 
         {turn.phase === "done" && failedAgents.length > 0 && (

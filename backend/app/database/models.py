@@ -323,6 +323,9 @@ class AnswerDetails(Base):
     # The user's contact-details choice for an answer that paused for
     # it: "shown" or "hidden". None when the answer never asked.
     contact_choice: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    # The grounding check of the answer's figures and citations
+    # (AnswerGrounding). None when nothing was checked.
+    grounding: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
