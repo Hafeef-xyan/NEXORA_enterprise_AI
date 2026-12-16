@@ -1,5 +1,6 @@
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
 from fastapi.security import OAuth2PasswordRequestForm
+from sqlalchemy import text
 
 from app.api.deps import client_ip, get_current_user
 from app.api.schemas.auth import (
@@ -70,6 +71,13 @@ def _profile(user: UserContext) -> UserProfile:
     with SessionLocal() as db:
         branches = branch_refs(db, scope)
         region = region_name(db, int(user.user_id)) if user.access_level == REGIONAL_MANAGER else None
+        home = (
+            db.execute(
+                text("SELECT id, name FROM branches WHERE id = :id"), {"id": user.branch_id}
+            ).first()
+            if user.branch_id is not None
+            else None
+        )
 
     return UserProfile(
         user_id=user.user_id,
@@ -78,6 +86,7 @@ def _profile(user: UserContext) -> UserProfile:
         role=user.role,
         department=user.department,
         branch_id=user.branch_id,
+        branch=BranchRef(id=int(home.id), name=home.name) if home else None,
         permissions=sorted(user.permissions),
         access=BranchAccess(
             level=user.access_level,
