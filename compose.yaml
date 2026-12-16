@@ -71,7 +71,11 @@ services:
     volumes:
       - models:/var/cache/huggingface
       - state:/var/lib/nexora
-      - ./knowledge_base/raw:/nexora/knowledge_base/raw:ro
+      # Documents to index: NEXORA_DOCUMENTS_DIR (a folder outside the
+      # repository, with manifest.json), else the fictional samples.
+      - ${NEXORA_DOCUMENTS_DIR:-./knowledge_base/samples}:/nexora/documents-source:ro
+      # The stack's own copy, checked against the manifest.
+      - documents:/nexora/knowledge_base/raw
     depends_on:
       db:
         condition: service_healthy
@@ -118,5 +122,6 @@ services:
 
 volumes:
   db:
+  documents:
   models:
   state:

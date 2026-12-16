@@ -1,0 +1,13 @@
+{
+  "documents": {
+    "nexora_internal/company/Sample_Travel_Policy.pdf": "9d74d6b31e110c0ecc4cc9cf9e707e6da3a6a219439e036581e7f637163e3689",
+    "nexora_internal/employee_handbook/Sample_Code_of_Conduct.pdf": "9b86b24b2ac5b168ae0d17bded0495fb71ff06909349e71f0dca5940b0eb290e",
+    "nexora_internal/finance/Sample_Invoice_Approval_SOP.pdf": "c85454ae7a39296d4b1c366bc8a605224dff424ea08873e9ef2bc709ee137a29",
+    "nexora_internal/hr/Sample_Leave_Policy.pdf": "13b8ab6bd8efe44872fd2cf114af1378e6828161b10fbb41cfee00b767b0a53c",
+    "nexora_internal/inventory/Sample_Stock_Count_SOP.pdf": "9ab045d221f91acdb795de3590bcc38d04d79ab018b2c0c14a5f11ea437acd6e",
+    "nexora_internal/it/Sample_Password_Policy.pdf": "e37c2fcfc1d64e732f4af200035eb2459175bcb5c40fb31db322e58ed9980d7d",
+    "nexora_internal/procurement/Sample_Vendor_Onboarding_SOP.pdf": "b786ff1704cdfe7eb2f17e051d401bafc626e2da9c77fbc38b90e50401d720a8",
+    "nexora_internal/sales/Sample_Returns_SOP.pdf": "e5cf48a2746e7404706495f4132f8b30d0540f7ba08c2978db35504c030faf41"
+  },
+  "version": 1
+}
