@@ -27,6 +27,9 @@ export interface NavItem {
   section: NavSection;
   /** Needed to open the screen; absent means everyone signed in. */
   permission?: Permission;
+  /** The screen mixes every branch's data, so it also needs access to
+   * all branches (the server refuses it otherwise). */
+  allBranches?: true;
   /** Extra words the command menu matches on. */
   keywords?: readonly string[];
 }
@@ -53,6 +56,7 @@ export const NAV_ITEMS = [
     icon: ChartColumn,
     section: "admin",
     permission: "audit:read",
+    allBranches: true,
     keywords: ["insights", "charts"],
   },
   {
@@ -61,6 +65,7 @@ export const NAV_ITEMS = [
     icon: ScrollText,
     section: "admin",
     permission: "audit:read",
+    allBranches: true,
     keywords: ["events", "security"],
   },
   {
@@ -69,6 +74,7 @@ export const NAV_ITEMS = [
     icon: ThumbsUp,
     section: "admin",
     permission: "audit:read",
+    allBranches: true,
     keywords: ["ratings", "eval"],
   },
   {
@@ -85,6 +91,7 @@ export const NAV_ITEMS = [
     icon: Database,
     section: "admin",
     permission: "data:read",
+    allBranches: true,
     keywords: ["tables", "erp"],
   },
   {
@@ -98,12 +105,15 @@ export const NAV_ITEMS = [
 
 export type NavPath = (typeof NAV_ITEMS)[number]["to"];
 
-export function canOpen(user: Pick<UserProfile, "permissions">, item: NavItem): boolean {
-  return !item.permission || can(user, item.permission);
+type NavUser = Pick<UserProfile, "permissions" | "access">;
+
+export function canOpen(user: NavUser, item: NavItem): boolean {
+  if (item.permission && !can(user, item.permission)) return false;
+  return !item.allBranches || user.access.all_branches;
 }
 
 /** The places this user may open, in order. */
-export function navFor(user: Pick<UserProfile, "permissions">): NavItem[] {
+export function navFor(user: NavUser): NavItem[] {
   return NAV_ITEMS.filter((item) => canOpen(user, item));
 }
 

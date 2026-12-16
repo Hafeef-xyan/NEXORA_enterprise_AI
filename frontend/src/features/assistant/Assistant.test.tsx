@@ -101,6 +101,25 @@ describe("asking a question", () => {
     expect(await within(list).findByRole("link", { name: QUESTION })).toBeInTheDocument();
   });
 
+  it("says which branches figures cover when access is limited", async () => {
+    fakeBackend({ signedInAs: userWithRole("sales") });
+    fakeChat();
+    renderApp("/");
+
+    expect(
+      await screen.findByText("Figures cover Kochi Main Branch only, as your access allows."),
+    ).toBeInTheDocument();
+  });
+
+  it("says nothing about branches when access covers every branch", async () => {
+    fakeBackend({ signedInAs: userWithRole("admin") });
+    fakeChat();
+    renderApp("/");
+
+    await screen.findByRole("textbox", { name: "Ask NEXORA" });
+    expect(screen.queryByText(/Figures cover/)).not.toBeInTheDocument();
+  });
+
   it("fills the composer from an example question", async () => {
     fakeBackend({ signedInAs: userWithRole("hr") });
     fakeChat();
