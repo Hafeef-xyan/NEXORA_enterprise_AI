@@ -118,6 +118,12 @@ class AgentState(TypedDict, total=False):
         merge_results,
     ]
 
+    # Milliseconds each agent ran this turn, kept with the answer.
+    agent_ms: Annotated[
+        dict[str, int],
+        merge_results,
+    ]
+
     # Sequential execution and handoffs
     sequential_steps: list[ExecutionStep]
     sequential_order: list[str]

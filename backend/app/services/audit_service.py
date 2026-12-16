@@ -10,7 +10,7 @@ import logging
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.core.logging import current_request_id
 from app.auth.context import UserContext
@@ -92,6 +92,31 @@ async def audit_event(*args: Any, **kwargs: Any) -> None:
     """Async wrapper around record_event."""
 
     await asyncio.to_thread(record_event, *args, **kwargs)
+
+
+def list_actors(limit: int = 500) -> list[dict[str, Any]]:
+    """Everyone who appears in the audit log, most recently active
+    first, for the screen's user filter."""
+
+    latest = AuditLog.created_at
+    query = (
+        select(AuditLog.user_id, AuditLog.username, func.max(latest).label("last_seen"))
+        .where(AuditLog.user_id.is_not(None))
+        .group_by(AuditLog.user_id, AuditLog.username)
+        .order_by(func.max(latest).desc())
+        .limit(limit)
+    )
+    with SessionLocal() as db:
+        rows = db.execute(query).all()
+
+    seen: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        # A renamed user appears once, under their latest username.
+        seen.setdefault(
+            row.user_id,
+            {"user_id": row.user_id, "username": row.username, "last_seen": row.last_seen},
+        )
+    return list(seen.values())
 
 
 def list_events(

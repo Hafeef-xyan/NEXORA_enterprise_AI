@@ -10,8 +10,10 @@ from app.core.config import settings
 from app.guardrails.output import mask_sensitive
 from app.auth.context import UserContext
 from app.auth.rbac import KNOWLEDGE_READ
+from app.rag.access import readable_folders
 from app.services import audit_service
 from app.api.schemas.rag import (
+    DocumentFolder,
     RAGQueryRequest,
     RAGQueryResponse,
 )
@@ -38,6 +40,20 @@ def get_rag_service(request: Request) -> RAGService:
         )
 
     return service
+
+
+@router.get("/folders", response_model=list[DocumentFolder])
+def list_folders(
+    user: UserContext = Depends(require_permission(KNOWLEDGE_READ)),
+):
+    """The document folders the caller's searches cover.
+
+    Folders the caller may not read are left out. Documents in folders
+    nobody has classified need knowledge:restricted and are listed only
+    for those who hold it, under their own folder names.
+    """
+
+    return readable_folders(user.permissions)
 
 
 @router.post("/query", response_model=RAGQueryResponse)

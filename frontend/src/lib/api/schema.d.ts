@@ -372,6 +372,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/rag/folders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Folders
+         * @description The document folders the caller's searches cover.
+         *
+         *     Folders the caller may not read are left out. Documents in folders
+         *     nobody has classified need knowledge:restricted and are listed only
+         *     for those who hold it, under their own folder names.
+         */
+        get: operations["list_folders_api_v1_rag_folders_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/rag/query": {
         parameters: {
             query?: never;
@@ -441,6 +465,27 @@ export interface paths {
          * @description Audit log, newest first. Requires audit:read.
          */
         get: operations["list_audit_events_api_v1_admin_audit_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/audit/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Audit Users
+         * @description Everyone with events in the audit log, most recently active
+         *     first: the choices for the audit log's user filter.
+         */
+        get: operations["list_audit_users_api_v1_admin_audit_users_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -712,6 +757,30 @@ export interface components {
             sources: components["schemas"]["DocumentSource"][];
             /** Duration Ms */
             duration_ms?: number | null;
+            /**
+             * Agent Ms
+             * @default {}
+             */
+            agent_ms: {
+                [key: string]: number;
+            };
+            /** Contact Choice */
+            contact_choice?: ("shown" | "hidden") | null;
+        };
+        /**
+         * AuditActor
+         * @description Someone who appears in the audit log.
+         */
+        AuditActor: {
+            /** User Id */
+            user_id: string;
+            /** Username */
+            username: string | null;
+            /**
+             * Last Seen
+             * Format: date-time
+             */
+            last_seen: string;
         };
         /** AuditEvent */
         AuditEvent: {
@@ -854,6 +923,7 @@ export interface components {
             content: string;
             details?: components["schemas"]["AnswerDetails"] | null;
             pending?: components["schemas"]["Interrupt"] | null;
+            feedback?: components["schemas"]["OwnFeedback"] | null;
         };
         /** ConversationSummary */
         ConversationSummary: {
@@ -871,6 +941,18 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /**
+         * DocumentFolder
+         * @description A knowledge-base folder the caller may search.
+         */
+        DocumentFolder: {
+            /** Folder */
+            folder: string;
+            /** Access Level */
+            access_level: string;
+            /** Required Permission */
+            required_permission: string;
         };
         /**
          * DocumentSource
@@ -998,6 +1080,16 @@ export interface components {
         LogoutAllResponse: {
             /** Sessions Revoked */
             sessions_revoked: number;
+        };
+        /** OwnFeedback */
+        OwnFeedback: {
+            /**
+             * Rating
+             * @enum {string}
+             */
+            rating: "up" | "down";
+            /** Comment */
+            comment?: string | null;
         };
         /**
          * PasswordLink
@@ -1682,6 +1774,26 @@ export interface operations {
             };
         };
     };
+    list_folders_api_v1_rag_folders_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentFolder"][];
+                };
+            };
+        };
+    };
     query_rag_api_v1_rag_query_post: {
         parameters: {
             query?: never;
@@ -1807,6 +1919,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_audit_users_api_v1_admin_audit_users_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditActor"][];
                 };
             };
         };

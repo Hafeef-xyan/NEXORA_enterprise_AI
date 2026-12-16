@@ -16,6 +16,8 @@ const details = {
     },
   ],
   duration_ms: 4_200,
+  agent_ms: {},
+  contact_choice: null,
 };
 
 const user = (content: string): StoredMessage => ({ id: null, role: "user", content });

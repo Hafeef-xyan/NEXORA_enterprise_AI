@@ -73,6 +73,22 @@ def access_for_category(category: str | None) -> DocumentAccess:
     return CATEGORY_ACCESS.get((category or "").strip().lower(), _UNCLASSIFIED)
 
 
+def readable_folders(permissions: Iterable[str]) -> list[dict[str, str]]:
+    """The classified folders these permissions may read, for the
+    screen to describe. Retrieval enforces access on its own."""
+
+    held = set(permissions)
+    return [
+        {
+            "folder": folder,
+            "access_level": rule.access_level,
+            "required_permission": rule.required_permission,
+        }
+        for folder, rule in CATEGORY_ACCESS.items()
+        if rule.required_permission in held
+    ]
+
+
 def retrieval_filter(permissions: Iterable[str]) -> dict | None:
     """Vector store filter limiting results to readable chunks.
 

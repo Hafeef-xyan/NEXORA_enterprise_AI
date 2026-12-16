@@ -4,7 +4,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, Query
 
 from app.api.deps import require_permission
-from app.api.schemas.auth import AuditEvent
+from app.api.schemas.auth import AuditActor, AuditEvent
 from app.api.schemas.chat import FeedbackEntry
 from app.auth.rbac import AUDIT_READ
 from app.services import audit_service, feedback_service
@@ -51,6 +51,18 @@ def list_audit_events(
         limit=limit,
         offset=offset,
     )
+
+
+@router.get(
+    "/audit/users",
+    response_model=list[AuditActor],
+    dependencies=[Depends(require_audit_read)],
+)
+def list_audit_users():
+    """Everyone with events in the audit log, most recently active
+    first: the choices for the audit log's user filter."""
+
+    return audit_service.list_actors()
 
 
 @router.get(

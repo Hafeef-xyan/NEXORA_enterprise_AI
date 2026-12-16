@@ -87,6 +87,14 @@ class UsePasswordLinkRequest(PasswordLinkRequest):
     new_password: str = Field(min_length=1, max_length=256)
 
 
+class AuditActor(BaseModel):
+    """Someone who appears in the audit log."""
+
+    user_id: str
+    username: str | None
+    last_seen: datetime
+
+
 class AuditEvent(BaseModel):
     id: int
     created_at: datetime

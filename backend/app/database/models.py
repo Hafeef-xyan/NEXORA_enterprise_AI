@@ -318,6 +318,11 @@ class AnswerDetails(Base):
     errors: Mapped[dict[str, str]] = mapped_column(JSONB, nullable=False)
     sources: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
     duration_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Milliseconds per agent. None on answers stored before 0009.
+    agent_ms: Mapped[dict[str, int] | None] = mapped_column(JSONB, nullable=True)
+    # The user's contact-details choice for an answer that paused for
+    # it: "shown" or "hidden". None when the answer never asked.
+    contact_choice: Mapped[str | None] = mapped_column(String(10), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
