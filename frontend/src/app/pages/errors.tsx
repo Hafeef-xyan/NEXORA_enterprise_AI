@@ -2,6 +2,7 @@ import { Link, useRouter, type ErrorComponentProps } from "@tanstack/react-route
 import { Compass, LockKeyhole, RefreshCw } from "lucide-react";
 import { useState } from "react";
 
+import { branchSummary } from "@/features/auth/branch-scope";
 import { roleLabel } from "@/features/auth/permissions";
 import { session } from "@/features/auth/session";
 import { ApiError, toApiError } from "@/lib/api/errors";
@@ -101,7 +102,33 @@ export function RouteError({ error, reset }: ErrorComponentProps) {
 
 function Forbidden({ error }: { error: ForbiddenError }) {
   const state = session.getState();
-  const role = state.status === "signed-in" ? roleLabel(state.user.role) : null;
+  const user = state.status === "signed-in" ? state.user : null;
+  const role = user ? roleLabel(user.role) : null;
+  const permitted =
+    !error.item.permission || (user?.permissions.includes(error.item.permission) ?? false);
+
+  if (permitted && error.item.allBranches) {
+    return (
+      <Page title={error.item.label}>
+        <EmptyState
+          icon={<LockKeyhole aria-hidden="true" />}
+          title={`${error.item.label} needs access to every branch`}
+          description={
+            <>
+              It shows data from all branches, and your access covers{" "}
+              {user ? branchSummary(user.access) : "only some branches"}. If you need it for your
+              work, ask an administrator to change your access level.
+            </>
+          }
+          action={
+            <Link to="/" className={buttonClass()}>
+              Go to the assistant
+            </Link>
+          }
+        />
+      </Page>
+    );
+  }
 
   return (
     <Page title={error.item.label}>

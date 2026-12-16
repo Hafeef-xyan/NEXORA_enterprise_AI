@@ -7,6 +7,7 @@ branches; Kochi Main Branch is id 1, Mumbai Branch id 6).
 
 import inspect
 import json
+from dataclasses import replace
 from datetime import date
 from typing import Any
 
@@ -598,3 +599,16 @@ def test_profile_reports_level_and_branches(client_as):
         {"id": 1, "name": "Kochi Main Branch"},
         {"id": 2, "name": "Kozhikode Branch"},
     ]
+
+
+@pytest.mark.db
+def test_profile_names_the_home_branch_outside_the_scope(client_as):
+    """The home branch is named even when access covers other branches."""
+
+    user = make_user("sales", branch_scope=BranchScope.only([1, 6]))
+    user = replace(user, branch_id=3)
+    with client_as(user) as client:
+        profile = client.get("/api/v1/auth/me").json()
+    assert profile["branch_id"] == 3
+    assert profile["branch"] == {"id": 3, "name": "Bengaluru Branch"}
+    assert {branch["id"] for branch in profile["access"]["branches"]} == {1, 6}

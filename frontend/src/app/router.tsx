@@ -47,6 +47,38 @@ const signInRoute = createRoute({
   component: lazyRouteComponent(() => import("@/features/auth/SignInPage"), "SignInPage"),
 });
 
+/** Before sign-in: ask for a reset link. Someone signed in goes home. */
+const forgotPasswordRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/forgot-password",
+  beforeLoad: async () => {
+    await session.restore();
+    if (session.getState().status === "signed-in") throw redirect({ to: "/" });
+  },
+  pendingComponent: BootScreen,
+  component: lazyRouteComponent(
+    () => import("@/features/auth/ForgotPasswordPage"),
+    "ForgotPasswordPage",
+  ),
+});
+
+// Emailed links. Open whether or not someone is signed in here: the
+// link is for its own account, whoever uses this browser.
+const resetPasswordRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/reset-password",
+  component: lazyRouteComponent(
+    () => import("@/features/auth/PasswordLinkPage"),
+    "ResetPasswordPage",
+  ),
+});
+
+const welcomeRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/welcome",
+  component: lazyRouteComponent(() => import("@/features/auth/PasswordLinkPage"), "WelcomePage"),
+});
+
 /** Every signed-in screen: the shell around them, and the gate. */
 const appRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -110,6 +142,9 @@ const kitRoute = createRoute({
 
 const routeTree = rootRoute.addChildren([
   signInRoute,
+  forgotPasswordRoute,
+  resetPasswordRoute,
+  welcomeRoute,
   appRoute.addChildren([
     screen("/", AssistantHome),
     // Everyone signed in has conversations; the API returns only their own.
@@ -134,6 +169,10 @@ const routeTree = rootRoute.addChildren([
     screen(
       "/admin/usage",
       lazyRouteComponent(() => import("@/features/admin/UsagePage"), "UsagePage"),
+    ),
+    screen(
+      "/admin/users",
+      lazyRouteComponent(() => import("@/features/admin/UsersPage"), "UsersPage"),
     ),
     screen(
       "/admin/audit",

@@ -1262,6 +1262,7 @@ export interface components {
             department: string | null;
             /** Branch Id */
             branch_id: number | null;
+            branch?: components["schemas"]["BranchRef"] | null;
             /** Permissions */
             permissions: string[];
             access: components["schemas"]["BranchAccess"];

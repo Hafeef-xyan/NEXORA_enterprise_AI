@@ -1,26 +1,16 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useRouterState } from "@tanstack/react-router";
+import { Link, useRouterState } from "@tanstack/react-router";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 
-import { AGENTS } from "@/lib/agents";
 import { toApiError, type ApiError } from "@/lib/api/errors";
-import { cx } from "@/lib/cx";
 import { formatClock, useCountdown } from "@/lib/useCountdown";
-import {
-  Button,
-  Field,
-  Input,
-  NexoraMark,
-  Notice,
-  PasswordInput,
-  ThemeSwitcher,
-  type NoticeTone,
-} from "@/ui";
+import { Button, Field, Input, Notice, PasswordInput, type NoticeTone } from "@/ui";
 
-import { session, type SignOutReason } from "./session";
-import { parseSignInSearch } from "./sign-in-search";
+import { AuthHeading, AuthLayout } from "./AuthLayout";
+import { session } from "./session";
+import { parseSignInSearch, type SignInReason } from "./sign-in-search";
 
 const schema = z.object({
   username: z.string().trim().min(1, "Enter your username or email."),
@@ -29,7 +19,7 @@ const schema = z.object({
 
 type Values = z.infer<typeof schema>;
 
-const REASON_NOTICES: Record<SignOutReason, { tone: NoticeTone; title: string; body?: string }> = {
+const REASON_NOTICES: Record<SignInReason, { tone: NoticeTone; title: string; body?: string }> = {
   "session-ended": {
     tone: "attention",
     title: "Your session has ended",
@@ -41,6 +31,11 @@ const REASON_NOTICES: Record<SignOutReason, { tone: NoticeTone; title: string; b
     tone: "good",
     title: "Password changed",
     body: "Sign in with your new password.",
+  },
+  "password-set": {
+    tone: "good",
+    title: "Your password is set",
+    body: "Sign in with it now.",
   },
 };
 
@@ -91,72 +86,58 @@ export function SignInPage() {
   const reasonNotice = reason && !failure ? REASON_NOTICES[reason] : null;
 
   return (
-    <div className="flex min-h-dvh flex-col bg-bg">
-      <title>Sign in · NEXORA</title>
-      <main className="flex flex-1 items-center justify-center px-6 py-12">
-        <div className="w-full max-w-[380px]">
-          <NexoraMark />
-          <h1 className="mt-12 text-heading font-semibold text-ink">Sign in</h1>
-          <p className="mt-2 text-body text-ink-2">
-            Ask your company’s sales, finance, operations and inventory data in plain words, and see
-            how each answer was found.
-          </p>
+    <AuthLayout title="Sign in">
+      <AuthHeading title="Sign in">
+        Ask your company’s sales, finance, operations and inventory data in plain words, and see how
+        each answer was found.
+      </AuthHeading>
 
-          <div className="mt-6 empty:hidden">
-            {reasonNotice && (
-              <Notice tone={reasonNotice.tone} title={reasonNotice.title}>
-                {reasonNotice.body}
-              </Notice>
-            )}
-            {failure && !lockoutOver && (
-              <FailureNotice error={failure} secondsLeft={lockout.secondsLeft} />
-            )}
-          </div>
+      <div className="mt-6 empty:hidden">
+        {reasonNotice && (
+          <Notice tone={reasonNotice.tone} title={reasonNotice.title}>
+            {reasonNotice.body}
+          </Notice>
+        )}
+        {failure && !lockoutOver && (
+          <FailureNotice error={failure} secondsLeft={lockout.secondsLeft} />
+        )}
+      </div>
 
-          <form noValidate onSubmit={handleSubmit(onSubmit)} className="mt-6 flex flex-col gap-5">
-            <Field label="Username or email" error={errors.username?.message}>
-              <Input
-                autoComplete="username"
-                autoCapitalize="none"
-                spellCheck={false}
-                // Signing in is the only thing to do on this page.
-                autoFocus
-                {...register("username")}
-              />
-            </Field>
-            <Field label="Password" error={errors.password?.message}>
-              <PasswordInput autoComplete="current-password" {...register("password")} />
-            </Field>
-            <Button
-              type="submit"
-              variant="primary"
-              loading={isSubmitting}
-              disabled={locked}
-              className="mt-1 h-10 w-full"
-            >
-              Sign in
-            </Button>
-          </form>
+      <form noValidate onSubmit={handleSubmit(onSubmit)} className="mt-6 flex flex-col gap-5">
+        <Field label="Username or email" error={errors.username?.message}>
+          <Input
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
+            // Signing in is the only thing to do on this page.
+            autoFocus
+            {...register("username")}
+          />
+        </Field>
+        <Field label="Password" error={errors.password?.message}>
+          <PasswordInput autoComplete="current-password" {...register("password")} />
+        </Field>
+        <Link
+          to="/forgot-password"
+          className="-mt-2 self-start text-label font-medium text-brand underline-offset-2 hover:underline focus-visible:underline"
+        >
+          Forgot your password?
+        </Link>
+        <Button
+          type="submit"
+          variant="primary"
+          loading={isSubmitting}
+          disabled={locked}
+          className="mt-1 h-10 w-full"
+        >
+          Sign in
+        </Button>
+      </form>
 
-          <p className="mt-6 text-label text-ink-3">
-            No account, or forgot your password? Ask your NEXORA administrator.
-          </p>
-        </div>
-      </main>
-
-      <footer className="flex flex-wrap items-center justify-between gap-4 border-t border-rule px-6 py-4">
-        <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-label text-ink-3">
-          <span className="text-ink-2">Agents</span>
-          {AGENTS.map((agent) => (
-            <span key={agent.id} className="inline-flex items-center gap-1.5">
-              <span aria-hidden="true" className={cx("size-2 rounded-full", agent.dotClass)} />
-              {agent.label}
-            </span>
-          ))}
-        </p>
-        <ThemeSwitcher compact />
-      </footer>
-    </div>
+      <p className="mt-6 text-label text-ink-3">
+        No account yet? Ask your NEXORA administrator for an invitation.
+      </p>
+    </AuthLayout>
   );
 }
 

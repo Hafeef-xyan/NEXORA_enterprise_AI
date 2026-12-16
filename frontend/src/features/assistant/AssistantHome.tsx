@@ -8,6 +8,7 @@ import { cx } from "@/lib/cx";
 import { EmptyState, Notice, Page, PageHeader } from "@/ui";
 
 import { agentAccess, CAPABILITIES } from "./capabilities";
+import { ScopeNote } from "./ScopeNote";
 import { Composer, type ComposerHandle } from "./Composer";
 import { chatStore } from "./chat-store";
 import { ComposerNotice } from "./ComposerNotice";
@@ -200,6 +201,7 @@ export function AssistantHome() {
               ref={composerRef}
               autoFocus
             />
+            <ScopeNote />
           </div>
         </div>
       )}

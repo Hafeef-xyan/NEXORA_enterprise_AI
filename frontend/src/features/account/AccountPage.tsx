@@ -1,12 +1,14 @@
-import { Check, LogOut } from "lucide-react";
+import { Check, LogOut, MapPin, Minus } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 
+import { branchName, heldBack, levelSummary } from "@/features/auth/branch-scope";
 import { describedPermissions, roleLabel } from "@/features/auth/permissions";
 import { session } from "@/features/auth/session";
 import { useUser } from "@/features/auth/useSession";
 import { useSignOut } from "@/features/auth/useSignOut";
 import { toApiError } from "@/lib/api/errors";
 import {
+  Badge,
   Button,
   Dialog,
   DialogClose,
@@ -45,7 +47,11 @@ export function AccountPage() {
             </Row>
             <Row label="Department">{user.department ?? "Not set"}</Row>
             <Row label="Branch">
-              {user.branch_id === null ? "Not set" : `Branch ${user.branch_id}`}
+              {user.branch_id === null
+                ? "Not set"
+                : (user.branch?.name ??
+                  branchName(user.access, user.branch_id) ??
+                  `Branch ${user.branch_id}`)}
             </Row>
           </dl>
         </Section>
@@ -58,19 +64,41 @@ export function AccountPage() {
             <p className="text-ui text-ink-2">Your account has no permissions yet.</p>
           ) : (
             <ul className="flex flex-col gap-3">
-              {permissions.map(({ permission, description }) => (
-                <li key={permission} className="flex gap-2.5 text-ui text-ink">
-                  <Check aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-brand" />
-                  <span>
-                    {description}{" "}
-                    <span className="font-mono text-caption whitespace-nowrap text-ink-3">
-                      {permission}
+              {permissions.map(({ permission, description }) => {
+                const limited = heldBack(user.access, permission);
+                return (
+                  <li
+                    key={permission}
+                    className={`flex gap-2.5 text-ui ${limited ? "text-ink-2" : "text-ink"}`}
+                  >
+                    {limited ? (
+                      <Minus aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-ink-3" />
+                    ) : (
+                      <Check aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-brand" />
+                    )}
+                    <span>
+                      {description}{" "}
+                      <span className="font-mono text-caption whitespace-nowrap text-ink-3">
+                        {permission}
+                      </span>
+                      {limited && (
+                        <span className="block text-label text-ink-3">
+                          Needs access to every branch, so it’s off for you.
+                        </span>
+                      )}
                     </span>
-                  </span>
-                </li>
-              ))}
+                  </li>
+                );
+              })}
             </ul>
           )}
+        </Section>
+
+        <Section
+          title="Branch access"
+          description="Answers and figures cover only these branches. The server applies this to every request."
+        >
+          <BranchAccessDetails />
         </Section>
 
         <Section title="Appearance" description="Saved in this browser.">
@@ -89,6 +117,39 @@ export function AccountPage() {
         </Section>
       </div>
     </Page>
+  );
+}
+
+function BranchAccessDetails() {
+  const { access } = useUser();
+
+  return (
+    <div className="flex flex-col gap-4">
+      <p className="text-ui text-ink">
+        <span className="font-medium">{levelSummary(access)}</span>
+        <span className="text-ink-3">
+          {" "}
+          ·{" "}
+          {access.all_branches
+            ? "every branch"
+            : `${access.branches.length} ${access.branches.length === 1 ? "branch" : "branches"}`}
+        </span>
+      </p>
+      {access.branches.length === 0 ? (
+        <p className="text-ui text-ink-2">
+          No branch is assigned yet, so questions about orders, stock or finance will find nothing.
+          Ask an administrator to assign your branches.
+        </p>
+      ) : (
+        <ul aria-label="Your branches" className="flex flex-wrap gap-2">
+          {access.branches.map((branch) => (
+            <li key={branch.id}>
+              <Badge icon={<MapPin aria-hidden="true" />}>{branch.name}</Badge>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 

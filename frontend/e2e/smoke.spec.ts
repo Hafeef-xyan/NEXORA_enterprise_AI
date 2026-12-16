@@ -39,6 +39,9 @@ const SCREENS = [
   ["/documents", "Document search"],
   ["/account", "Account"],
   ["/admin/usage", "Usage"],
+  ["/admin/users", "Users"],
+  // The side panel, with the access editor.
+  ["/admin/users?person=1", "Users"],
   ["/admin/audit", "Audit log"],
   ["/admin/feedback", "Feedback"],
   ["/admin/health", "System health"],

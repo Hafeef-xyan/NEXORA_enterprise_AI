@@ -18,6 +18,7 @@ export const ROLE_PERMISSIONS = {
     "pii:read",
     "data:read",
     "audit:read",
+    "users:manage",
   ],
   sales: ["sales:read", "inventory:read", "knowledge:read", "pii:read"],
   fin: ["finance:read", "sales:read", "knowledge:read"],
@@ -35,7 +36,7 @@ export const ROLES = Object.keys(ROLE_PERMISSIONS) as Role[];
 export const TEST_PASSWORD = "test-password-123";
 
 /** The seed ERP's branches. */
-const KOCHI = { id: 1, name: "Kochi Main Branch" };
+export const KOCHI = { id: 1, name: "Kochi Main Branch" };
 
 export const BRANCHES = [
   KOCHI,

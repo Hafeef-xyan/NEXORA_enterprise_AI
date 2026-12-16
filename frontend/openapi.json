@@ -3213,6 +3213,16 @@
             ],
             "title": "Branch Id"
           },
+          "branch": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BranchRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "permissions": {
             "items": {
               "type": "string"

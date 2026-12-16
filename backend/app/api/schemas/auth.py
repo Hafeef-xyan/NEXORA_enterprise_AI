@@ -31,6 +31,8 @@ class UserProfile(BaseModel):
     department: str | None
     # Branch of the user's ERP department.
     branch_id: int | None
+    # The same branch with its name, which may lie outside `access`.
+    branch: BranchRef | None = None
     permissions: list[str]
     access: BranchAccess
 
