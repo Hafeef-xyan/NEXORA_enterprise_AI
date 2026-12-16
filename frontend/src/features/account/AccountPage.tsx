@@ -1,12 +1,14 @@
-import { Check, LogOut } from "lucide-react";
+import { Check, LogOut, MapPin } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 
+import { branchName, levelSummary } from "@/features/auth/branch-scope";
 import { describedPermissions, roleLabel } from "@/features/auth/permissions";
 import { session } from "@/features/auth/session";
 import { useUser } from "@/features/auth/useSession";
 import { useSignOut } from "@/features/auth/useSignOut";
 import { toApiError } from "@/lib/api/errors";
 import {
+  Badge,
   Button,
   Dialog,
   DialogClose,
@@ -45,7 +47,9 @@ export function AccountPage() {
             </Row>
             <Row label="Department">{user.department ?? "Not set"}</Row>
             <Row label="Branch">
-              {user.branch_id === null ? "Not set" : `Branch ${user.branch_id}`}
+              {user.branch_id === null
+                ? "Not set"
+                : (branchName(user.access, user.branch_id) ?? `Branch ${user.branch_id}`)}
             </Row>
           </dl>
         </Section>
@@ -73,6 +77,13 @@ export function AccountPage() {
           )}
         </Section>
 
+        <Section
+          title="Branch access"
+          description="Answers and figures cover only these branches. The server applies this to every request."
+        >
+          <BranchAccessDetails />
+        </Section>
+
         <Section title="Appearance" description="Saved in this browser.">
           <ThemeSwitcher />
         </Section>
@@ -89,6 +100,39 @@ export function AccountPage() {
         </Section>
       </div>
     </Page>
+  );
+}
+
+function BranchAccessDetails() {
+  const { access } = useUser();
+
+  return (
+    <div className="flex flex-col gap-4">
+      <p className="text-ui text-ink">
+        <span className="font-medium">{levelSummary(access)}</span>
+        <span className="text-ink-3">
+          {" "}
+          ·{" "}
+          {access.all_branches
+            ? "every branch"
+            : `${access.branches.length} ${access.branches.length === 1 ? "branch" : "branches"}`}
+        </span>
+      </p>
+      {access.branches.length === 0 ? (
+        <p className="text-ui text-ink-2">
+          No branch is assigned yet, so questions about orders, stock or finance will find nothing.
+          Ask an administrator to assign your branches.
+        </p>
+      ) : (
+        <ul aria-label="Your branches" className="flex flex-wrap gap-2">
+          {access.branches.map((branch) => (
+            <li key={branch.id}>
+              <Badge icon={<MapPin aria-hidden="true" />}>{branch.name}</Badge>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 

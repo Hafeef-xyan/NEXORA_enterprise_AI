@@ -35,7 +35,7 @@ export const ROLES = Object.keys(ROLE_PERMISSIONS) as Role[];
 export const TEST_PASSWORD = "test-password-123";
 
 /** The seed ERP's branches. */
-const KOCHI = { id: 1, name: "Kochi Main Branch" };
+export const KOCHI = { id: 1, name: "Kochi Main Branch" };
 
 export const BRANCHES = [
   KOCHI,

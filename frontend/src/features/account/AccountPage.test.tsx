@@ -35,6 +35,20 @@ describe("the account page", () => {
     ]);
   });
 
+  it("shows the access level and the branches answers cover", async () => {
+    await openAccount();
+
+    const access = within(screen.getByRole("region", { name: "Branch access" }));
+    expect(access.getByText("Employee")).toBeInTheDocument();
+    expect(
+      within(access.getByRole("list", { name: "Your branches" }))
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual(["Kochi Main Branch"]);
+    const profile = within(screen.getByRole("region", { name: "Profile" }));
+    expect(profile.getByText("Kochi Main Branch")).toBeInTheDocument();
+  });
+
   it("checks the new password is typed the same twice", async () => {
     const { user } = await openAccount();
     const form = passwordForm();
