@@ -113,6 +113,30 @@ class Settings(BaseSettings):
     AUTH_MAX_FAILED_LOGINS_PER_IP: int = 20
     AUTH_IP_WINDOW_MINUTES: int = 15
 
+    # Email (password reset and invitations), over SMTP. Locally this is
+    # Mailpit: `docker compose up -d mailpit`, then read the mail at
+    # http://localhost:8025. Empty SMTP_HOST: no email is sent (reset
+    # requests still answer the same; invitations report it).
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 1025
+    SMTP_USERNAME: str = ""
+    SMTP_PASSWORD: str = ""
+    # STARTTLS after connecting (real mail servers on port 587).
+    SMTP_STARTTLS: bool = False
+    SMTP_TIMEOUT_SECONDS: float = 10
+    MAIL_FROM: str = "NEXORA <no-reply@nexora.local>"
+    # Where people open the app; links in emails start with it.
+    APP_PUBLIC_URL: str = "http://localhost:5173"
+
+    # Single-use links sent by email.
+    PASSWORD_RESET_EXPIRE_MINUTES: int = 30
+    INVITE_EXPIRE_HOURS: int = 72
+    # Reset requests per email address per hour, and per client IP in
+    # AUTH_IP_WINDOW_MINUTES. Over either, no email is sent; the reply
+    # is the same, so it reveals nothing.
+    PASSWORD_RESET_MAX_PER_ACCOUNT: int = 3
+    PASSWORD_RESET_MAX_PER_IP: int = 10
+
     # Human in the loop: when an answer contains personal contact
     # details (emails, phones) for a user allowed to see them, pause
     # and ask the user to confirm before showing them. Until then they

@@ -101,8 +101,12 @@ def reset_login_throttle():
     """Every TestClient request comes from one IP ("testclient"), so
     failed logins in one test must not throttle the next."""
 
-    from app.auth.throttle import login_throttle
+    from app.auth.throttle import login_throttle, reset_account_throttle, reset_ip_throttle
 
     login_throttle.reset()
+    reset_ip_throttle.reset()
+    reset_account_throttle.reset()
     yield
     login_throttle.reset()
+    reset_ip_throttle.reset()
+    reset_account_throttle.reset()

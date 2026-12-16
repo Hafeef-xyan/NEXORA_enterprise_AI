@@ -69,9 +69,15 @@ To set a password of your choice:
 docker compose exec api python -m app.cli.manage_users set-password <username>
 ```
 
-These accounts are for local use and demos. There is no sign-up: on a
-shared system an administrator creates each person's account with
-`manage_users`.
+These accounts are for local use and demos. There is no sign-up. An
+administrator opens **Users**, finds the person (everyone in the ERP is
+listed) and sends an invitation; the person chooses their own password
+from the emailed link. "Forgot your password?" on the sign-in page sends
+a reset link the same way. Both links work once, and expire (30
+minutes for a reset, 72 hours for an invitation).
+
+The stack's email goes to **Mailpit**, a local inbox at
+**http://localhost:8025**: nothing leaves the machine.
 
 ### Stop, or start over
 
@@ -99,7 +105,7 @@ can reach it, put it behind HTTPS and change `POSTGRES_PASSWORD`.
 | `backend/`            | The API: FastAPI, with the agents on LangGraph and their database tools on an MCP server.                                   |
 | `data_generation/`    | The ERP schema and a seeded generator for the sample data.                                                                  |
 | `knowledge_base/raw/` | The company PDFs (not in git).                                                                                              |
-| `compose.yaml`        | The stack: PostgreSQL with pgvector, Redis, a one-time `setup` job, the API and the web app.                                |
+| `compose.yaml`        | The stack: PostgreSQL with pgvector, Redis, Mailpit (local email), a one-time `setup` job, the API and the web app.         |
 
 The browser talks only to nginx, so the API and the web app share one
 address and the sign-in cookie needs no cross-site settings. The API
@@ -121,6 +127,10 @@ cp .env.example .env                               # then set DATABASE_URL
 alembic upgrade head
 uvicorn app.main:app --reload                      # http://localhost:8000/docs
 ```
+
+For email (password reset, invitations), start only Mailpit from the
+stack: `docker compose up -d mailpit`. `backend/.env.example` already
+points `SMTP_HOST` at it; read the mail at http://localhost:8025.
 
 **Frontend** (Node 26, see `frontend/.nvmrc`), from `frontend/`:
 
