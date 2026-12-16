@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.api.schemas.rag import DocumentSource
 
@@ -60,6 +60,23 @@ class ConversationSummary(BaseModel):
     title: str
     created_at: datetime
     updated_at: datetime
+
+
+class ConversationRename(BaseModel):
+    title: str = Field(
+        ...,
+        min_length=1,
+        max_length=200,
+        description="The new title. Spaces at either end are removed.",
+    )
+
+    @field_validator("title")
+    @classmethod
+    def _tidy(cls, value: str) -> str:
+        title = " ".join(value.split())
+        if not title:
+            raise ValueError("The title can't be empty.")
+        return title
 
 
 class FeedbackRequest(BaseModel):

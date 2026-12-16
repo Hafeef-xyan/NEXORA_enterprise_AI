@@ -1,6 +1,6 @@
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
-import { Ellipsis, MessageSquareOff, Trash2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Ellipsis, MessageSquareOff, Pencil, Trash2 } from "lucide-react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 
 import { ApiError } from "@/lib/api/errors";
 import { useMediaQuery } from "@/lib/useMediaQuery";
@@ -11,7 +11,9 @@ import {
   DialogClose,
   DialogContent,
   EmptyState,
+  Field,
   IconButton,
+  Input,
   Menu,
   MenuContent,
   MenuItem,
@@ -30,6 +32,7 @@ import {
   useConversations,
   useDeleteConversation,
   useMessages,
+  useRenameConversation,
   useResume,
   useThread,
 } from "./queries";
@@ -229,8 +232,14 @@ function TracePanel({ turn }: { turn: Turn }) {
   );
 }
 
+const TITLE_MAX = 200;
+
 function ConversationActions({ conversationId, title }: { conversationId: string; title: string }) {
   const [confirming, setConfirming] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const formId = useId();
+  const [draft, setDraft] = useState(title);
+  const rename = useRenameConversation();
   const remove = useDeleteConversation();
   const navigate = useNavigate();
   const toast = useToast();
@@ -251,6 +260,31 @@ function ConversationActions({ conversationId, title }: { conversationId: string
     });
   }
 
+  const tidy = draft.split(/\s+/).filter(Boolean).join(" ");
+
+  function saveTitle(event: FormEvent) {
+    event.preventDefault();
+    if (!tidy || tidy === title) {
+      setRenaming(false);
+      return;
+    }
+    rename.mutate(
+      { conversationId, title: tidy },
+      {
+        onSuccess: () => {
+          setRenaming(false);
+          toast({ title: "Conversation renamed", tone: "good" });
+        },
+        onError: (error) =>
+          toast({
+            title: "Couldn’t rename the conversation",
+            description: error.message,
+            tone: "trouble",
+          }),
+      },
+    );
+  }
+
   return (
     <>
       <Menu>
@@ -263,6 +297,15 @@ function ConversationActions({ conversationId, title }: { conversationId: string
         </MenuTrigger>
         <MenuContent align="end">
           <MenuItem
+            icon={<Pencil aria-hidden="true" className="size-4" />}
+            onSelect={() => {
+              setDraft(title);
+              setRenaming(true);
+            }}
+          >
+            Rename
+          </MenuItem>
+          <MenuItem
             icon={<Trash2 aria-hidden="true" className="size-4" />}
             onSelect={() => setConfirming(true)}
             tone="trouble"
@@ -271,6 +314,41 @@ function ConversationActions({ conversationId, title }: { conversationId: string
           </MenuItem>
         </MenuContent>
       </Menu>
+
+      <Dialog open={renaming} onOpenChange={setRenaming}>
+        <DialogContent
+          title="Rename conversation"
+          description="The new name shows in your conversation list. Only you see it."
+          footer={
+            <>
+              <DialogClose asChild>
+                <Button>Cancel</Button>
+              </DialogClose>
+              <Button
+                type="submit"
+                form={formId}
+                variant="primary"
+                loading={rename.isPending}
+                disabled={!tidy}
+              >
+                Save
+              </Button>
+            </>
+          }
+        >
+          <form id={formId} onSubmit={saveTitle} className="pt-1 pb-2">
+            <Field label="Name" error={tidy ? undefined : "Give the conversation a name."}>
+              <Input
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                maxLength={TITLE_MAX}
+                autoFocus
+                onFocus={(event) => event.currentTarget.select()}
+              />
+            </Field>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={confirming} onOpenChange={setConfirming}>
         <DialogContent

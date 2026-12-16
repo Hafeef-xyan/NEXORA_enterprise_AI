@@ -1,7 +1,7 @@
 import json
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sse_starlette.sse import EventSourceResponse
 
 from app.api.deps import get_chat_service, get_current_user
@@ -11,6 +11,7 @@ from app.api.schemas.chat import (
     ChatRequest,
     ChatResponse,
     ConversationMessage,
+    ConversationRename,
     ConversationSummary,
     FeedbackRequest,
 )
@@ -116,12 +117,32 @@ async def chat_stream(
 
 @router.get("/conversations", response_model=list[ConversationSummary])
 async def list_conversations(
+    q: str | None = Query(
+        default=None,
+        max_length=200,
+        description="Only conversations whose title, or a question asked in them, contains this text (case ignored).",
+    ),
     user: UserContext = Depends(get_current_user),
     service: ChatService = Depends(get_chat_service),
 ):
     """List the caller's conversations, most recent first."""
 
-    return await service.list_conversations(user)
+    return await service.list_conversations(user, q)
+
+
+@router.patch("/conversations/{conversation_id}", response_model=ConversationSummary)
+async def rename_conversation(
+    conversation_id: str,
+    body: ConversationRename,
+    user: UserContext = Depends(get_current_user),
+    service: ChatService = Depends(get_chat_service),
+):
+    """Rename one of the caller's conversations."""
+
+    try:
+        return await service.rename_conversation(user, conversation_id, body.title)
+    except ConversationNotFoundError:
+        raise HTTPException(status_code=404, detail=CONVERSATION_NOT_FOUND)
 
 
 @router.get(

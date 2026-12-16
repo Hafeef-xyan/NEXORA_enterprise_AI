@@ -272,6 +272,66 @@ describe("a stored conversation", () => {
     expect(screen.queryByRole("link", { name: "Leave policy" })).not.toBeInTheDocument();
   });
 
+  it("renames a conversation", async () => {
+    fakeBackend({ signedInAs: userWithRole("hr") });
+    fakeChat({ conversations: [STORED] });
+    const { user } = renderApp("/conversations/c1");
+
+    await user.click(await screen.findByRole("button", { name: "Conversation actions" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Rename" }));
+    const dialog = await screen.findByRole("dialog", { name: "Rename conversation" });
+    const name = within(dialog).getByRole("textbox", { name: "Name" });
+    expect(name).toHaveValue("Leave policy");
+
+    // An empty name can't be saved.
+    await user.clear(name);
+    expect(within(dialog).getByRole("button", { name: "Save" })).toBeDisabled();
+
+    await user.type(name, "  Annual   leave  {Enter}");
+
+    expect(await screen.findByText("Conversation renamed")).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Annual leave" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Annual leave" })).toBeInTheDocument();
+  });
+
+  it("searches conversations by title and by the questions asked", async () => {
+    fakeBackend({ signedInAs: userWithRole("hr") });
+    fakeChat({
+      conversations: [
+        STORED,
+        {
+          id: "c2",
+          title: "Expense claims",
+          messages: [{ id: null, role: "user", content: "When are claims paid?" }],
+        },
+      ],
+    });
+    const { user } = renderApp("/");
+    await screen.findByRole("link", { name: "Leave policy" });
+
+    const box = screen.getByRole("searchbox", { name: "Search conversations" });
+    // A word from a question, not a title.
+    await user.type(box, "LEAVE DAYS");
+    const results = await screen.findByRole("list", { name: "Search results" });
+    expect(
+      within(results)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual(["Leave policy"]);
+    expect(screen.getByText("1 conversation found")).toHaveAttribute("role", "status");
+
+    await user.clear(box);
+    await user.type(box, "nothing like this");
+    expect(
+      await screen.findByText("No titles or questions match “nothing like this”."),
+    ).toBeInTheDocument();
+
+    // Escape clears the search and brings the whole list back.
+    await user.keyboard("{Escape}");
+    expect(box).toHaveValue("");
+    expect(await screen.findByRole("link", { name: "Expense claims" })).toBeInTheDocument();
+  });
+
   it("says plainly when a conversation doesn’t exist", async () => {
     fakeBackend({ signedInAs: userWithRole("hr") });
     fakeChat();

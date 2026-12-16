@@ -88,8 +88,16 @@ export function fakeChat({
   server.use(
     http.get("*/api/v1/conversations", ({ request }) => {
       if (!signedIn(request)) return notAuthenticated();
+      // Like the server: the title or any question asked, case ignored.
+      const q = new URL(request.url).searchParams.get("q")?.trim().toLowerCase();
+      const matches = (conversation: FakeConversation) =>
+        !q ||
+        conversation.title.toLowerCase().includes(q) ||
+        conversation.messages.some(
+          (message) => message.role === "user" && message.content.toLowerCase().includes(q),
+        );
       return HttpResponse.json(
-        state.conversations.map(({ id, title, updated_at }) => ({
+        state.conversations.filter(matches).map(({ id, title, updated_at }) => ({
           id,
           title,
           created_at: updated_at,
@@ -102,6 +110,20 @@ export function fakeChat({
       if (!signedIn(request)) return notAuthenticated();
       const conversation = find(params.id);
       return conversation ? HttpResponse.json(conversation.messages) : notFound();
+    }),
+
+    http.patch("*/api/v1/conversations/:id", async ({ request, params }) => {
+      if (!signedIn(request)) return notAuthenticated();
+      const conversation = find(params.id);
+      if (!conversation) return notFound();
+      const { title } = (await request.json()) as { title: string };
+      conversation.title = title.split(/\s+/).filter(Boolean).join(" ");
+      return HttpResponse.json({
+        id: conversation.id,
+        title: conversation.title,
+        created_at: conversation.updated_at,
+        updated_at: conversation.updated_at,
+      });
     }),
 
     http.delete("*/api/v1/conversations/:id", ({ request, params }) => {
