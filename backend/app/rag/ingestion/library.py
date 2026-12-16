@@ -89,7 +89,7 @@ def build_manifest(folder: Path) -> dict:
 def write_manifest(folder: Path) -> dict:
     manifest = build_manifest(folder)
     (folder / MANIFEST_NAME).write_text(
-        json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n"
     )
     return manifest
 
@@ -243,6 +243,7 @@ def sync(source: Path, library: Path, *, replace: bool = False) -> SyncResult:
         )
         + "\n",
         encoding="utf-8",
+        newline="\n",
     )
     return result
 

@@ -223,6 +223,7 @@ def main() -> None:
     (SAMPLES / "manifest.json").write_text(
         json.dumps({"version": 1, "documents": manifest}, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
+        newline="\n",
     )
     print(f"Wrote knowledge_base/samples/manifest.json ({len(manifest)} documents)")
 
