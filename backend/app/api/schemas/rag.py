@@ -49,3 +49,12 @@ class RAGQueryResponse(BaseModel):
     retrieved_count: int
     grounding: Grounding
     sources: list[DocumentSource]
+
+
+class DocumentFolder(BaseModel):
+    """A knowledge-base folder the caller may search."""
+
+    folder: str
+    # "internal" (company-wide) or "department" (a domain's procedures).
+    access_level: str
+    required_permission: str

@@ -671,10 +671,14 @@ def test_reopened_answer_keeps_its_details(client):
     assert question["details"] is None
     assert answer["id"] == body["message_id"]
     # The reopened answer shows what the live response showed.
-    assert answer["details"] == {
-        field: body[field]
-        for field in ("agents", "strategy", "agent_status", "errors", "sources", "duration_ms")
+    shared = ("agents", "strategy", "agent_status", "errors", "sources", "duration_ms")
+    assert {field: answer["details"][field] for field in shared} == {
+        field: body[field] for field in shared
     }
+    # Each agent's own time is kept too.
+    assert set(answer["details"]["agent_ms"]) == {"knowledge"}
+    assert answer["details"]["agent_ms"]["knowledge"] >= 0
+    assert answer["details"]["contact_choice"] is None
     assert answer["details"]["sources"][0]["document_name"] == "Leave_Policy.pdf"
     assert answer["details"]["sources"][0]["passages"] == [1, 3]
 
@@ -813,9 +817,15 @@ def test_reopened_conversation_shows_the_answer_waiting_for_a_choice(client):
         "id": None,
         "role": "assistant",
         "content": first["answer"],
-        "details": {field: first[field] for field in DETAIL_FIELDS},
+        "details": {
+            **{field: first[field] for field in DETAIL_FIELDS if field in first},
+            "agent_ms": waiting["details"]["agent_ms"],
+            "contact_choice": None,
+        },
         "pending": first["interrupt"],
+        "feedback": None,
     }
+    assert set(waiting["details"]["agent_ms"]) == {"sales"}
     # Masked even for a role that may see contact details.
     assert "98765" not in json.dumps(waiting)
 
@@ -854,3 +864,79 @@ def test_deleting_a_conversation_deletes_its_details(client):
 
     assert client.delete(f"/api/v1/conversations/{conversation_id}").status_code == 204
     assert stored_details_count(conversation_id) == 0
+
+
+# --- Loose ends: what a reopened conversation remembers ------------------------
+
+def test_reopened_conversation_remembers_your_own_rating(client):
+    sign_in(client, "admin")
+    body = ask(client, "Show invoice totals for March").json()
+    url = (
+        f"/api/v1/conversations/{body['conversation_id']}"
+        f"/messages/{body['message_id']}/feedback"
+    )
+    client.post(url, json={"rating": "down", "comment": "wrong month"})
+
+    messages = client.get(f"/api/v1/conversations/{body['conversation_id']}/messages").json()
+
+    assert messages[0]["feedback"] is None
+    assert messages[-1]["feedback"] == {"rating": "down", "comment": "wrong month"}
+
+
+def test_contact_details_choice_is_remembered(client):
+    sign_in(client, "sales")
+    shown = ask(client, "What is the customer phone for Ravi?").json()
+    ask(client, "yes", shown["conversation_id"])
+
+    hidden = ask(client, "What is the customer phone for Ravi?").json()
+    client.post(
+        "/api/v1/chat",
+        json={"message": "no", "conversation_id": hidden["conversation_id"], "approve": False},
+    )
+    plain = ask(client, "Show sales totals for March").json()
+
+    def last_details(conversation_id):
+        return client.get(f"/api/v1/conversations/{conversation_id}/messages").json()[-1]["details"]
+
+    assert last_details(shown["conversation_id"])["contact_choice"] == "shown"
+    assert last_details(hidden["conversation_id"])["contact_choice"] == "hidden"
+    assert last_details(plain["conversation_id"])["contact_choice"] is None
+
+
+def test_an_answered_clarifying_question_still_reads_as_one(client):
+    sign_in(client, "admin")
+    first = ask(client, "Show me revenue please").json()
+    ask(client, "revenue and payments for January 2017", first["conversation_id"])
+
+    history = client.get(f"/api/v1/conversations/{first['conversation_id']}/messages").json()
+
+    assert history[1]["content"] == "Which period should I use?"
+    assert history[1]["details"]["strategy"] == "clarification"
+    assert history[1]["details"]["agents"] == []
+    assert history[1]["pending"] is None
+    # The answer after it is an ordinary answer.
+    assert history[3]["details"]["strategy"] != "clarification"
+
+
+def test_document_folders_follow_the_callers_permissions(client):
+    sign_in(client, "hr")
+    hr = {f["folder"] for f in client.get("/api/v1/rag/folders").json()}
+    sign_in(client, "ops")
+    ops = {f["folder"] for f in client.get("/api/v1/rag/folders").json()}
+
+    assert hr == {"company", "employee_handbook", "hr", "it"}
+    assert {"procurement", "inventory"} <= ops
+    assert "finance" not in ops and "sales" not in ops
+
+
+def test_audit_users_lists_people_with_events(client):
+    user = sign_in(client, "admin")
+    ask(client, "Show invoice totals for March")
+
+    actors = client.get("/api/v1/admin/audit/users").json()
+
+    assert str(user.user_id) in {actor["user_id"] for actor in actors}
+    assert len({actor["user_id"] for actor in actors}) == len(actors)
+
+    sign_in(client, "sales")
+    assert client.get("/api/v1/admin/audit/users").status_code == 403

@@ -31,6 +31,8 @@ class UserProfile(BaseModel):
     department: str | None
     # Branch of the user's ERP department.
     branch_id: int | None
+    # The same branch with its name, which may lie outside `access`.
+    branch: BranchRef | None = None
     permissions: list[str]
     access: BranchAccess
 
@@ -58,6 +60,41 @@ class LogoutAllResponse(BaseModel):
 class ChangePasswordRequest(BaseModel):
     current_password: str = Field(min_length=1, max_length=256)
     new_password: str = Field(min_length=1, max_length=256)
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=255)
+
+
+class ForgotPasswordResponse(BaseModel):
+    detail: str
+
+
+class PasswordLinkRequest(BaseModel):
+    # From the link's #token=... fragment.
+    token: str = Field(min_length=16, max_length=256)
+
+
+class PasswordLink(BaseModel):
+    """What a valid link is for, so the page can greet the person."""
+
+    # password_reset or invite
+    purpose: str
+    username: str
+    email: str
+    expires_at: datetime
+
+
+class UsePasswordLinkRequest(PasswordLinkRequest):
+    new_password: str = Field(min_length=1, max_length=256)
+
+
+class AuditActor(BaseModel):
+    """Someone who appears in the audit log."""
+
+    user_id: str
+    username: str | None
+    last_seen: datetime
 
 
 class AuditEvent(BaseModel):

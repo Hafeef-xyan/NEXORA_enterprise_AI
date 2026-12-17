@@ -19,15 +19,16 @@ The whole stack (database, API, web app) starts with one command.
 1. **Docker** with Compose 2.24 or newer (Docker Desktop includes it).
    The containers use about 1.2 GB of memory; the backend image takes
    about 2.2 GB of disk and the search models it downloads 3.5 GB.
-2. **Ollama**, running on this machine, with the two models NEXORA uses:
+2. **Ollama**, running on this machine, with the model NEXORA uses for
+   routing and for every agent:
 
    ```sh
-   ollama pull qwen2.5:14b-instruct-q4_K_M   # 9.0 GB, the supervisor
-   ollama pull qwen3:8b                      # 5.2 GB, the agents
+   ollama pull qwen3:8b   # 5.2 GB
    ```
 
-   An answer can take a minute or more, depending on the machine. To
-   use an Ollama elsewhere, set `OLLAMA_BASE_URL` (see Settings).
+   An answer takes about 20 seconds on an 8 GB laptop GPU. The LLM
+   evals also use `qwen2.5:14b-instruct-q4_K_M` (9.0 GB) as their judge.
+   To use an Ollama elsewhere, set `OLLAMA_BASE_URL` (see Settings).
 
 3. **Company documents (optional).** Without them the stack indexes
    eight fictional sample documents from `knowledge_base/samples/`. To
@@ -62,9 +63,15 @@ To set a password of your choice:
 docker compose exec api python -m app.cli.manage_users set-password <username>
 ```
 
-These accounts are for local use and demos. There is no sign-up: on a
-shared system an administrator creates each person's account with
-`manage_users`.
+These accounts are for local use and demos. There is no sign-up. An
+administrator opens **Users**, finds the person (everyone in the ERP is
+listed) and sends an invitation; the person chooses their own password
+from the emailed link. "Forgot your password?" on the sign-in page sends
+a reset link the same way. Both links work once, and expire (30
+minutes for a reset, 72 hours for an invitation).
+
+The stack's email goes to **Mailpit**, a local inbox at
+**http://localhost:8025**: nothing leaves the machine.
 
 ### Stop, or start over
 
@@ -144,7 +151,7 @@ manifest.
 | `backend/`            | The API: FastAPI, with the agents on LangGraph and their database tools on an MCP server.                                   |
 | `data_generation/`    | The ERP schema and a seeded generator for the sample data.                                                                  |
 | `knowledge_base/`     | `samples/`: fictional documents, in git. `raw/`: the local document library, filled by `app.cli.documents` (not in git).     |
-| `compose.yaml`        | The stack: PostgreSQL with pgvector, Redis, a one-time `setup` job, the API and the web app.                                |
+| `compose.yaml`        | The stack: PostgreSQL with pgvector, Redis, Mailpit (local email), a one-time `setup` job, the API and the web app.         |
 
 The browser talks only to nginx, so the API and the web app share one
 address and the sign-in cookie needs no cross-site settings. The API
@@ -167,6 +174,10 @@ alembic upgrade head
 uvicorn app.main:app --reload                      # http://localhost:8000/docs
 ```
 
+For email (password reset, invitations), start only Mailpit from the
+stack: `docker compose up -d mailpit`. `backend/.env.example` already
+points `SMTP_HOST` at it; read the mail at http://localhost:8025.
+
 **Frontend** (Node 26, see `frontend/.nvmrc`), from `frontend/`:
 
 ```sh
@@ -175,8 +186,9 @@ npm run dev        # http://localhost:5173, with /api sent to :8000
 ```
 
 After an API change, `npm run api:sync` regenerates the frontend's API
-types; run it with the backend's Python environment active and the
-database running. CI fails if the types fall behind.
+types, with the database running. It uses the virtual environment at
+`env/` (or `backend/.venv/`) when there is one; set `NEXORA_PYTHON` to
+use another Python. CI fails if the types fall behind.
 
 ## Test
 

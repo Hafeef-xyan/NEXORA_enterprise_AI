@@ -35,6 +35,8 @@ PII_READ = "pii:read"
 # Raw table browser (/api/data) and the audit log.
 DATA_READ = "data:read"
 AUDIT_READ = "audit:read"
+# The Users screen: invite people, disable sign-in, set access levels.
+USERS_MANAGE = "users:manage"
 
 ALL_PERMISSIONS = frozenset(
     {
@@ -47,6 +49,7 @@ ALL_PERMISSIONS = frozenset(
         PII_READ,
         DATA_READ,
         AUDIT_READ,
+        USERS_MANAGE,
     }
 )
 

@@ -84,11 +84,24 @@ class AnswerDetails(BaseModel):
     """How a stored answer was produced, as the live response showed it."""
 
     agents: list[str]
+    # "single", "parallel" or "sequential"; "clarification" marks a
+    # clarifying question the assistant asked instead of answering.
     strategy: str
     agent_status: dict[str, str]
     errors: dict[str, str]
     sources: list[DocumentSource] = []
     duration_ms: int | None = None
+    # Milliseconds each agent ran. Empty for answers stored before
+    # agent times were kept.
+    agent_ms: dict[str, int] = {}
+    # For an answer that paused for the contact-details choice: what
+    # the user chose. None when the answer never asked.
+    contact_choice: Literal["shown", "hidden"] | None = None
+
+
+class OwnFeedback(BaseModel):
+    rating: Literal["up", "down"]
+    comment: str | None = None
 
 
 class ConversationMessage(BaseModel):
@@ -103,3 +116,6 @@ class ConversationMessage(BaseModel):
     # answer waiting for the contact-details choice. That answer is not
     # stored yet, so it has no id and shows contact details masked.
     pending: Interrupt | None = None
+    # The caller's own rating of this answer, if they gave one.
+    feedback: OwnFeedback | None = None
+

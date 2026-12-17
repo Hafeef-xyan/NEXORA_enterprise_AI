@@ -31,3 +31,17 @@ export function branchName(access: BranchAccess, id: number | null): string | nu
   if (id === null) return null;
   return access.branches.find((branch) => branch.id === id)?.name ?? null;
 }
+
+/** Permissions whose screens hold every branch's data (the audit log,
+ * raw tables, people), so the server also asks for access to every
+ * branch. Mirrors require_permission(..., all_branches=True). */
+export const EVERY_BRANCH_PERMISSIONS: ReadonlySet<string> = new Set([
+  "audit:read",
+  "data:read",
+  "users:manage",
+]);
+
+/** A permission the role grants but the branch access holds back. */
+export function heldBack(access: BranchAccess, permission: string): boolean {
+  return !access.all_branches && EVERY_BRANCH_PERMISSIONS.has(permission);
+}

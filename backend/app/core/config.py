@@ -30,7 +30,11 @@ class Settings(BaseSettings):
     GEMINI_API_KEY: str = ""
     OLLAMA_BASE_URL: str = "http://localhost:11434"
 
-    SUPERVISOR_PRIMARY_MODEL: str = "qwen2.5:14b-instruct-q4_K_M"
+    # One model for the supervisor and the agents: a second, larger
+    # model doesn't fit beside it in 8 GB of GPU memory, and swapping
+    # them made answers about 4x slower (measured 2026-12-16: routing
+    # 35.5 s -> 5.0 s a question, 30/30 -> 29/30 on the routing eval).
+    SUPERVISOR_PRIMARY_MODEL: str = "qwen3:8b"
     SUPERVISOR_FALLBACK_MODEL: str = DEFAULT_GEMINI_FALLBACK
 
     SALES_PRIMARY_MODEL: str = "qwen3:8b"
@@ -73,6 +77,8 @@ class Settings(BaseSettings):
 
     # Safety limits for domain agents and chat requests.
     AGENT_MAX_TOOL_CALLS: int = 8
+    # A tool that failed this many times in one task isn't called again.
+    AGENT_MAX_FAILURES_PER_TOOL: int = 2
     AGENT_TIMEOUT_SECONDS: float = 240.0
     CHAT_REQUEST_TIMEOUT_SECONDS: float = 600.0
     RAG_REQUEST_TIMEOUT_SECONDS: float = 180.0
@@ -116,6 +122,30 @@ class Settings(BaseSettings):
     # other users out (see app/auth/throttle.py).
     AUTH_MAX_FAILED_LOGINS_PER_IP: int = 20
     AUTH_IP_WINDOW_MINUTES: int = 15
+
+    # Email (password reset and invitations), over SMTP. Locally this is
+    # Mailpit: `docker compose up -d mailpit`, then read the mail at
+    # http://localhost:8025. Empty SMTP_HOST: no email is sent (reset
+    # requests still answer the same; invitations report it).
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 1025
+    SMTP_USERNAME: str = ""
+    SMTP_PASSWORD: str = ""
+    # STARTTLS after connecting (real mail servers on port 587).
+    SMTP_STARTTLS: bool = False
+    SMTP_TIMEOUT_SECONDS: float = 10
+    MAIL_FROM: str = "NEXORA <no-reply@nexora.local>"
+    # Where people open the app; links in emails start with it.
+    APP_PUBLIC_URL: str = "http://localhost:5173"
+
+    # Single-use links sent by email.
+    PASSWORD_RESET_EXPIRE_MINUTES: int = 30
+    INVITE_EXPIRE_HOURS: int = 72
+    # Reset requests per email address per hour, and per client IP in
+    # AUTH_IP_WINDOW_MINUTES. Over either, no email is sent; the reply
+    # is the same, so it reveals nothing.
+    PASSWORD_RESET_MAX_PER_ACCOUNT: int = 3
+    PASSWORD_RESET_MAX_PER_IP: int = 10
 
     # Human in the loop: when an answer contains personal contact
     # details (emails, phones) for a user allowed to see them, pause

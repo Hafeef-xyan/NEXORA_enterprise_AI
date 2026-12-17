@@ -49,6 +49,28 @@ describe("the account page", () => {
     expect(profile.getByText("Kochi Main Branch")).toBeInTheDocument();
   });
 
+  it("names the home branch outside the access, and marks what branch access holds back", async () => {
+    const admin = userWithRole("admin");
+    const limitedAdmin = {
+      ...admin,
+      branch_id: 3,
+      branch: { id: 3, name: "Bengaluru Branch" },
+      access: { ...admin.access, all_branches: false, branches: [admin.access.branches[0]!] },
+    };
+    fakeBackend({ signedInAs: limitedAdmin, accounts: [accountFor(limitedAdmin)] });
+    renderApp("/account");
+    await screen.findByRole("heading", { name: "Account", level: 1 });
+
+    const profile = within(screen.getByRole("region", { name: "Profile" }));
+    expect(profile.getByText("Bengaluru Branch")).toBeInTheDocument();
+    const allowed = within(screen.getByRole("region", { name: "What your role allows" }));
+    const heldBack = allowed
+      .getAllByRole("listitem")
+      .filter((item) => item.textContent?.includes("Needs access to every branch"))
+      .map((item) => item.textContent?.match(/[a-z]+:[a-z]+/)?.[0]);
+    expect(heldBack).toEqual(["data:read", "audit:read", "users:manage"]);
+  });
+
   it("checks the new password is typed the same twice", async () => {
     const { user } = await openAccount();
     const form = passwordForm();

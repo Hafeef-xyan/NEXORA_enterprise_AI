@@ -453,6 +453,7 @@ def _reset_turn_state() -> dict[str, Any]:
         "domain_results": {RESET_STATE_KEY: True},
         "agent_status": {RESET_STATE_KEY: True},
         "errors": {RESET_STATE_KEY: True},
+        "agent_ms": {RESET_STATE_KEY: True},
         "sequential_order": [],
         "current_step": 0,
         "handoff_request": None,

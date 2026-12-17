@@ -12,6 +12,7 @@ import {
   ScrollText,
   ThumbsUp,
   UserRound,
+  UsersRound,
   type LucideIcon,
 } from "lucide-react";
 
@@ -58,6 +59,15 @@ export const NAV_ITEMS = [
     permission: "audit:read",
     allBranches: true,
     keywords: ["insights", "charts"],
+  },
+  {
+    to: "/admin/users",
+    label: "Users",
+    icon: UsersRound,
+    section: "admin",
+    permission: "users:manage",
+    allBranches: true,
+    keywords: ["people", "invite", "accounts", "access", "branches", "password"],
   },
   {
     to: "/admin/audit",

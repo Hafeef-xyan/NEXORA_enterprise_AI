@@ -1,7 +1,7 @@
 """Assigning access levels, regions and branches to users.
 
 Used by the command line now (app/cli/manage_access.py) and by the
-admin Users screen later. Every change is validated, applied in one
+admin Users screen (app/services/user_admin_service.py). Every change is validated, applied in one
 transaction and written to the audit log. Who may *see* what is worked
 out in app/auth/branch_access.py; this module only changes it.
 """
@@ -24,6 +24,7 @@ from app.auth.branch_access import (
     branch_names,
     resolve_access,
 )
+from app.auth.context import UserContext
 from app.database.connection import SessionLocal
 from app.database.models import UserAccess, UserBranch
 from app.services import audit_service
@@ -107,6 +108,7 @@ def set_access(
     branches: list[str] | None = None,
     changed_by: int | None = None,
     source: str = "cli",
+    actor: UserContext | None = None,
 ) -> AccessSummary:
     """Give a user an access level, replacing their earlier one.
 
@@ -150,11 +152,17 @@ def set_access(
         after = _summary(db, user)
         db.commit()
 
-    _audit(user, before, after, changed_by, source)
+    _audit(user, before, after, changed_by, source, actor)
     return after
 
 
-def reset_access(login: str, *, changed_by: int | None = None, source: str = "cli") -> AccessSummary:
+def reset_access(
+    login: str,
+    *,
+    changed_by: int | None = None,
+    source: str = "cli",
+    actor: UserContext | None = None,
+) -> AccessSummary:
     """Remove a user's level and branches: back to the default."""
 
     with SessionLocal() as db:
@@ -166,7 +174,7 @@ def reset_access(login: str, *, changed_by: int | None = None, source: str = "cl
         after = _summary(db, user)
         db.commit()
 
-    _audit(user, before, after, changed_by, source)
+    _audit(user, before, after, changed_by, source, actor)
     return after
 
 
@@ -181,7 +189,14 @@ def list_access(only_with_login: bool = True) -> list[AccessSummary]:
         return [_summary(db, row) for row in db.execute(text(query)).all()]
 
 
-def _audit(user: Any, before: AccessSummary, after: AccessSummary, changed_by: int | None, source: str) -> None:
+def _audit(
+    user: Any,
+    before: AccessSummary,
+    after: AccessSummary,
+    changed_by: int | None,
+    source: str,
+    actor: UserContext | None = None,
+) -> None:
     def describe(summary: AccessSummary) -> dict[str, Any]:
         return {
             "level": summary.level,
@@ -192,7 +207,7 @@ def _audit(user: Any, before: AccessSummary, after: AccessSummary, changed_by: i
     audit_service.record_event(
         action="access_changed",
         status=audit_service.SUCCESS,
-        user={"user_id": str(changed_by)} if changed_by is not None else None,
+        user=actor if actor is not None else ({"user_id": str(changed_by)} if changed_by is not None else None),
         username=None if changed_by is not None else f"{source}",
         resource=f"user:{user.username}",
         detail={"source": source, "before": describe(before), "after": describe(after)},

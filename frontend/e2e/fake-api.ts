@@ -31,6 +31,7 @@ export const ADMIN: Schema<"UserProfile"> = {
     "operations:read",
     "pii:read",
     "sales:read",
+    "users:manage",
   ],
   access: {
     level: "super_admin",
@@ -45,6 +46,88 @@ export const ADMIN: Schema<"UserProfile"> = {
       { id: 6, name: "Mumbai Branch" },
     ],
   },
+};
+
+const BRANCHES = ADMIN.access.branches;
+
+function person(
+  id: number,
+  username: string,
+  role: string,
+  status: Schema<"Person">["status"],
+  branch = BRANCHES[0]!,
+): Schema<"Person"> {
+  const signedIn = status === "active" || status === "locked";
+  return {
+    user_id: id,
+    username,
+    email: `${username}@nexora.example`,
+    role,
+    department: null,
+    branch,
+    status,
+    last_login_at: signedIn ? "2026-12-12T09:30:00Z" : null,
+    password_changed_at: signedIn ? "2026-12-01T09:00:00Z" : null,
+    active_sessions: signedIn ? 1 : 0,
+    invite_expires_at: status === "invited" ? "2026-12-19T09:30:00Z" : null,
+    locked_until: status === "locked" ? "2026-12-16T18:00:00Z" : null,
+    access: {
+      level: "employee",
+      level_label: "Employee",
+      is_default: true,
+      region_id: null,
+      region: null,
+      all_branches: false,
+      branches: [branch],
+    },
+  };
+}
+
+const PEOPLE: Schema<"Person">[] = [
+  {
+    ...person(7, ADMIN.username, "admin", "active"),
+    access: {
+      level: "super_admin",
+      level_label: "Super Admin",
+      is_default: true,
+      region_id: null,
+      region: null,
+      all_branches: true,
+      branches: BRANCHES,
+    },
+  },
+  {
+    ...person(1, "vikram.shetty.1", "sales", "active"),
+    access: {
+      level: "regional_manager",
+      level_label: "Regional Manager",
+      is_default: false,
+      region_id: 1,
+      region: "Kerala",
+      all_branches: false,
+      branches: BRANCHES.slice(0, 2),
+    },
+  },
+  person(12, "ravi.menon.12", "fin", "invited", BRANCHES[2]),
+  person(13, "meera.joseph.13", "ops", "locked", BRANCHES[5]),
+  person(14, "aarav.iyer.14", "cs", "no_login", BRANCHES[3]),
+  person(15, "zoya.mishra.15", "buyer", "disabled", BRANCHES[4]),
+];
+
+const ACCESS_OPTIONS: Schema<"AccessOptions"> = {
+  levels: [
+    { id: "super_admin", label: "Super Admin" },
+    { id: "ceo", label: "CEO" },
+    { id: "regional_manager", label: "Regional Manager" },
+    { id: "branch_manager", label: "Branch Manager" },
+    { id: "employee", label: "Employee" },
+  ],
+  regions: [
+    { id: 1, name: "Kerala", branch_ids: [1, 2] },
+    { id: 2, name: "South", branch_ids: [3, 4, 5] },
+    { id: 3, name: "West", branch_ids: [6] },
+  ],
+  branches: BRANCHES,
 };
 
 /** A test password for this fake only. */
@@ -68,6 +151,8 @@ const DETAILS: Schema<"AnswerDetails"> = {
   errors: {},
   sources: [],
   duration_ms: 21_400,
+  agent_ms: { sales: 9_800, inventory: 7_300 },
+  contact_choice: null,
 };
 
 /** The stream of one parallel, two-agent turn, framed as sse-starlette does. */
@@ -232,6 +317,33 @@ export async function fakeApi(
       return apiError(route, 401, "unauthorized", "Not authenticated.");
     }
 
+    if (call === "GET /api/v1/admin/audit/users") {
+      return json(route, [
+        {
+          user_id: String(user.user_id),
+          username: user.username,
+          last_seen: "2026-12-12T09:30:00Z",
+        },
+      ]);
+    }
+    if (call === "GET /api/v1/rag/folders") {
+      const rules: [string, string, string][] = [
+        ["company", "internal", "knowledge:read"],
+        ["hr", "internal", "knowledge:read"],
+        ["sales", "department", "sales:read"],
+        ["inventory", "department", "inventory:read"],
+      ];
+      return json(
+        route,
+        rules
+          .filter(([, , permission]) => user.permissions.includes(permission))
+          .map(([folder, access_level, required_permission]) => ({
+            folder,
+            access_level,
+            required_permission,
+          })),
+      );
+    }
     if (call === "GET /api/v1/conversations") {
       return json(
         route,
@@ -271,6 +383,10 @@ export async function fakeApi(
       const matches = AUDIT.filter((event) => !action || event.action === action);
       return json(route, matches.slice(offset, offset + limit));
     }
+    if (call === "GET /api/v1/admin/users") {
+      return json(route, { people: PEOPLE, total: PEOPLE.length });
+    }
+    if (call === "GET /api/v1/admin/users/options") return json(route, ACCESS_OPTIONS);
     if (call === "GET /api/v1/admin/feedback") {
       const offset = Number(url.searchParams.get("offset") ?? 0);
       return json(route, offset === 0 ? FEEDBACK : []);

@@ -96,16 +96,16 @@ class RedisFailedLoginThrottle:
     applies) and an error is logged.
     """
 
-    def __init__(self, client, max_failures: int, window_seconds: float):
+    def __init__(self, client, max_failures: int, window_seconds: float, name: str = "login_failures"):
         self.client = client
+        self.name = name
         self.max_failures = max_failures
         self.window_ms = int(window_seconds * 1000)
         self._retry_after = client.register_script(_RETRY_AFTER)
         self._record = client.register_script(_RECORD)
 
-    @staticmethod
-    def _key(ip: str) -> str:
-        return shared_store.key("login_failures", ip)
+    def _key(self, ip: str) -> str:
+        return shared_store.key(self.name, ip)
 
     def retry_after(self, key: str | None) -> int:
         if not key:
@@ -125,18 +125,36 @@ class RedisFailedLoginThrottle:
             logger.exception("Login throttle: could not record a failure in Redis")
 
     def reset(self) -> None:
-        for found in self.client.scan_iter(match=shared_store.key("login_failures", "*")):
+        for found in self.client.scan_iter(match=shared_store.key(self.name, "*")):
             self.client.delete(found)
 
 
-def build_login_throttle(max_failures: int, window_seconds: float):
+def build_login_throttle(max_failures: int, window_seconds: float, name: str = "login_failures"):
+    """A counter of events per key inside a sliding window.
+
+    name keeps each counter's keys apart in Redis.
+    """
+
     client = shared_store.get_redis()
     if client is None:
         return FailedLoginThrottle(max_failures, window_seconds)
-    return RedisFailedLoginThrottle(client, max_failures, window_seconds)
+    return RedisFailedLoginThrottle(client, max_failures, window_seconds, name)
 
 
 login_throttle = build_login_throttle(
     max_failures=settings.AUTH_MAX_FAILED_LOGINS_PER_IP,
     window_seconds=settings.AUTH_IP_WINDOW_MINUTES * 60,
+)
+
+# Password reset requests: every request counts (not only failures),
+# per client IP and per email address. See app/auth/links.py.
+reset_ip_throttle = build_login_throttle(
+    max_failures=settings.PASSWORD_RESET_MAX_PER_IP,
+    window_seconds=settings.AUTH_IP_WINDOW_MINUTES * 60,
+    name="reset_ip",
+)
+reset_account_throttle = build_login_throttle(
+    max_failures=settings.PASSWORD_RESET_MAX_PER_ACCOUNT,
+    window_seconds=3600,
+    name="reset_account",
 )

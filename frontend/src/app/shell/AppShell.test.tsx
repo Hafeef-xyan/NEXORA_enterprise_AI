@@ -10,7 +10,7 @@ import { server } from "@/test/server";
 
 // "New conversation" (the assistant's home) sits above the main nav.
 const ALL_USERS = ["Document search"];
-const ADMIN = ["Usage", "Audit log", "Feedback", "System health", "Data browser"];
+const ADMIN = ["Usage", "Users", "Audit log", "Feedback", "System health", "Data browser"];
 
 // The done criterion for F1: each seed role sees exactly its own
 // navigation, and the assistant offers exactly its own agents.

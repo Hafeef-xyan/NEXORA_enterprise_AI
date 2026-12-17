@@ -70,9 +70,10 @@ describe("document search", () => {
     const { user } = renderApp("/documents");
 
     expect(await screen.findByRole("heading", { name: "Document search" })).toBeInTheDocument();
-    expect(screen.getByText(/^Searches Company, Employee handbook, HR and IT\./)).toHaveTextContent(
-      "Finance, Sales, Inventory and Procurement aren’t included in your role.",
-    );
+    // Which folders are covered comes from the server.
+    expect(
+      await screen.findByText(/^Searches Company, Employee handbook, HR and IT\./),
+    ).toHaveTextContent("Finance, Sales, Inventory and Procurement aren’t included in your role.");
 
     // An example fills the box; Enter searches.
     await user.click(

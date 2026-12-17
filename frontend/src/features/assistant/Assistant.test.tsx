@@ -60,6 +60,8 @@ const STORED = {
           },
         ],
         duration_ms: 4_200,
+        agent_ms: {},
+        contact_choice: null,
       },
     },
     { id: null, role: "user", content: "And sick leave?" },

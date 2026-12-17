@@ -18,6 +18,7 @@ export const ROLE_PERMISSIONS = {
     "pii:read",
     "data:read",
     "audit:read",
+    "users:manage",
   ],
   sales: ["sales:read", "inventory:read", "knowledge:read", "pii:read"],
   fin: ["finance:read", "sales:read", "knowledge:read"],

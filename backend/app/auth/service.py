@@ -191,7 +191,7 @@ def authenticate(
             )
             return error(reason)
 
-        if credential is None or not credential.is_active:
+        if credential is None or not credential.is_active or credential.password_hash is None:
             # Same hashing work as a real check, so timing does not
             # reveal which usernames exist.
             security.verify_password(password, None)
@@ -221,14 +221,33 @@ def authenticate(
 
         credential.failed_login_count = 0
         credential.locked_until = None
-        credential.last_login_at = now
-        password_changed_at = credential.password_changed_at
+        return _finish_login(db, row, credential, now, ip_address, user_agent, method="password")
 
-        session = _start_session(db, row.id, now, ip_address, user_agent)
-        session_id = session.id
-        refresh_token, refresh_expires_in = _issue_refresh_token(db, session, now)
-        db.commit()
-        user = replace(_to_context(db, row), session_id=session_id)
+
+def _finish_login(
+    db: Any,
+    row: Any,
+    credential: UserCredential,
+    now: datetime,
+    ip_address: str | None,
+    user_agent: str | None,
+    method: str,
+) -> LoginResult:
+    """Start a session for a verified user; commits and audits.
+
+    Every way of signing in ends here (password now, an outside
+    identity provider later: app/auth/identity.py), so sessions,
+    tokens and the audit row are the same whichever was used.
+    """
+
+    credential.last_login_at = now
+    password_changed_at = credential.password_changed_at
+
+    session = _start_session(db, row.id, now, ip_address, user_agent)
+    session_id = session.id
+    refresh_token, refresh_expires_in = _issue_refresh_token(db, session, now)
+    db.commit()
+    user = replace(_to_context(db, row), session_id=session_id)
 
     token, expires_in = security.create_access_token(
         user.user_id,
@@ -240,6 +259,7 @@ def authenticate(
         action="login",
         status=audit_service.SUCCESS,
         user=user,
+        detail=None if method == "password" else {"method": method},
         ip_address=ip_address,
     )
 
