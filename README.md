@@ -30,17 +30,10 @@ The whole stack (database, API, web app) starts with one command.
    evals also use `qwen2.5:14b-instruct-q4_K_M` (9.0 GB) as their judge.
    To use an Ollama elsewhere, set `OLLAMA_BASE_URL` (see Settings).
 
-3. **The company documents**, as PDFs, in `knowledge_base/raw/`. They
-   are not in git. The folder decides who may read a document:
-
-   ```text
-   knowledge_base/raw/nexora_internal/<folder>/<file>.pdf
-   ```
-
-   with `<folder>` one of `company`, `employee_handbook`, `hr`, `it`,
-   `sales`, `finance`, `inventory` or `procurement`; a document in any
-   other folder is treated as restricted. Without PDFs the stack still
-   runs; document search then finds nothing.
+3. **Company documents (optional).** Without them the stack indexes
+   eight fictional sample documents from `knowledge_base/samples/`. To
+   index the real ones, set `NEXORA_DOCUMENTS_DIR` in `.env` to their
+   folder; see [Company documents](#company-documents).
 
 ### Start
 
@@ -98,6 +91,60 @@ random secret on first start and keeps it.
 The stack serves plain HTTP for use on this machine. Before anyone else
 can reach it, put it behind HTTPS and change `POSTGRES_PASSWORD`.
 
+## Company documents
+
+Real company documents never go into git. Keep them in secure storage,
+in a folder laid out like this, where the folder name decides who may
+read a document:
+
+```text
+<folder>/nexora_internal/<area>/<file>.pdf
+<folder>/manifest.json
+```
+
+`<area>` is one of `company`, `employee_handbook`, `hr` or `it` (anyone
+with document access), or `sales`, `finance`, `inventory` or
+`procurement` (people with that area's data permission). A document in
+any other folder is restricted to administrators.
+
+`manifest.json` lists each PDF with its SHA-256 fingerprint. Make it on
+the trusted side whenever the documents change, from the `backend`
+folder:
+
+```sh
+python -m app.cli.documents manifest <folder>
+```
+
+A sync copies only the files that match their fingerprint into the
+document library, removes the ones the manifest no longer lists, and
+re-indexes only what changed. If any file fails its check, nothing is
+copied.
+
+**Docker stack:** set `NEXORA_DOCUMENTS_DIR=<folder>` in `.env` and run
+`docker compose up -d --wait`. The setup job syncs on every start.
+
+**Local development:**
+
+```sh
+python -m app.cli.documents sync --from <folder>   # or --samples
+python -m app.cli.documents status                 # library vs index
+python -m app.cli.documents verify <folder>        # check only
+```
+
+The local library is `knowledge_base/raw/` (or `DOCUMENTS_LIBRARY_DIR`).
+A sync never deletes PDFs it didn't copy there itself; add `--replace`
+to make the source the library's only content.
+Documents uploaded in the app are kept apart, in `knowledge_base/uploads/`:
+a sync never touches them, and re-indexing keeps them in the index.
+
+**Restoring on a new machine:** copy the folder from secure storage,
+then run the sync. The manifest proves it arrived intact, and the index
+is rebuilt from it.
+
+The samples come from `data_generation/build_sample_documents.py`;
+rerun it after editing their text, and commit the PDFs with the new
+manifest.
+
 ## How it fits together
 
 | Part                  | What it is                                                                                                                  |
@@ -105,7 +152,7 @@ can reach it, put it behind HTTPS and change `POSTGRES_PASSWORD`.
 | `frontend/`           | The web app: React 19, TypeScript, Vite, TanStack Router and Query. Served by nginx, which also forwards `/api` to the API. |
 | `backend/`            | The API: FastAPI, with the agents on LangGraph and their database tools on an MCP server.                                   |
 | `data_generation/`    | The ERP schema and a seeded generator for the sample data.                                                                  |
-| `knowledge_base/raw/` | The company PDFs (not in git).                                                                                              |
+| `knowledge_base/`     | `samples/`: fictional documents, in git. `raw/`: the library, filled by `app.cli.documents`. `uploads/`: added in the app.   |
 | `compose.yaml`        | The stack: PostgreSQL with pgvector, Redis, Mailpit (local email), a one-time `setup` job, the API and the web app.         |
 
 The browser talks only to nginx, so the API and the web app share one

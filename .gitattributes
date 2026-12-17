@@ -1,3 +1,6 @@
 # Store and check out text files with LF endings on every OS, so Prettier
 # and the linters see the same bytes locally as in CI.
 * text=auto eol=lf
+
+# Documents are checked against SHA-256 fingerprints: never convert them.
+*.pdf binary
