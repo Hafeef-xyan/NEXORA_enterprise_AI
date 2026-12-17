@@ -140,6 +140,7 @@ describe("when a session ends", () => {
 
   it("says the person is signed out after they sign out", async () => {
     fakeBackend({ signedInAs: fin });
+    const errors = vi.spyOn(console, "error");
     const { user, router } = renderApp("/");
 
     await user.click(await screen.findByRole("button", { name: /account menu/i }));
@@ -148,5 +149,8 @@ describe("when a session ends", () => {
     expect(await screen.findByText("You’re signed out.")).toBeInTheDocument();
     // A deliberate sign-out starts fresh next time.
     expect(router.state.location.search).toEqual({ reason: "signed-out" });
+    // The signed-in screens weren't rendered without a user on the way.
+    expect(errors.mock.calls.flat().join(" ")).not.toMatch(/useUser\(\)/);
+    errors.mockRestore();
   });
 });

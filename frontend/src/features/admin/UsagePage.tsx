@@ -2,7 +2,6 @@ import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { BarChart3, ChevronRight, RotateCw } from "lucide-react";
 import { useMemo } from "react";
 
-import { listJoin } from "@/features/assistant/format";
 import { AGENTS } from "@/lib/agents";
 import {
   Button,
@@ -32,10 +31,9 @@ import {
 
 import { formatTimeOfDay } from "./audit";
 import { dayKey, formatDay, formatFullDay } from "./days";
-import { useUsageSource } from "./queries";
+import { useUsageSummary } from "./queries";
 import {
   DEFAULT_RANGE,
-  MAX_EVENTS,
   RANGES,
   formatDuration,
   formatShare,
@@ -57,11 +55,11 @@ export function UsagePage() {
   const search = usageSearch.parse(useRouterState({ select: (state) => state.location.search }));
   const navigate = useNavigate();
   const range = search.range ?? DEFAULT_RANGE;
-  const query = useUsageSource(range);
+  const query = useUsageSummary(range);
 
   const data = query.data;
   const usage = useMemo(
-    () => (data ? summarizeUsage(data.range, data.source, data.readAt) : null),
+    () => (data ? summarizeUsage(data.range, data.summary, data.readAt) : null),
     [data],
   );
   // Figures for another range stay on screen, faded, until these arrive.
@@ -72,7 +70,7 @@ export function UsagePage() {
       <PageHeader
         eyebrow="Admin"
         title="Usage"
-        description="Chat turns, answer times and ratings, counted in your browser from the audit log."
+        description="Chat turns, answer times and ratings, counted from the audit log."
         actions={
           <Button
             size="sm"
@@ -157,13 +155,6 @@ function UsageView({ usage, dimmed }: { usage: Usage; dimmed: boolean }) {
 
   return (
     <div className="flex flex-col gap-4">
-      {usage.partial.length > 0 && (
-        <Notice tone="attention" title="Part of this range wasn’t counted">
-          Only the latest {MAX_EVENTS.toLocaleString()} {partialNames(usage.partial)} were read, so
-          the earliest days count fewer than they had. Pick a shorter range for exact figures.
-        </Notice>
-      )}
-
       {quiet ? (
         <EmptyState
           className="rounded-lg border border-dashed border-rule-strong"
@@ -187,16 +178,6 @@ function UsageView({ usage, dimmed }: { usage: Usage; dimmed: boolean }) {
       )}
     </div>
   );
-}
-
-function partialNames(partial: Usage["partial"]): string {
-  const names = {
-    chat: "chat turns",
-    denials: "access denials",
-    injections: "suspected prompt injections",
-    ratings: "ratings",
-  };
-  return listJoin(partial.map((kind) => names[kind]));
 }
 
 function Headline({ usage }: { usage: Usage }) {

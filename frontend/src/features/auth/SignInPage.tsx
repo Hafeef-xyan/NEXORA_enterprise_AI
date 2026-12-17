@@ -88,8 +88,8 @@ export function SignInPage() {
   return (
     <AuthLayout title="Sign in">
       <AuthHeading title="Sign in">
-        Ask your company’s sales, finance, operations and inventory data in plain words, and see how
-        each answer was found.
+        Ask about your company’s sales, finance, operations, inventory and HR data in plain words,
+        and see how each answer was found.
       </AuthHeading>
 
       <div className="mt-6 empty:hidden">

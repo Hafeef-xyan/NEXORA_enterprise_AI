@@ -1,13 +1,15 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.concurrency import run_in_threadpool
 
 from app.api.deps import require_permission
 from app.api.schemas.auth import AuditActor, AuditEvent
 from app.api.schemas.chat import FeedbackEntry
+from app.api.schemas.usage import UsageSummary
 from app.auth.rbac import AUDIT_READ
-from app.services import audit_service, feedback_service
+from app.services import audit_service, feedback_service, usage_service
 
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
@@ -85,3 +87,28 @@ def list_feedback(
     return feedback_service.list_feedback(
         rating=rating, since=since, limit=limit, offset=offset
     )
+
+
+@router.get(
+    "/usage/summary",
+    response_model=UsageSummary,
+    dependencies=[Depends(require_audit_read)],
+)
+async def usage_summary(
+    start_date: date,
+    end_date: date,
+    time_zone: str = Query(
+        default="UTC",
+        description="IANA name, such as Asia/Kolkata: days are counted in this zone.",
+    ),
+):
+    """The Usage screen's figures for local days start_date..end_date,
+    counted exactly from the audit log and the ratings. Requires
+    audit:read and access to every branch."""
+
+    try:
+        usage_service.validate_range(start_date, end_date)
+        usage_service.time_zone(time_zone)
+    except usage_service.UsagePeriodError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return await run_in_threadpool(usage_service.summary, start_date, end_date, time_zone)

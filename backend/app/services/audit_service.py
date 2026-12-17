@@ -157,18 +157,21 @@ def list_events(
     )
 
     with SessionLocal() as db:
-        return [
-            {
-                "id": row.id,
-                "created_at": row.created_at,
-                "user_id": row.user_id,
-                "username": row.username,
-                "role": row.role,
-                "action": row.action,
-                "resource": row.resource,
-                "status": row.status,
-                "ip_address": row.ip_address,
-                "detail": row.detail,
-            }
-            for row in db.scalars(query).all()
-        ]
+        return [event_dict(row) for row in db.scalars(query).all()]
+
+
+def event_dict(row: AuditLog) -> dict[str, Any]:
+    """One audit row the way the admin API returns it."""
+
+    return {
+        "id": row.id,
+        "created_at": row.created_at,
+        "user_id": row.user_id,
+        "username": row.username,
+        "role": row.role,
+        "action": row.action,
+        "resource": row.resource,
+        "status": row.status,
+        "ip_address": row.ip_address,
+        "detail": row.detail,
+    }
