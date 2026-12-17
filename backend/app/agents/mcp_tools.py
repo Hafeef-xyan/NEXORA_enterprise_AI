@@ -9,7 +9,7 @@ from typing import Any
 
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import StructuredTool, ToolException
-from pydantic import Field, create_model
+from pydantic import BaseModel, Field, create_model, model_validator
 
 from app.auth.branch_access import BranchScope
 from app.auth.rbac import PII_READ, domain_permission
@@ -115,6 +115,41 @@ def _make_json_safe(value: Any) -> Any:
     return value
 
 
+# What small models write when they mean "no filter": "*", "all", ...
+WILDCARDS = frozenset({"*", "all", "any", "none", "null", "n/a", "na", "everything", ""})
+
+
+def is_wildcard(value: Any) -> bool:
+    return isinstance(value, str) and value.strip().lower() in WILDCARDS
+
+
+class ToolArgs(BaseModel):
+    """Base of every tool's arguments.
+
+    A wildcard in an optional argument means "no filter", so it is left
+    out and the tool uses its default: everything the user may see.
+    Without this, qwen3:8b passes branch_name="*" or limit="all",
+    the call fails, and it retries with small variations until the
+    loop guard stops it, losing the answer. Required arguments keep
+    their value, so a missing required value still fails clearly.
+    """
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_wildcards(cls, data: Any) -> Any:
+        if not isinstance(data, dict):
+            return data
+        return {
+            key: value
+            for key, value in data.items()
+            if not (
+                key in cls.model_fields
+                and not cls.model_fields[key].is_required()
+                and is_wildcard(value)
+            )
+        }
+
+
 def _make_args_schema(tool_name: str, input_schema: dict[str, Any]):
     properties = input_schema.get("properties", {})
     required = set(input_schema.get("required", []))
@@ -150,6 +185,7 @@ def _make_args_schema(tool_name: str, input_schema: dict[str, Any]):
 
     return create_model(
         f"{tool_name.title().replace('_', '')}Args",
+        __base__=ToolArgs,
         **fields,
     )
 
