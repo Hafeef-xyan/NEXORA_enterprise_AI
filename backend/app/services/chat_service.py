@@ -14,7 +14,7 @@ from typing import Any
 
 from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage
 from langgraph.types import Command
-from sqlalchemy import select
+from sqlalchemy import exists, or_, select
 
 from app.agents.errors import public_agent_error
 from app.agents.supervisor import SYNTHESIS_TAG
@@ -30,7 +30,7 @@ from app.core.logging import current_request_id
 from app.guardrails.injection import injection_signals
 from app.guardrails.output import StreamMasker, mask_sensitive
 from app.database.connection import SessionLocal
-from app.database.models import AnswerDetails, ChatFeedback, Conversation
+from app.database.models import AnswerDetails, AuditLog, ChatFeedback, Conversation
 from app.services import audit_service, feedback_service
 
 
@@ -67,6 +67,21 @@ def _parse_yes_no(message: str) -> bool | None:
 
 class ChatTimeoutError(TimeoutError):
     """The whole chat request took longer than allowed."""
+
+
+def _summary(row: Conversation) -> dict[str, Any]:
+    return {
+        "id": row.id,
+        "title": row.title,
+        "created_at": row.created_at,
+        "updated_at": row.updated_at,
+    }
+
+
+def _like_escape(text: str) -> str:
+    """Match % and _ literally in an ILIKE pattern."""
+
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 def _make_title(message: str) -> str:
@@ -221,23 +236,43 @@ class ChatService:
                 conversation.paused_ms = paused_ms
                 db.commit()
 
-    def _list_sync(self, user: UserContext) -> list[dict[str, Any]]:
-        with SessionLocal() as db:
-            rows = db.scalars(
-                select(Conversation)
-                .where(Conversation.user_id == user.user_id)
-                .order_by(Conversation.updated_at.desc())
-            ).all()
+    def _list_sync(self, user: UserContext, query: str | None = None) -> list[dict[str, Any]]:
+        statement = (
+            select(Conversation)
+            .where(Conversation.user_id == user.user_id)
+            .order_by(Conversation.updated_at.desc())
+        )
 
-            return [
-                {
-                    "id": row.id,
-                    "title": row.title,
-                    "created_at": row.created_at,
-                    "updated_at": row.updated_at,
-                }
-                for row in rows
-            ]
+        if query:
+            # Words in the title, or in any question asked in it. The
+            # questions are in the audit log's chat events (the
+            # checkpoints aren't searchable), written by this user only.
+            pattern = f"%{_like_escape(query)}%"
+            asked = exists().where(
+                AuditLog.action == "chat",
+                AuditLog.user_id == str(user.user_id),
+                AuditLog.resource == Conversation.id,
+                AuditLog.detail["question"].astext.ilike(pattern, escape="\\"),
+            )
+            statement = statement.where(
+                or_(Conversation.title.ilike(pattern, escape="\\"), asked)
+            )
+
+        with SessionLocal() as db:
+            rows = db.scalars(statement).all()
+            return [_summary(row) for row in rows]
+
+    def _rename_sync(
+        self, user: UserContext, conversation_id: str, title: str
+    ) -> dict[str, Any]:
+        with SessionLocal() as db:
+            conversation = db.get(Conversation, conversation_id)
+            if conversation is None or conversation.user_id != user.user_id:
+                raise ConversationNotFoundError(conversation_id)
+            # The list stays in the order of the last question asked.
+            conversation.title = title
+            db.commit()
+            return _summary(conversation)
 
     def _require_owned_sync(
         self,
@@ -397,8 +432,25 @@ class ChatService:
             }
         )
 
-    async def list_conversations(self, user: UserContext) -> list[dict[str, Any]]:
-        return await asyncio.to_thread(self._list_sync, user)
+    async def list_conversations(
+        self, user: UserContext, query: str | None = None
+    ) -> list[dict[str, Any]]:
+        return await asyncio.to_thread(self._list_sync, user, (query or "").strip() or None)
+
+    async def rename_conversation(
+        self, user: UserContext, conversation_id: str, title: str
+    ) -> dict[str, Any]:
+        summary = await asyncio.to_thread(
+            self._rename_sync, user, conversation_id, title
+        )
+        await audit_service.audit_event(
+            action="conversation_rename",
+            status=audit_service.SUCCESS,
+            user=user,
+            resource=conversation_id,
+            detail={"title": title},
+        )
+        return summary
 
     async def get_messages(
         self,

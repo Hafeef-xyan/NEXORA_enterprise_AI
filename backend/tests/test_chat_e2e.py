@@ -940,3 +940,56 @@ def test_audit_users_lists_people_with_events(client):
 
     sign_in(client, "sales")
     assert client.get("/api/v1/admin/audit/users").status_code == 403
+
+# --- Conversation rename and search -----------------------------------------
+
+def test_rename_a_conversation(client):
+    sign_in(client, "admin")
+    first = ask(client, "Show invoice totals for March").json()
+    second = ask(client, "Show sales totals for March").json()
+    url = f"/api/v1/conversations/{first['conversation_id']}"
+
+    renamed = client.patch(url, json={"title": "  March   invoices  "})
+
+    assert renamed.status_code == 200
+    assert renamed.json()["title"] == "March invoices"
+    listed = client.get("/api/v1/conversations").json()
+    # Renaming doesn't move it: the list follows the last question.
+    assert [c["id"] for c in listed[:2]] == [second["conversation_id"], first["conversation_id"]]
+    assert listed[1]["title"] == "March invoices"
+
+    assert client.patch(url, json={"title": "   "}).status_code == 422
+    assert client.patch(url, json={"title": "x" * 201}).status_code == 422
+
+
+def test_only_the_owner_can_rename(client):
+    sign_in(client, "admin")
+    conversation_id = ask(client, "Show invoice totals for March").json()["conversation_id"]
+
+    sign_in(client, "fin", user_id="someone-else")
+    response = client.patch(f"/api/v1/conversations/{conversation_id}", json={"title": "Mine now"})
+
+    assert response.status_code == 404
+
+
+def test_search_finds_titles_and_questions_asked(client):
+    sign_in(client, "admin")
+    invoices = ask(client, "Show invoice totals for March").json()["conversation_id"]
+    ask(client, "and the payments for April?", invoices)
+    sales = ask(client, "Show sales totals for March").json()["conversation_id"]
+    client.patch(f"/api/v1/conversations/{sales}", json={"title": "Quarterly review"})
+
+    def found(q):
+        return {c["id"] for c in client.get("/api/v1/conversations", params={"q": q}).json()}
+
+    assert found("quarterly") == {sales}
+    # A later question in the conversation, not its title.
+    assert invoices in found("PAYMENTS")
+    assert {invoices, sales} <= found("march")
+    # % and _ are matched as text, not as wildcards.
+    assert found("%") == set()
+    assert found("   ") >= {invoices, sales}
+
+    # Someone else's questions never match your conversations.
+    sign_in(client, "fin", user_id="someone-else")
+    assert found("march") == set()

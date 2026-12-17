@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 
@@ -14,6 +14,7 @@ export type ConversationSummary = Schema<"ConversationSummary">;
 export const conversationKeys = {
   all: ["conversations"] as const,
   messages: (conversationId: string) => ["conversations", conversationId, "messages"] as const,
+  search: (text: string) => ["conversations", "search", text] as const,
 };
 
 /** The caller's conversations, most recently active first. */
@@ -21,6 +22,42 @@ export function useConversations() {
   return useQuery({
     queryKey: conversationKeys.all,
     queryFn: ({ signal }) => unwrap(api.GET("/api/v1/conversations", { signal })),
+  });
+}
+
+/** The caller's conversations whose title, or a question asked in
+ * them, contains the text. Off while the text is empty. */
+export function useConversationSearch(text: string) {
+  return useQuery({
+    queryKey: conversationKeys.search(text),
+    queryFn: ({ signal }) =>
+      unwrap(api.GET("/api/v1/conversations", { params: { query: { q: text } }, signal })),
+    enabled: text.length > 0,
+    // Keep the last results on screen while the next ones load.
+    placeholderData: keepPreviousData,
+    staleTime: 10_000,
+  });
+}
+
+/** Rename a conversation; the list keeps its order. */
+export function useRenameConversation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ conversationId, title }: { conversationId: string; title: string }) =>
+      unwrap(
+        api.PATCH("/api/v1/conversations/{conversation_id}", {
+          params: { path: { conversation_id: conversationId } },
+          body: { title },
+        }),
+      ),
+    onSuccess: (renamed) => {
+      queryClient.setQueryData<ConversationSummary[]>(conversationKeys.all, (list) =>
+        list?.map((entry) =>
+          entry.id === renamed.id ? { ...entry, title: renamed.title } : entry,
+        ),
+      );
+      void queryClient.invalidateQueries({ queryKey: ["conversations", "search"] });
+    },
   });
 }
 
