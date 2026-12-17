@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+import time
 from collections.abc import Mapping
 from typing import Any
 
@@ -207,6 +208,13 @@ def dispatch_agents(state: AgentState):
     ]
 
 
+def _timed(agent_name: str, started: float, update: dict[str, Any]) -> dict[str, Any]:
+    """Add how long the agent ran to its state update."""
+
+    ms = round((time.monotonic() - started) * 1000)
+    return {**update, "agent_ms": {agent_name: ms}}
+
+
 def create_domain_worker(domain_agents):
     """Create a worker that invokes the selected domain agent."""
 
@@ -265,7 +273,15 @@ def create_domain_worker(domain_agents):
                 },
             }
 
-    return run_domain_agent
+    async def timed_domain_agent(
+        state: AgentState,
+        config: RunnableConfig,
+    ) -> dict[str, Any]:
+        started = time.monotonic()
+        update = await run_domain_agent(state, config)
+        return _timed(state["_agent_name"], started, update)
+
+    return timed_domain_agent
 
 async def collect_results(
     state: AgentState,
@@ -481,7 +497,16 @@ def run_sequential_agent(domain_agents):
                 "handoff_request": None,
             }
 
-    return run
+    async def timed(state: AgentState, config: RunnableConfig) -> dict[str, Any]:
+        order = list(state.get("sequential_order", []))
+        step = state.get("current_step", 0)
+        started = time.monotonic()
+        update = await run(state, config)
+        if step >= len(order):
+            return update
+        return _timed(order[step], started, update)
+
+    return timed
 
 
 def route_after_sequential(state: AgentState):

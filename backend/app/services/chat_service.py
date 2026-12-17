@@ -30,7 +30,7 @@ from app.core.logging import current_request_id
 from app.guardrails.injection import injection_signals
 from app.guardrails.output import StreamMasker, mask_sensitive
 from app.database.connection import SessionLocal
-from app.database.models import AnswerDetails, Conversation
+from app.database.models import AnswerDetails, ChatFeedback, Conversation
 from app.services import audit_service, feedback_service
 
 
@@ -129,11 +129,32 @@ def _summarize_turn(
         # Documents behind the knowledge agent's part of the answer.
         "sources": list(knowledge.get("sources") or []),
         "duration_ms": duration_ms,
+        "agent_ms": dict(state.get("agent_ms") or {}),
+        # Set by _finish_turn on the answer that follows the choice.
+        "contact_choice": None,
     }
 
 
 # The parts of a turn summary stored with the answer (AnswerDetails).
-DETAIL_FIELDS = ("agents", "strategy", "agent_status", "errors", "sources", "duration_ms")
+DETAIL_FIELDS = (
+    "agents",
+    "strategy",
+    "agent_status",
+    "errors",
+    "sources",
+    "duration_ms",
+    "agent_ms",
+    "contact_choice",
+)
+
+CLARIFICATION_STRATEGY = "clarification"
+
+
+def _detail_values(row: AnswerDetails) -> dict[str, Any]:
+    values = {field: getattr(row, field) for field in DETAIL_FIELDS}
+    # Rows stored before migration 0009 have no agent times.
+    values["agent_ms"] = values["agent_ms"] or {}
+    return values
 
 
 def _elapsed_ms(started: float) -> int:
@@ -259,8 +280,24 @@ class ChatService:
                 )
             ).all()
 
+            return {row.message_id: _detail_values(row) for row in rows}
+
+    def _own_feedback_sync(
+        self, user: UserContext, conversation_id: str
+    ) -> dict[str, dict[str, Any]]:
+        with SessionLocal() as db:
+            rows = db.scalars(
+                select(ChatFeedback).where(
+                    ChatFeedback.conversation_id == conversation_id,
+                    ChatFeedback.user_id == str(user.user_id),
+                )
+            ).all()
+
             return {
-                row.message_id: {field: getattr(row, field) for field in DETAIL_FIELDS}
+                row.message_id: {
+                    "rating": "up" if row.rating > 0 else "down",
+                    "comment": row.comment,
+                }
                 for row in rows
             }
 
@@ -311,18 +348,54 @@ class ChatService:
         state: dict[str, Any],
         started: float,
         earlier_ms: int,
+        contact_choice: str | None = None,
     ) -> dict[str, Any]:
         """The turn summary, with its time and details recorded."""
 
+        pending = await self._pending_interrupt(conversation_id)
         summary = _summarize_turn(
             conversation_id,
             state,
-            await self._pending_interrupt(conversation_id),
+            pending,
             duration_ms=earlier_ms + _elapsed_ms(started),
         )
+        if summary["message_id"]:
+            summary["contact_choice"] = contact_choice
         await self._remember_pause(summary)
         await self._save_details(summary)
+        if pending is not None and pending["type"] == CLARIFICATION:
+            await self._mark_clarification(conversation_id, state, summary)
         return summary
+
+    async def _mark_clarification(
+        self,
+        conversation_id: str,
+        state: dict[str, Any],
+        summary: dict[str, Any],
+    ) -> None:
+        """Store details for a clarifying question, so it still reads
+        as a question once the user has answered it and the
+        conversation is reopened. The question is the last stored
+        message."""
+
+        messages = state.get("messages") or []
+        last = messages[-1] if messages else None
+        if not isinstance(last, AIMessage) or not last.id:
+            return
+        await self._save_details(
+            {
+                **summary,
+                "message_id": last.id,
+                "conversation_id": conversation_id,
+                "strategy": CLARIFICATION_STRATEGY,
+                "agents": [],
+                "agent_status": {},
+                "errors": {},
+                "sources": [],
+                "agent_ms": {},
+                "contact_choice": None,
+            }
+        )
 
     async def list_conversations(self, user: UserContext) -> list[dict[str, Any]]:
         return await asyncio.to_thread(self._list_sync, user)
@@ -338,6 +411,9 @@ class ChatService:
         values = snapshot.values or {}
         messages = values.get("messages", [])
         details = await asyncio.to_thread(self._details_sync, conversation_id)
+        feedback = await asyncio.to_thread(
+            self._own_feedback_sync, user, conversation_id
+        )
         pending = _interrupt_of(snapshot)
 
         result = []
@@ -360,6 +436,7 @@ class ChatService:
                     "content": content,
                     "details": details.get(message.id) if role == "assistant" else None,
                     "pending": None,
+                    "feedback": feedback.get(message.id) if role == "assistant" else None,
                 }
             )
 
@@ -510,18 +587,19 @@ class ChatService:
         message: str,
         conversation_id: str,
         approve: bool | None,
-    ) -> tuple[Any, int]:
+    ) -> tuple[Any, int, str | None]:
         """A new turn, or the resume of a paused one (LangGraph Command).
 
-        Also returns the time already spent on the answer: a resumed
-        contact-details choice finishes an answer that ran before.
+        Also returns the time already spent on the answer (a resumed
+        contact-details choice finishes an answer that ran before) and
+        that choice: "shown", "hidden", or None when nothing was asked.
         """
 
         pending = await self._pending_interrupt(conversation_id)
         fresh = self._graph_input(user, message, conversation_id)
 
         if pending is None:
-            return fresh, 0
+            return fresh, 0, None
 
         # Identity is refreshed on resume too (a role may have changed).
         identity = {key: value for key, value in fresh.items() if key != "messages"}
@@ -538,10 +616,11 @@ class ChatService:
                 detail={"approved": decision},
             )
             earlier_ms = await asyncio.to_thread(self._paused_ms_sync, conversation_id)
-            return Command(resume=decision, update=identity), earlier_ms or 0
+            choice = "shown" if decision else "hidden"
+            return Command(resume=decision, update=identity), earlier_ms or 0, choice
 
         # Clarification: the message is the user's answer.
-        return Command(resume=message, update=identity), 0
+        return Command(resume=message, update=identity), 0, None
 
     @staticmethod
     async def _flag_injection(
@@ -627,7 +706,7 @@ class ChatService:
         await self._flag_injection(user, conversation_id, message)
 
         started = time.monotonic()
-        turn_input, earlier_ms = await self._turn_input(
+        turn_input, earlier_ms, contact_choice = await self._turn_input(
             user, message, conversation_id, approve
         )
 
@@ -660,7 +739,9 @@ class ChatService:
             await asyncio.to_thread(self._touch_sync, conversation_id)
 
         await self._audit_turn(user, conversation_id, message, started, state)
-        return await self._finish_turn(conversation_id, state, started, earlier_ms)
+        return await self._finish_turn(
+            conversation_id, state, started, earlier_ms, contact_choice
+        )
 
     async def chat_stream(
         self,
@@ -695,7 +776,7 @@ class ChatService:
         )
         await self._flag_injection(user, conversation_id, message)
 
-        turn_input, earlier_ms = await self._turn_input(
+        turn_input, earlier_ms, contact_choice = await self._turn_input(
             user, message, conversation_id, approve
         )
 
@@ -760,7 +841,7 @@ class ChatService:
             # Recorded before the answer event, so reopening the
             # conversation right away already shows the details.
             summary = await self._finish_turn(
-                conversation_id, state, started, earlier_ms
+                conversation_id, state, started, earlier_ms, contact_choice
             )
             yield "answer", summary
 

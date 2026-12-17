@@ -649,6 +649,37 @@
         }
       }
     },
+    "/api/v1/rag/folders": {
+      "get": {
+        "tags": [
+          "RAG"
+        ],
+        "summary": "List Folders",
+        "description": "The document folders the caller's searches cover.\n\nFolders the caller may not read are left out. Documents in folders\nnobody has classified need knowledge:restricted and are listed only\nfor those who hold it, under their own folder names.",
+        "operationId": "list_folders_api_v1_rag_folders_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DocumentFolder"
+                  },
+                  "type": "array",
+                  "title": "Response List Folders Api V1 Rag Folders Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/rag/query": {
       "post": {
         "tags": [
@@ -985,6 +1016,37 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/admin/audit/users": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "List Audit Users",
+        "description": "Everyone with events in the audit log, most recently active\nfirst: the choices for the audit log's user filter.",
+        "operationId": "list_audit_users_api_v1_admin_audit_users_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AuditActor"
+                  },
+                  "type": "array",
+                  "title": "Response List Audit Users Api V1 Admin Audit Users Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
       }
     },
     "/api/v1/admin/feedback": {
@@ -1778,6 +1840,29 @@
               }
             ],
             "title": "Duration Ms"
+          },
+          "agent_ms": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Agent Ms",
+            "default": {}
+          },
+          "contact_choice": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "shown",
+                  "hidden"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contact Choice"
           }
         },
         "type": "object",
@@ -1789,6 +1874,38 @@
         ],
         "title": "AnswerDetails",
         "description": "How a stored answer was produced, as the live response showed it."
+      },
+      "AuditActor": {
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "title": "User Id"
+          },
+          "username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username"
+          },
+          "last_seen": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Seen"
+          }
+        },
+        "type": "object",
+        "required": [
+          "user_id",
+          "username",
+          "last_seen"
+        ],
+        "title": "AuditActor",
+        "description": "Someone who appears in the audit log."
       },
       "AuditEvent": {
         "properties": {
@@ -2200,6 +2317,16 @@
                 "type": "null"
               }
             ]
+          },
+          "feedback": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OwnFeedback"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -2239,6 +2366,30 @@
           "updated_at"
         ],
         "title": "ConversationSummary"
+      },
+      "DocumentFolder": {
+        "properties": {
+          "folder": {
+            "type": "string",
+            "title": "Folder"
+          },
+          "access_level": {
+            "type": "string",
+            "title": "Access Level"
+          },
+          "required_permission": {
+            "type": "string",
+            "title": "Required Permission"
+          }
+        },
+        "type": "object",
+        "required": [
+          "folder",
+          "access_level",
+          "required_permission"
+        ],
+        "title": "DocumentFolder",
+        "description": "A knowledge-base folder the caller may search."
       },
       "DocumentSource": {
         "properties": {
@@ -2529,6 +2680,34 @@
           "sessions_revoked"
         ],
         "title": "LogoutAllResponse"
+      },
+      "OwnFeedback": {
+        "properties": {
+          "rating": {
+            "type": "string",
+            "enum": [
+              "up",
+              "down"
+            ],
+            "title": "Rating"
+          },
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rating"
+        ],
+        "title": "OwnFeedback"
       },
       "PasswordLink": {
         "properties": {

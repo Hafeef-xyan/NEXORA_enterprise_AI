@@ -47,6 +47,8 @@ const WAITING_WITH_PREVIEW = {
         errors: {},
         sources: [],
         duration_ms: 8_000,
+        agent_ms: {},
+        contact_choice: null,
       },
       pending: { type: "confirm_sensitive" as const, message: CONFIRM_MESSAGE },
     },

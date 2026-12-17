@@ -174,6 +174,8 @@ export function fakeChat({
         errors: final.errors,
         sources: final.sources,
         duration_ms: final.duration_ms ?? null,
+        agent_ms: {},
+        contact_choice: null,
       };
       if (final?.message_id) {
         conversation.messages.push({

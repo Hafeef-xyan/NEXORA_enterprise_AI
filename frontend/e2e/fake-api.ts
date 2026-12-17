@@ -151,6 +151,8 @@ const DETAILS: Schema<"AnswerDetails"> = {
   errors: {},
   sources: [],
   duration_ms: 21_400,
+  agent_ms: { sales: 9_800, inventory: 7_300 },
+  contact_choice: null,
 };
 
 /** The stream of one parallel, two-agent turn, framed as sse-starlette does. */
