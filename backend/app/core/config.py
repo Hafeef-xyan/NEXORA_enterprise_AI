@@ -57,6 +57,10 @@ class Settings(BaseSettings):
     RAG_FALLBACK_MODEL: str = DEFAULT_GEMINI_FALLBACK
     RAG_NUM_CTX: int = 4096
     RAG_RERANKER_MODEL: str = "BAAI/bge-reranker-v2-m3"
+    # The document library: the PDFs the indexer reads. Empty means
+    # knowledge_base/raw in the repository (git-ignored). Fill it with
+    # `python -m app.cli.documents sync --from <folder>`.
+    DOCUMENTS_LIBRARY_DIR: str = ""
 
     # Generation defaults
     LLM_TEMPERATURE: float = 0.0
