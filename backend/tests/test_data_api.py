@@ -143,11 +143,11 @@ def test_alembic_version_is_hidden(admin_client, cleanup_test_rows):
     ],
 )
 def test_audit_filters_can_use_their_index(condition, index):
-    statement = (
-        select(AuditLog.id)
-        .where(condition)
-        .order_by(AuditLog.created_at.desc(), AuditLog.id.desc())
-    )
+    # No ORDER BY: on a near-empty table the planner may scan the
+    # created_at index in order and filter, which costs about the same
+    # and made this test flaky in CI. The question is only whether the
+    # filter's expression matches its index.
+    statement = select(AuditLog.id).where(condition)
     compiled = statement.compile(dialect=postgresql.psycopg.dialect())
 
     with SessionLocal() as db:
