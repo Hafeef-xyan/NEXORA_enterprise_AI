@@ -2,12 +2,13 @@
 
 import pytest
 
+from app.core.config import settings
 from app.rag.ingestion import loader
 from app.services.document_service import DocumentError, safe_file_name
 
 
 def test_uploads_get_their_own_collection_and_keep_their_folder(tmp_path, monkeypatch):
-    monkeypatch.setattr(loader, "KNOWLEDGE_BASE_PATH", tmp_path / "raw")
+    monkeypatch.setattr(settings, "DOCUMENTS_LIBRARY_DIR", str(tmp_path / "raw"))
     monkeypatch.setattr(loader, "UPLOADS_PATH", tmp_path / "uploads")
     library = tmp_path / "raw" / "nexora_internal" / "hr" / "Leave.pdf"
     uploaded = tmp_path / "uploads" / "finance" / "Claims.pdf"
@@ -22,7 +23,7 @@ def test_uploads_get_their_own_collection_and_keep_their_folder(tmp_path, monkey
 
 
 def test_uploads_alone_are_a_knowledge_base(tmp_path, monkeypatch):
-    monkeypatch.setattr(loader, "KNOWLEDGE_BASE_PATH", tmp_path / "raw")
+    monkeypatch.setattr(settings, "DOCUMENTS_LIBRARY_DIR", str(tmp_path / "raw"))
     monkeypatch.setattr(loader, "UPLOADS_PATH", tmp_path / "uploads")
     (tmp_path / "uploads" / "it").mkdir(parents=True)
     (tmp_path / "uploads" / "it" / "VPN.pdf").write_bytes(b"%PDF-1.7")
