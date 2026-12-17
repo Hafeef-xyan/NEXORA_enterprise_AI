@@ -13,10 +13,14 @@ echo "[setup] 2/5 App tables (alembic upgrade head)"
 alembic upgrade head
 
 echo "[setup] 3/5 Company documents"
-if find /nexora/knowledge_base/raw -name '*.pdf' 2>/dev/null | grep -q .; then
-  python -m app.rag.ingestion.pipeline
+# Copies the documents that match their manifest into the stack's
+# library, removes ones the manifest dropped, and indexes what changed.
+# The library volume belongs to the stack, so it may be replaced.
+if [ -f /nexora/documents-source/manifest.json ]; then
+  python -m app.cli.documents sync --from /nexora/documents-source --replace
 else
-  echo "[setup] No PDFs in knowledge_base/raw: document search will find nothing."
+  echo "[setup] No manifest.json in NEXORA_DOCUMENTS_DIR: documents not updated."
+  echo "[setup] Create one with: python -m app.cli.documents manifest <folder>"
 fi
 
 echo "[setup] 4/5 Reranker model (downloaded once, kept on a volume)"

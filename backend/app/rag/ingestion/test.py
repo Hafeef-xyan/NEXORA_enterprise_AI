@@ -6,11 +6,11 @@
 import sys
 
 from app.rag.ingestion.chunker import chunk_document
-from app.rag.ingestion.loader import KNOWLEDGE_BASE_PATH, load_pdf
+from app.rag.ingestion.loader import library_dir, load_pdf
 
 
 def main() -> None:
-    path = KNOWLEDGE_BASE_PATH / sys.argv[1]
+    path = library_dir() / sys.argv[1]
     pages, metadata = load_pdf(path, fingerprint="preview")
 
     for chunk in chunk_document(pages, metadata):
