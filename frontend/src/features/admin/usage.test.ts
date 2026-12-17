@@ -144,6 +144,7 @@ describe("usage figures", () => {
       "finance",
       "operations",
       "inventory",
+      "hr",
       "knowledge",
     ]);
     expect(byId.sales).toMatchObject({

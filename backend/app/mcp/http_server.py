@@ -44,6 +44,7 @@ from app.auth.branch_access import BranchScope
 from app.mcp.policy import ACCESS_DENIED_MESSAGE, TOOL_DOMAINS, is_access_denial, mask_pii
 from app.mcp.scope import run_in_scope
 from app.mcp.tools.finance_tools import register_finance_tools
+from app.mcp.tools.hr_tools import register_hr_tools
 from app.mcp.tools.inventory_tools import register_inventory_tools
 from app.mcp.tools.operations_tools import register_operations_tools
 from app.mcp.tools.sales_tools import register_sales_tools
@@ -266,7 +267,7 @@ def create_http_mcp_server(
     server = MCPServer(
         name="nexora-business-mcp",
         instructions=(
-            "NEXORA ERP data (sales, finance, operations, inventory) and "
+            "NEXORA ERP data (sales, finance, operations, inventory, HR) and "
             "company document search. Read-only. Every call runs with the "
             "permissions of the signed-in NEXORA user; a denied tool means "
             "the user lacks access, so do not retry it."
@@ -287,6 +288,7 @@ def create_http_mcp_server(
     register_finance_tools(registrar)
     register_operations_tools(registrar)
     register_inventory_tools(registrar)
+    register_hr_tools(registrar)
     _register_document_search(server)
 
     return server

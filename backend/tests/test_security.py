@@ -98,8 +98,15 @@ def test_admin_has_every_permission():
     assert set(rbac.permissions_for_role("admin")) == set(rbac.ALL_PERMISSIONS)
 
 
-def test_hr_reads_documents_only():
-    assert set(rbac.permissions_for_role("hr")) == {rbac.KNOWLEDGE_READ}
+def test_hr_reads_people_data_and_documents_only():
+    assert set(rbac.permissions_for_role("hr")) == {rbac.HR_READ, rbac.KNOWLEDGE_READ}
+
+
+def test_only_hr_and_admin_read_people_data():
+    """Payroll and salaries: no other role gets hr:read."""
+
+    readers = {role for role in rbac.ROLE_PERMISSIONS if rbac.HR_READ in rbac.permissions_for_role(role)}
+    assert readers == {"hr", "admin"}
 
 
 def test_unknown_role_has_no_permissions():
@@ -198,3 +205,11 @@ def test_large_tool_output_truncated():
 def test_small_tool_output_unchanged():
     rows = [{"id": 1}]
     assert _limit_tool_output(rows) is rows
+
+
+def test_denial_names_each_area_the_way_people_say_it():
+    from app.agents.supervisor import access_denied_message, denied_domains_text
+
+    assert denied_domains_text(["sales", "hr"]) == "sales and HR"
+    assert access_denied_message(["hr"]).startswith("You don't have access to HR data,")
+    assert "company document data" in access_denied_message(["knowledge"])

@@ -123,6 +123,20 @@ describe("asking a question", () => {
     expect(screen.queryByText(/Figures cover/)).not.toBeInTheDocument();
   });
 
+  it("offers the HR role its people data and documents", async () => {
+    fakeBackend({ signedInAs: userWithRole("hr") });
+    fakeChat();
+    renderApp("/");
+
+    const composer = await screen.findByRole("textbox", { name: "Ask NEXORA" });
+    expect(composer).toHaveAttribute("placeholder", "Ask about people or company documents…");
+    const ask = screen.getByRole("region", { name: "What you can ask" });
+    expect(within(ask).getByText("Headcount, payroll, attendance and hiring")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /attendance policy, and how many late arrivals/ }),
+    ).toBeInTheDocument();
+  });
+
   it("fills the composer from an example question", async () => {
     fakeBackend({ signedInAs: userWithRole("hr") });
     fakeChat();

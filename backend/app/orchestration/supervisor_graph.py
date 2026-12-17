@@ -39,6 +39,7 @@ CONFIRM_SENSITIVE_MESSAGE = (
     "numbers). Do you want to see them? Reply yes or no."
 )
 from app.agents.supervisor import (
+    denied_domains_text,
     route_request,
     plan_sequential_handoff,
     synthesize_results,
@@ -58,6 +59,7 @@ DOMAIN_NAMES = {
     "finance",
     "operations",
     "inventory",
+    "hr",
     "knowledge",
 }
 
@@ -317,7 +319,7 @@ async def finalize_turn(state: AgentState, config: RunnableConfig) -> dict[str, 
     if denied and strategy != "none":
         response += (
             "\n\nNote: you don't have access to "
-            + " and ".join(denied)
+            + denied_domains_text(denied)
             + " data, so that part of your question was not answered."
         )
 

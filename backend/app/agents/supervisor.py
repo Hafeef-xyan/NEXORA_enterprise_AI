@@ -43,6 +43,7 @@ Domain = Literal[
     "finance",
     "operations",
     "inventory",
+    "hr",
     "knowledge",
 ]
 
@@ -71,7 +72,13 @@ Available domain agents:
    Warehouse stock: current stock levels, stock per product or
    warehouse, inventory transactions and stock movements.
 
-5. knowledge
+5. hr
+   People data: headcount by branch and department, payroll (gross
+   and net salary, deductions), attendance records (hours worked,
+   late arrivals), hiring, and one named employee's record. Use it
+   for numbers about employees, not for HR policies.
+
+6. knowledge
    Company documents: policies, SOPs, procedures and the employee
    handbook (for example leave, attendance, expense claims, travel,
    refunds and returns, purchase approval, stock audits, IT security,
@@ -117,6 +124,16 @@ Agents: sales, finance, operations, inventory
 
 User: How many days of annual leave do employees get?
 Agents: knowledge
+
+User: How many employees work in the Kochi branch?
+Agents: hr
+
+User: What was the total payroll in March 2017?
+Agents: hr
+
+User: What is the attendance policy, and how many late arrivals were
+there in January 2017?
+Agents: knowledge, hr
 
 User: What is the refund procedure, and how many orders were
 refunded in January 2017?
@@ -172,12 +189,13 @@ Clarification:
   set needs_clarification=true, write clarification_question, and
   select no agents.
 - Period metrics (revenue, sales, orders, invoices, bills, payments,
-  procurement, production, transactions, movements) need a time
+  procurement, production, transactions, movements, payroll,
+  attendance, hiring) need a time
   period. If neither the request nor the conversation history gives
   one, ask for it. Do not invent dates or use an assumed date range.
 - Current-state questions (current stock, available quantity,
-  inventory summary) and lookups by ID (order, purchase order,
-  journal entry) do not need a time period.
+  inventory summary, headcount) and lookups by ID (order, purchase
+  order, journal entry) or by employee name do not need a time period.
 - Questions about policies and procedures (knowledge) never need a
   time period.
 - Example: "Show me the revenue of the Kochi branch." needs
@@ -463,8 +481,18 @@ def _reset_turn_state() -> dict[str, Any]:
     }
 
 
+# How a domain reads mid-sentence in messages to the user.
+_DOMAIN_WORDS = {"hr": "HR", "knowledge": "company document"}
+
+
+def denied_domains_text(domains: list[str]) -> str:
+    """ "sales and HR", for "You don't have access to ... data"."""
+
+    return " and ".join(_DOMAIN_WORDS.get(domain, domain) for domain in domains)
+
+
 def access_denied_message(domains: list[str]) -> str:
-    names = " and ".join(domains)
+    names = denied_domains_text(domains)
     return (
         f"You don't have access to {names} data, so I can't answer "
         "this. Please contact your administrator if you need access."

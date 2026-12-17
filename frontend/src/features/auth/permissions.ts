@@ -13,6 +13,7 @@ export type Permission =
   | "finance:read"
   | "operations:read"
   | "inventory:read"
+  | "hr:read"
   | "knowledge:read"
   | "knowledge:restricted"
   | "pii:read"
@@ -31,6 +32,7 @@ export const AGENT_PERMISSION: Record<AgentId, Permission> = {
   finance: "finance:read",
   operations: "operations:read",
   inventory: "inventory:read",
+  hr: "hr:read",
   knowledge: "knowledge:read",
 };
 
@@ -41,6 +43,7 @@ export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
   "finance:read": "Ask about finance: invoices, bills, payments and journal entries",
   "operations:read": "Ask about operations: purchase orders, vendors and production",
   "inventory:read": "Ask about inventory: stock by product and warehouse, and stock movements",
+  "hr:read": "Ask about people: headcount, payroll and salaries, attendance and hiring",
   "knowledge:read":
     "Search company policies, plus the procedures of each area above you can ask about",
   "knowledge:restricted": "Search documents in folders that are not yet classified",

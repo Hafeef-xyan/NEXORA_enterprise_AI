@@ -151,13 +151,44 @@ async def test_contact_details_masked_without_pii_permission(server_url, audit):
 
 
 async def test_domain_without_permission_is_denied_inside_the_server(server_url, audit):
-    async with connect(server_url, "hr-token") as client:  # hr: documents only
+    async with connect(server_url, "hr-token") as client:  # hr: people data and documents
         result = await client.call_tool("get_order_details", {"order_id": 1})
 
     assert result.is_error
     assert "Access denied" in result.content[0].text
     assert audit[-1]["status"] == audit_service.DENIED
     assert audit[-1]["detail"]["required_permission"] == "sales:read"
+
+
+async def test_payroll_is_denied_to_roles_without_hr_read(server_url, audit):
+    async with connect(server_url, "fin-token") as client:  # fin: no hr:read
+        result = await client.call_tool(
+            "get_payroll_summary", {"start_date": "2017-01-01", "end_date": "2017-01-31"}
+        )
+
+    assert result.is_error
+    assert "Access denied" in result.content[0].text
+    assert audit[-1]["status"] == audit_service.DENIED
+    assert audit[-1]["detail"]["required_permission"] == "hr:read"
+
+
+async def test_hr_reads_payroll_in_its_branch_scope(server_url, audit):
+    async with connect(server_url, "hr-token") as client:
+        everyone = await client.call_tool(
+            "get_payroll_summary", {"start_date": "2017-01-01", "end_date": "2017-01-31"}
+        )
+    async with connect(server_url, "kochi-token") as client:
+        kochi = await client.call_tool(
+            "get_payroll_summary", {"start_date": "2017-01-01", "end_date": "2017-01-31"}
+        )
+        mumbai = await client.call_tool(
+            "get_headcount_summary", {"branch_name": "Mumbai"}
+        )
+
+    assert not everyone.is_error and not kochi.is_error
+    assert kochi.structured_content["branches_covered"] == ["Kochi Main Branch"]
+    assert 0 < kochi.structured_content["payslip_count"] < everyone.structured_content["payslip_count"]
+    assert mumbai.is_error and "Mumbai Branch" in mumbai.content[0].text
 
 
 async def test_invalid_arguments_are_tool_errors(server_url, audit):

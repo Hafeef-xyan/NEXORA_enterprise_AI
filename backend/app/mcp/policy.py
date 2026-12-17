@@ -50,6 +50,15 @@ DOMAIN_TOOL_NAMES: dict[str, frozenset[str]] = {
             "get_inventory_movement_summary",
         }
     ),
+    "hr": frozenset(
+        {
+            "get_headcount_summary",
+            "get_payroll_summary",
+            "get_attendance_summary",
+            "get_hiring_summary",
+            "get_employee_details",
+        }
+    ),
 }
 
 TOOL_DOMAINS: dict[str, str] = {
