@@ -25,6 +25,7 @@ export const ADMIN: Schema<"UserProfile"> = {
     "audit:read",
     "data:read",
     "finance:read",
+    "hr:read",
     "inventory:read",
     "knowledge:read",
     "knowledge:restricted",
@@ -315,6 +316,77 @@ export async function fakeApi(
 
     if (request.headers()["authorization"] !== `Bearer ${TOKEN}`) {
       return apiError(route, 401, "unauthorized", "Not authenticated.");
+    }
+
+    if (call === "GET /api/v1/insights/overview") {
+      const months = ["2017-01", "2017-02", "2017-03"];
+      return json(route, {
+        start_date: url.searchParams.get("start_date"),
+        end_date: url.searchParams.get("end_date"),
+        branches_covered: "all branches",
+        data_span: { first: "2016-08-01", last: "2018-08-31" },
+        sales: {
+          total_revenue: 195_094_483.15,
+          order_count: 3365,
+          average_order_value: 57_977.56,
+          included_statuses: ["completed", "shipped"],
+          by_branch: [
+            { branch_name: "Mumbai Branch", revenue: 34_000_000, order_count: 590 },
+            { branch_name: "Kochi Main Branch", revenue: 32_000_000, order_count: 560 },
+          ],
+          by_month: months.map((month, i) => ({
+            month,
+            revenue: 14e6 + i * 1e6,
+            order_count: 270 + i,
+          })),
+          top_products: [
+            { product_name: "AsterBook Ryzen Laptop", units_sold: 81, gross_sales: 6e6 },
+          ],
+        },
+        finance: {
+          total_invoiced: 211_993_950.82,
+          total_received: 168_341_340.48,
+          receivables_outstanding: 43_652_610.34,
+          invoice_count: 3654,
+          total_billed: 334_299_506.69,
+          total_paid: 269_337_088.76,
+          payables_outstanding: 64_962_417.93,
+          bill_count: 268,
+          incoming_payments: 166_084_711.71,
+          outgoing_payments: 273_488_145.58,
+        },
+        operations: {
+          purchase_order_count: 288,
+          total_procurement_value: 351_416_852.6,
+          production_order_count: 28,
+          total_planned_quantity: 199,
+          production_rule: "production orders that start in the period",
+          top_vendors: [
+            {
+              vendor_name: "SmartSource Distributors",
+              purchase_order_count: 5,
+              total_procurement_value: 10_951_221.98,
+            },
+          ],
+        },
+        inventory: {
+          as_of: "current",
+          product_count: 90,
+          warehouse_count: 6,
+          total_stock_quantity: 81_842,
+          estimated_inventory_cost: 1_267_278_212.7,
+        },
+        hr: {
+          employee_count: 72,
+          total_monthly_salary: 4_067_995,
+          payroll_gross: 31_719_228,
+          payroll_net: 29_166_712.76,
+          payroll_rule: "payslips whose pay period ends in the range",
+          late_arrival_rate_percent: 48.5,
+          late_rule: "check-in after 09:30",
+          by_month: months.map((month, i) => ({ month, gross_salary: 2.6e6 + i * 1e5 })),
+        },
+      });
     }
 
     if (call === "GET /api/v1/admin/audit/users") {

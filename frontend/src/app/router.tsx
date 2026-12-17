@@ -157,6 +157,11 @@ const routeTree = rootRoute.addChildren([
         "ConversationRoute",
       ),
     }),
+    // Loaded on first visit: it brings the charts with it.
+    screen(
+      "/insights",
+      lazyRouteComponent(() => import("@/features/insights/InsightsPage"), "InsightsPage"),
+    ),
     // Loaded on first visit, like the conversation screen.
     screen(
       "/documents",

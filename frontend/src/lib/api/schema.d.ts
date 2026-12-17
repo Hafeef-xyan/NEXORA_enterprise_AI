@@ -751,6 +751,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/insights/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Insights Overview
+         * @description Figures for one period, for every area the caller's role can read,
+         *     limited in the SQL to the caller's branches (app/auth/branch_access.py).
+         */
+        get: operations["insights_overview_api_v1_insights_overview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -930,6 +951,15 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** BranchRevenue */
+        BranchRevenue: {
+            /** Branch Name */
+            branch_name: string;
+            /** Revenue */
+            revenue: number;
+            /** Order Count */
+            order_count: number;
+        };
         /** ChangePasswordRequest */
         ChangePasswordRequest: {
             /** Current Password */
@@ -1024,6 +1054,13 @@ export interface components {
              */
             updated_at: string;
         };
+        /** DataSpan */
+        DataSpan: {
+            /** First */
+            first: string | null;
+            /** Last */
+            last: string | null;
+        };
         /**
          * DocumentFolder
          * @description A knowledge-base folder the caller may search.
@@ -1104,6 +1141,29 @@ export interface components {
             /** Comment */
             comment?: string | null;
         };
+        /** FinanceInsights */
+        FinanceInsights: {
+            /** Total Invoiced */
+            total_invoiced: number;
+            /** Total Received */
+            total_received: number;
+            /** Receivables Outstanding */
+            receivables_outstanding: number;
+            /** Invoice Count */
+            invoice_count: number;
+            /** Total Billed */
+            total_billed: number;
+            /** Total Paid */
+            total_paid: number;
+            /** Payables Outstanding */
+            payables_outstanding: number;
+            /** Bill Count */
+            bill_count: number;
+            /** Incoming Payments */
+            incoming_payments: number;
+            /** Outgoing Payments */
+            outgoing_payments: number;
+        };
         /** ForgotPasswordRequest */
         ForgotPasswordRequest: {
             /** Email */
@@ -1140,6 +1200,44 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** HrInsights */
+        HrInsights: {
+            /** Employee Count */
+            employee_count: number;
+            /** Total Monthly Salary */
+            total_monthly_salary: number;
+            /** Payroll Gross */
+            payroll_gross: number;
+            /** Payroll Net */
+            payroll_net: number;
+            /** Payroll Rule */
+            payroll_rule: string;
+            /** Late Arrival Rate Percent */
+            late_arrival_rate_percent: number;
+            /** Late Rule */
+            late_rule: string;
+            /** By Month */
+            by_month: components["schemas"]["MonthPayroll"][];
+        };
+        /**
+         * InsightsOverview
+         * @description One period's figures for each area the caller's role can read,
+         *     limited to their branches. An area they can't read is null.
+         */
+        InsightsOverview: {
+            /** Start Date */
+            start_date: string;
+            /** End Date */
+            end_date: string;
+            /** Branches Covered */
+            branches_covered: string | string[];
+            data_span: components["schemas"]["DataSpan"];
+            sales: components["schemas"]["SalesInsights"] | null;
+            finance: components["schemas"]["FinanceInsights"] | null;
+            operations: components["schemas"]["OperationsInsights"] | null;
+            inventory: components["schemas"]["InventoryInsights"] | null;
+            hr: components["schemas"]["HrInsights"] | null;
+        };
         /**
          * Interrupt
          * @description The conversation is paused, waiting for the user.
@@ -1156,6 +1254,19 @@ export interface components {
             type: "clarification" | "confirm_sensitive";
             /** Message */
             message: string;
+        };
+        /** InventoryInsights */
+        InventoryInsights: {
+            /** As Of */
+            as_of: string;
+            /** Product Count */
+            product_count: number;
+            /** Warehouse Count */
+            warehouse_count: number;
+            /** Total Stock Quantity */
+            total_stock_quantity: number;
+            /** Estimated Inventory Cost */
+            estimated_inventory_cost: number;
         };
         /** LibraryDocument */
         LibraryDocument: {
@@ -1199,6 +1310,37 @@ export interface components {
         LogoutAllResponse: {
             /** Sessions Revoked */
             sessions_revoked: number;
+        };
+        /** MonthPayroll */
+        MonthPayroll: {
+            /** Month */
+            month: string;
+            /** Gross Salary */
+            gross_salary: number;
+        };
+        /** MonthRevenue */
+        MonthRevenue: {
+            /** Month */
+            month: string;
+            /** Revenue */
+            revenue: number;
+            /** Order Count */
+            order_count: number;
+        };
+        /** OperationsInsights */
+        OperationsInsights: {
+            /** Purchase Order Count */
+            purchase_order_count: number;
+            /** Total Procurement Value */
+            total_procurement_value: number;
+            /** Production Order Count */
+            production_order_count: number;
+            /** Total Planned Quantity */
+            total_planned_quantity: number;
+            /** Production Rule */
+            production_rule: string;
+            /** Top Vendors */
+            top_vendors: components["schemas"]["TopVendor"][];
         };
         /** OwnFeedback */
         OwnFeedback: {
@@ -1326,6 +1468,23 @@ export interface components {
             /** Branch Ids */
             branch_ids: number[];
         };
+        /** SalesInsights */
+        SalesInsights: {
+            /** Total Revenue */
+            total_revenue: number;
+            /** Order Count */
+            order_count: number;
+            /** Average Order Value */
+            average_order_value: number;
+            /** Included Statuses */
+            included_statuses: string[];
+            /** By Branch */
+            by_branch: components["schemas"]["BranchRevenue"][];
+            /** By Month */
+            by_month: components["schemas"]["MonthRevenue"][];
+            /** Top Products */
+            top_products: components["schemas"]["TopProduct"][];
+        };
         /** SessionsEnded */
         SessionsEnded: {
             /** Sessions Ended */
@@ -1359,6 +1518,24 @@ export interface components {
             /** Refresh Expires In */
             refresh_expires_in: number;
             user: components["schemas"]["UserProfile"];
+        };
+        /** TopProduct */
+        TopProduct: {
+            /** Product Name */
+            product_name: string;
+            /** Units Sold */
+            units_sold: number;
+            /** Gross Sales */
+            gross_sales: number;
+        };
+        /** TopVendor */
+        TopVendor: {
+            /** Vendor Name */
+            vendor_name: string;
+            /** Purchase Order Count */
+            purchase_order_count: number;
+            /** Total Procurement Value */
+            total_procurement_value: number;
         };
         /** UsePasswordLinkRequest */
         UsePasswordLinkRequest: {
@@ -2555,6 +2732,40 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    insights_overview_api_v1_insights_overview_get: {
+        parameters: {
+            query: {
+                /** @description First day, YYYY-MM-DD */
+                start_date: string;
+                /** @description Last day, YYYY-MM-DD */
+                end_date: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InsightsOverview"];
+                };
             };
             /** @description Validation Error */
             422: {

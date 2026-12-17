@@ -6,6 +6,7 @@
 import {
   Activity,
   ChartColumn,
+  ChartNoAxesCombined,
   Database,
   FileSearch,
   FileStack,
@@ -29,6 +30,8 @@ export interface NavItem {
   section: NavSection;
   /** Needed to open the screen; absent means everyone signed in. */
   permission?: Permission;
+  /** Any one of these opens the screen; it shows what each allows. */
+  anyPermission?: readonly Permission[];
   /** The screen mixes every branch's data, so it also needs access to
    * all branches (the server refuses it otherwise). */
   allBranches?: true;
@@ -43,6 +46,14 @@ export const NAV_ITEMS = [
     icon: MessagesSquare,
     section: "workspace",
     keywords: ["home", "ask", "chat"],
+  },
+  {
+    to: "/insights",
+    label: "Insights",
+    icon: ChartNoAxesCombined,
+    section: "workspace",
+    anyPermission: ["sales:read", "finance:read", "operations:read", "inventory:read", "hr:read"],
+    keywords: ["dashboard", "kpi", "revenue", "figures", "report"],
   },
   {
     to: "/documents",
@@ -128,6 +139,9 @@ type NavUser = Pick<UserProfile, "permissions" | "access">;
 
 export function canOpen(user: NavUser, item: NavItem): boolean {
   if (item.permission && !can(user, item.permission)) return false;
+  if (item.anyPermission && !item.anyPermission.some((permission) => can(user, permission))) {
+    return false;
+  }
   return !item.allBranches || user.access.all_branches;
 }
 
