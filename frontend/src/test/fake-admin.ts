@@ -5,6 +5,7 @@ import type { FeedbackEntry } from "@/features/admin/queries";
 
 import { apiError } from "./fake-backend";
 import { server } from "./server";
+import { usageSummary } from "./fake-usage";
 
 type Row = Record<string, string | number | boolean | null>;
 
@@ -75,7 +76,12 @@ export function fakeAdmin({
   readiness?: { status: number; body: unknown } | "network-error";
   tables?: Record<string, Row[]>;
 } = {}) {
-  const calls = { audit: [] as URL[], feedback: [] as URL[], reads: [] as URL[] };
+  const calls = {
+    audit: [] as URL[],
+    feedback: [] as URL[],
+    reads: [] as URL[],
+    usage: [] as URL[],
+  };
   const newestFirst = [...events].sort((a, b) => b.id - a.id);
 
   server.use(
@@ -110,6 +116,13 @@ export function fakeAdmin({
           .filter((entry) => !rating || entry.rating === rating)
           .filter((entry) => !since || Date.parse(entry.updated_at) >= Date.parse(since))
           .slice(offset, offset + limit),
+      );
+    }),
+    http.get("*/api/v1/admin/usage/summary", ({ request }) => {
+      const url = new URL(request.url);
+      calls.usage.push(url);
+      return HttpResponse.json(
+        usageSummary(events, feedback, param(url, "start_date")!, param(url, "end_date")!),
       );
     }),
     http.get("*/api/v1/health/ready", () =>

@@ -1,5 +1,5 @@
 import { screen, waitFor, within } from "@testing-library/react";
-import { http, HttpResponse } from "msw";
+import { http } from "msw";
 
 import { axeViolations } from "@/test/axe";
 import { auditEvent, fakeAdmin, feedbackEntry } from "@/test/fake-admin";
@@ -75,7 +75,7 @@ const tile = (label: string) => screen.getByText(label, { selector: "dt" }).pare
 const card = (title: string) => screen.getByRole("region", { name: title });
 
 describe("usage", () => {
-  it("counts the last 7 days from the audit log and ratings, and says which days", async () => {
+  it("asks the server for the last 7 local days, and says which days", async () => {
     const calls = signedInAdmin();
     const { container } = renderApp("/admin/usage");
 
@@ -98,17 +98,15 @@ describe("usage", () => {
       weekStart.toLocaleDateString(undefined, { month: "short", day: "numeric" }),
     );
 
-    // Each kind of event was read from the range's first local midnight.
-    const since = weekStart.toISOString();
-    expect(calls.audit.map((url) => url.searchParams.get("action")).sort()).toEqual([
-      "access_denied",
-      "chat",
-      "prompt_injection_suspected",
-    ]);
-    for (const url of [...calls.audit, ...calls.feedback]) {
-      expect(url.searchParams.get("since")).toBe(since);
-      expect(url.searchParams.get("limit")).toBe("500");
-    }
+    // One request, for whole local days from the range's first to today.
+    expect(calls.usage).toHaveLength(1);
+    const query = Object.fromEntries(calls.usage[0]!.searchParams);
+    expect(query).toEqual({
+      start_date: dayKey(weekStart),
+      end_date: dayKey(today),
+      time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    });
+    expect(calls.audit).toHaveLength(0);
 
     expect(await axeViolations(container)).toEqual([]);
   });
@@ -233,35 +231,11 @@ describe("usage", () => {
     expect(screen.queryByRole("region", { name: "Turns per day" })).not.toBeInTheDocument();
   });
 
-  it("says when a range was cut short at the read limit", async () => {
-    signedInAdmin();
-    let pages = 0;
-    server.use(
-      http.get("*/api/v1/admin/audit", ({ request }) => {
-        const url = new URL(request.url);
-        if (url.searchParams.get("action") !== "chat") return HttpResponse.json([]);
-        pages += 1;
-        const offset = Number(url.searchParams.get("offset"));
-        return HttpResponse.json(
-          Array.from({ length: 500 }, (_, index) =>
-            turn(offset + index + 1, daysAgo(0, 0), { agents: [], agent_status: {} }),
-          ),
-        );
-      }),
-    );
-    renderApp("/admin/usage");
-
-    expect(await screen.findByText("Part of this range wasn’t counted")).toBeInTheDocument();
-    expect(screen.getByText(/Only the latest 2,000 chat turns were read/)).toBeInTheDocument();
-    expect(within(tile("Chat turns")).getByText("2,000")).toBeInTheDocument();
-    expect(pages).toBe(4);
-  });
-
   it("says when the figures didn't load, and tries again", async () => {
     signedInAdmin();
     server.use(
       // A 4xx: the client doesn't retry it, so the notice shows at once.
-      http.get("*/api/v1/admin/audit", () =>
+      http.get("*/api/v1/admin/usage/summary", () =>
         apiError(403, "forbidden", "You don’t have permission to do this."),
       ),
     );

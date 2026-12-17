@@ -1,20 +1,22 @@
 /**
- * Usage, worked out in the browser from the audit log and the ratings.
+ * Usage: chat turns, answer times and ratings over whole local days.
  *
- * There is no usage endpoint: the figures are counted here from chat
- * events (one per turn), access denials, suspected prompt injections
- * and ratings, over whole local days. The screen states the range and
- * says when the read stopped short of it.
+ * The server counts every event in the range (GET /admin/usage/summary)
+ * and returns the totals and one row per day; this groups the days into
+ * the chart's buckets (days, or weeks for 90 days) and names agents and
+ * roles for the screen.
  */
 
 import { z } from "zod";
 
 import { roleLabel } from "@/features/auth/permissions";
 import { AGENTS, type AgentId } from "@/lib/agents";
+import type { Schema } from "@/lib/api/client";
 
 import type { AuditEvent } from "./audit";
-import { addDays, dayKey, formatDay, formatWeekday, startOfWeek } from "./days";
-import type { FeedbackEntry } from "./queries";
+import { addDays, dayKey, formatDay, formatWeekday, parseDay, startOfWeek } from "./days";
+
+export type UsageSummary = Schema<"UsageSummary">;
 
 export const RANGES = {
   "7d": { label: "Last 7 days", days: 7, bucket: "day" },
@@ -32,23 +34,10 @@ export const usageSearch = z.object({
     .catch(undefined),
 });
 
-/** At most this many events of one kind are read for a range (the
- * API gives 500 a page); past it, the screen says the count is partial. */
-export const MAX_EVENTS = 2000;
-
 /** The first moment of a range: local midnight, `days - 1` days before
  * today, so "Last 7 days" is today and the six whole days before it. */
 export function rangeStart(range: RangeKey, now: Date): Date {
   return addDays(now, -(RANGES[range].days - 1));
-}
-
-export interface UsageSource {
-  chat: AuditEvent[];
-  denials: AuditEvent[];
-  injections: AuditEvent[];
-  ratings: FeedbackEntry[];
-  /** Kinds of event whose read stopped at MAX_EVENTS. */
-  partial: ("chat" | "denials" | "injections" | "ratings")[];
 }
 
 export interface Period {
@@ -109,51 +98,17 @@ export interface Usage {
   notHelpful: number;
   denials: number;
   injections: number;
-  partial: UsageSource["partial"];
 }
 
-/** The value below which `share` of the sorted values fall (nearest rank). */
-function percentile(sorted: number[], share: number): number {
-  const rank = Math.ceil(share * sorted.length);
-  return sorted[Math.min(sorted.length, Math.max(1, rank)) - 1]!;
-}
-
-export function summarizeDurations(values: number[]): Durations | null {
-  if (values.length === 0) return null;
-  const sorted = [...values].sort((a, b) => a - b);
-  return {
-    count: sorted.length,
-    medianMs: percentile(sorted, 0.5),
-    p90Ms: percentile(sorted, 0.9),
-    slowestMs: sorted.at(-1)!,
-  };
-}
-
-interface Turn {
-  event: AuditEvent;
-  at: Date;
-  agents: AgentId[];
-  failedAgents: Set<string>;
-  durationMs: number | null;
-}
-
-function turnOf(event: AuditEvent): Turn {
-  const detail = (event.detail ?? {}) as Record<string, unknown>;
-  const agents = Array.isArray(detail.agents)
-    ? AGENTS.map((agent) => agent.id).filter((id) => (detail.agents as unknown[]).includes(id))
-    : [];
-  const status =
-    detail.agent_status && typeof detail.agent_status === "object"
-      ? (detail.agent_status as Record<string, unknown>)
-      : {};
-  const duration = detail.duration_ms;
-  return {
-    event,
-    at: new Date(event.created_at),
-    agents,
-    failedAgents: new Set(Object.keys(status).filter((id) => status[id] === "failed")),
-    durationMs: typeof duration === "number" && Number.isFinite(duration) ? duration : null,
-  };
+function durations(time: UsageSummary["time"]): Durations | null {
+  return time
+    ? {
+        count: time.count,
+        medianMs: time.median_ms,
+        p90Ms: time.p90_ms,
+        slowestMs: time.slowest_ms,
+      }
+    : null;
 }
 
 function noRuns(): Record<AgentId, number> {
@@ -190,93 +145,60 @@ function periodsFor(range: RangeKey, start: Date, end: Date): Period[] {
   return periods;
 }
 
-export function summarizeUsage(range: RangeKey, source: UsageSource, now: Date): Usage {
+/** The server's summary, grouped into the range's buckets. `now` is
+ * the day the range ends on, today when it was asked for. */
+export function summarizeUsage(range: RangeKey, summary: UsageSummary, now: Date): Usage {
   const start = rangeStart(range, now);
   const end = addDays(now, 0);
   const periods = periodsFor(range, start, end);
-  // The bucket each turn falls in: the last period starting on or before it.
+  // The bucket each day falls in: the last period starting on or before it.
   const periodOf = (at: Date) => periods.findLast((period) => period.start <= at);
 
-  const turns = source.chat.map(turnOf).filter((turn) => turn.at >= start);
-  let answered = 0;
-  let failed = 0;
-  let refused = 0;
-  let noAgent = 0;
-  const roles = new Map<string, number>();
-  const soloTimes = new Map<AgentId, number[]>();
-  const multiTimes: number[] = [];
-  let multiTurns = 0;
-  const agentRuns = noRuns();
-  const agentFailures = noRuns();
-
-  for (const turn of turns) {
-    const period = periodOf(turn.at);
-    const status = turn.event.status;
-    if (status === "failure") failed += 1;
-    else if (status === "denied") refused += 1;
-    else answered += 1;
-
-    if (period) {
-      period.turns += 1;
-      if (status === "failure" || status === "denied") period.problems += 1;
-      else period.answered += 1;
-    }
-
-    const role = turn.event.role ?? "";
-    roles.set(role, (roles.get(role) ?? 0) + 1);
-
-    if (turn.agents.length === 0) noAgent += 1;
-    if (turn.agents.length > 1) {
-      multiTurns += 1;
-      if (turn.durationMs !== null) multiTimes.push(turn.durationMs);
-    }
-    for (const id of turn.agents) {
-      agentRuns[id] += 1;
-      if (period) period.agentRuns[id] += 1;
-      if (turn.failedAgents.has(id)) agentFailures[id] += 1;
-    }
-    const [only] = turn.agents;
-    if (turn.agents.length === 1 && only && turn.durationMs !== null) {
-      soloTimes.set(only, [...(soloTimes.get(only) ?? []), turn.durationMs]);
-    }
+  for (const day of summary.days) {
+    const date = parseDay(day.day);
+    const period = date && periodOf(date);
+    if (!period) continue;
+    period.turns += day.turns;
+    period.answered += day.answered;
+    period.problems += day.problems;
+    for (const agent of AGENTS) period.agentRuns[agent.id] += day.agent_runs[agent.id] ?? 0;
   }
 
-  const timed = turns.filter((turn) => turn.durationMs !== null);
-  const slowest = timed.reduce<Turn | null>(
-    (worst, turn) => (worst === null || turn.durationMs! > worst.durationMs! ? turn : worst),
-    null,
-  );
-  const inRange = (at: string) => new Date(at) >= start;
-  const ratings = source.ratings.filter((entry) => inRange(entry.updated_at));
-
+  const agents = new Map(summary.agents.map((agent) => [agent.agent, agent]));
   return {
     start,
     end,
     bucket: RANGES[range].bucket,
     periods,
-    turns: turns.length,
-    answered,
-    failed,
-    refused,
-    time: summarizeDurations(timed.map((turn) => turn.durationMs!)),
-    slowest: slowest?.event ?? null,
+    turns: summary.turns,
+    answered: summary.answered,
+    failed: summary.failed,
+    refused: summary.refused,
+    time: durations(summary.time),
+    slowest: summary.slowest,
     agents: AGENTS.map((agent) => ({
       id: agent.id,
       label: agent.label,
-      runs: agentRuns[agent.id],
-      failedRuns: agentFailures[agent.id],
-      time: summarizeDurations(soloTimes.get(agent.id) ?? []),
+      runs: agents.get(agent.id)?.runs ?? 0,
+      failedRuns: agents.get(agent.id)?.failed_runs ?? 0,
+      time: durations(agents.get(agent.id)?.time ?? null),
     })),
-    multiAgent: { turns: multiTurns, time: summarizeDurations(multiTimes) },
-    noAgent,
-    roles: [...roles]
-      .map(([role, count]) => ({ role, label: role ? roleLabel(role) : "No role", turns: count }))
+    multiAgent: {
+      turns: summary.multi_agent.turns,
+      time: durations(summary.multi_agent.time),
+    },
+    noAgent: summary.no_agent,
+    roles: summary.roles
+      .map(({ role, turns }) => ({
+        role: role ?? "",
+        label: role ? roleLabel(role) : "No role",
+        turns,
+      }))
       .sort((a, b) => b.turns - a.turns || a.label.localeCompare(b.label)),
-    helpful: ratings.filter((entry) => entry.rating === "up").length,
-    notHelpful: ratings.filter((entry) => entry.rating === "down").length,
-    denials: source.denials.filter((event) => inRange(event.created_at)).length,
-    injections: source.injections.filter((event) => inRange(event.created_at)).length,
-    partial: source.partial,
+    helpful: summary.helpful,
+    notHelpful: summary.not_helpful,
+    denials: summary.denials,
+    injections: summary.injections,
   };
 }
 

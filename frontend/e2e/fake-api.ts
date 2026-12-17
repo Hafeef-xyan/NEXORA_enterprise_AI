@@ -1,6 +1,7 @@
 import type { Page, Route } from "@playwright/test";
 
 import type { components } from "../src/lib/api/schema";
+import { usageSummary } from "../src/test/fake-usage";
 
 type Schema<Name extends keyof components["schemas"]> = components["schemas"][Name];
 
@@ -448,6 +449,10 @@ export async function fakeApi(
       });
     }
 
+    if (call === "GET /api/v1/admin/usage/summary") {
+      const day = (name: string) => url.searchParams.get(name)!;
+      return json(route, usageSummary(AUDIT, FEEDBACK, day("start_date"), day("end_date")));
+    }
     if (call === "GET /api/v1/admin/audit") {
       const action = url.searchParams.get("action");
       const offset = Number(url.searchParams.get("offset") ?? 0);

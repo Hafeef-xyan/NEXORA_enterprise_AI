@@ -1239,6 +1239,77 @@
         }
       }
     },
+    "/api/v1/admin/usage/summary": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Usage Summary",
+        "description": "The Usage screen's figures for local days start_date..end_date,\ncounted exactly from the audit log and the ratings. Requires\naudit:read and access to every branch.",
+        "operationId": "usage_summary_api_v1_admin_usage_summary_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "start_date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Start Date"
+            }
+          },
+          {
+            "name": "end_date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "End Date"
+            }
+          },
+          {
+            "name": "time_zone",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "IANA name, such as Asia/Kolkata: days are counted in this zone.",
+              "default": "UTC",
+              "title": "Time Zone"
+            },
+            "description": "IANA name, such as Asia/Kolkata: days are counted in this zone."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageSummary"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/users": {
       "get": {
         "tags": [
@@ -2058,6 +2129,41 @@
         ],
         "title": "AccessOptions",
         "description": "What the access editor offers."
+      },
+      "AgentUsage": {
+        "properties": {
+          "agent": {
+            "type": "string",
+            "title": "Agent"
+          },
+          "runs": {
+            "type": "integer",
+            "title": "Runs"
+          },
+          "failed_runs": {
+            "type": "integer",
+            "title": "Failed Runs"
+          },
+          "time": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Durations"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Times of the turns this agent answered alone."
+          }
+        },
+        "type": "object",
+        "required": [
+          "agent",
+          "runs",
+          "failed_runs",
+          "time"
+        ],
+        "title": "AgentUsage"
       },
       "AnswerDetails": {
         "properties": {
@@ -2906,6 +3012,35 @@
         "title": "DocumentSource",
         "description": "A company document page used for the answer."
       },
+      "Durations": {
+        "properties": {
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "median_ms": {
+            "type": "number",
+            "title": "Median Ms"
+          },
+          "p90_ms": {
+            "type": "number",
+            "title": "P90 Ms"
+          },
+          "slowest_ms": {
+            "type": "number",
+            "title": "Slowest Ms"
+          }
+        },
+        "type": "object",
+        "required": [
+          "count",
+          "median_ms",
+          "p90_ms",
+          "slowest_ms"
+        ],
+        "title": "Durations",
+        "description": "Answer times, by nearest rank."
+      },
       "FeedbackEntry": {
         "properties": {
           "id": {
@@ -3499,6 +3634,30 @@
         ],
         "title": "MonthRevenue"
       },
+      "MultiAgentUsage": {
+        "properties": {
+          "turns": {
+            "type": "integer",
+            "title": "Turns"
+          },
+          "time": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Durations"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "turns",
+          "time"
+        ],
+        "title": "MultiAgentUsage"
+      },
       "OperationsInsights": {
         "properties": {
           "purchase_order_count": {
@@ -3921,6 +4080,31 @@
         ],
         "title": "Region"
       },
+      "RoleUsage": {
+        "properties": {
+          "role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
+          },
+          "turns": {
+            "type": "integer",
+            "title": "Turns"
+          }
+        },
+        "type": "object",
+        "required": [
+          "role",
+          "turns"
+        ],
+        "title": "RoleUsage"
+      },
       "SalesInsights": {
         "properties": {
           "total_revenue": {
@@ -4110,6 +4294,168 @@
           "total_procurement_value"
         ],
         "title": "TopVendor"
+      },
+      "UsageDay": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day"
+          },
+          "turns": {
+            "type": "integer",
+            "title": "Turns"
+          },
+          "answered": {
+            "type": "integer",
+            "title": "Answered"
+          },
+          "problems": {
+            "type": "integer",
+            "title": "Problems"
+          },
+          "agent_runs": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Agent Runs",
+            "description": "Turns that asked each agent that day, alone or with others."
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "turns",
+          "answered",
+          "problems",
+          "agent_runs"
+        ],
+        "title": "UsageDay",
+        "description": "One local day with at least one chat turn."
+      },
+      "UsageSummary": {
+        "properties": {
+          "start_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Start Date"
+          },
+          "end_date": {
+            "type": "string",
+            "format": "date",
+            "title": "End Date"
+          },
+          "time_zone": {
+            "type": "string",
+            "title": "Time Zone"
+          },
+          "turns": {
+            "type": "integer",
+            "title": "Turns"
+          },
+          "answered": {
+            "type": "integer",
+            "title": "Answered"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          },
+          "refused": {
+            "type": "integer",
+            "title": "Refused"
+          },
+          "no_agent": {
+            "type": "integer",
+            "title": "No Agent",
+            "description": "Turns that ran no agent: clarifying questions, refusals."
+          },
+          "time": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Durations"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "slowest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditEvent"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The slowest turn's chat event."
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/UsageDay"
+            },
+            "type": "array",
+            "title": "Days"
+          },
+          "agents": {
+            "items": {
+              "$ref": "#/components/schemas/AgentUsage"
+            },
+            "type": "array",
+            "title": "Agents"
+          },
+          "multi_agent": {
+            "$ref": "#/components/schemas/MultiAgentUsage"
+          },
+          "roles": {
+            "items": {
+              "$ref": "#/components/schemas/RoleUsage"
+            },
+            "type": "array",
+            "title": "Roles"
+          },
+          "helpful": {
+            "type": "integer",
+            "title": "Helpful"
+          },
+          "not_helpful": {
+            "type": "integer",
+            "title": "Not Helpful"
+          },
+          "denials": {
+            "type": "integer",
+            "title": "Denials"
+          },
+          "injections": {
+            "type": "integer",
+            "title": "Injections"
+          }
+        },
+        "type": "object",
+        "required": [
+          "start_date",
+          "end_date",
+          "time_zone",
+          "turns",
+          "answered",
+          "failed",
+          "refused",
+          "no_agent",
+          "time",
+          "slowest",
+          "days",
+          "agents",
+          "multi_agent",
+          "roles",
+          "helpful",
+          "not_helpful",
+          "denials",
+          "injections"
+        ],
+        "title": "UsageSummary",
+        "description": "Every figure on the Usage screen, counted over the whole range."
       },
       "UsePasswordLinkRequest": {
         "properties": {

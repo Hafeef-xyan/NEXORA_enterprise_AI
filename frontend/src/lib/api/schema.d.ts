@@ -521,6 +521,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/usage/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Usage Summary
+         * @description The Usage screen's figures for local days start_date..end_date,
+         *     counted exactly from the audit log and the ratings. Requires
+         *     audit:read and access to every branch.
+         */
+        get: operations["usage_summary_api_v1_admin_usage_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/users": {
         parameters: {
             query?: never;
@@ -789,6 +811,17 @@ export interface components {
             regions: components["schemas"]["Region"][];
             /** Branches */
             branches: components["schemas"]["BranchRef"][];
+        };
+        /** AgentUsage */
+        AgentUsage: {
+            /** Agent */
+            agent: string;
+            /** Runs */
+            runs: number;
+            /** Failed Runs */
+            failed_runs: number;
+            /** @description Times of the turns this agent answered alone. */
+            time: components["schemas"]["Durations"] | null;
         };
         /**
          * AnswerDetails
@@ -1102,6 +1135,20 @@ export interface components {
              */
             passages: number[];
         };
+        /**
+         * Durations
+         * @description Answer times, by nearest rank.
+         */
+        Durations: {
+            /** Count */
+            count: number;
+            /** Median Ms */
+            median_ms: number;
+            /** P90 Ms */
+            p90_ms: number;
+            /** Slowest Ms */
+            slowest_ms: number;
+        };
         /** FeedbackEntry */
         FeedbackEntry: {
             /** Id */
@@ -1327,6 +1374,12 @@ export interface components {
             /** Order Count */
             order_count: number;
         };
+        /** MultiAgentUsage */
+        MultiAgentUsage: {
+            /** Turns */
+            turns: number;
+            time: components["schemas"]["Durations"] | null;
+        };
         /** OperationsInsights */
         OperationsInsights: {
             /** Purchase Order Count */
@@ -1468,6 +1521,13 @@ export interface components {
             /** Branch Ids */
             branch_ids: number[];
         };
+        /** RoleUsage */
+        RoleUsage: {
+            /** Role */
+            role: string | null;
+            /** Turns */
+            turns: number;
+        };
         /** SalesInsights */
         SalesInsights: {
             /** Total Revenue */
@@ -1536,6 +1596,79 @@ export interface components {
             purchase_order_count: number;
             /** Total Procurement Value */
             total_procurement_value: number;
+        };
+        /**
+         * UsageDay
+         * @description One local day with at least one chat turn.
+         */
+        UsageDay: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Turns */
+            turns: number;
+            /** Answered */
+            answered: number;
+            /** Problems */
+            problems: number;
+            /**
+             * Agent Runs
+             * @description Turns that asked each agent that day, alone or with others.
+             */
+            agent_runs: {
+                [key: string]: number;
+            };
+        };
+        /**
+         * UsageSummary
+         * @description Every figure on the Usage screen, counted over the whole range.
+         */
+        UsageSummary: {
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+            /**
+             * End Date
+             * Format: date
+             */
+            end_date: string;
+            /** Time Zone */
+            time_zone: string;
+            /** Turns */
+            turns: number;
+            /** Answered */
+            answered: number;
+            /** Failed */
+            failed: number;
+            /** Refused */
+            refused: number;
+            /**
+             * No Agent
+             * @description Turns that ran no agent: clarifying questions, refusals.
+             */
+            no_agent: number;
+            time: components["schemas"]["Durations"] | null;
+            /** @description The slowest turn's chat event. */
+            slowest: components["schemas"]["AuditEvent"] | null;
+            /** Days */
+            days: components["schemas"]["UsageDay"][];
+            /** Agents */
+            agents: components["schemas"]["AgentUsage"][];
+            multi_agent: components["schemas"]["MultiAgentUsage"];
+            /** Roles */
+            roles: components["schemas"]["RoleUsage"][];
+            /** Helpful */
+            helpful: number;
+            /** Not Helpful */
+            not_helpful: number;
+            /** Denials */
+            denials: number;
+            /** Injections */
+            injections: number;
         };
         /** UsePasswordLinkRequest */
         UsePasswordLinkRequest: {
@@ -2308,6 +2441,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FeedbackEntry"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    usage_summary_api_v1_admin_usage_summary_get: {
+        parameters: {
+            query: {
+                start_date: string;
+                end_date: string;
+                /** @description IANA name, such as Asia/Kolkata: days are counted in this zone. */
+                time_zone?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageSummary"];
                 };
             };
             /** @description Validation Error */
