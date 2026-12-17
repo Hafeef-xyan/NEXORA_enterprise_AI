@@ -30,7 +30,11 @@ class Settings(BaseSettings):
     GEMINI_API_KEY: str = ""
     OLLAMA_BASE_URL: str = "http://localhost:11434"
 
-    SUPERVISOR_PRIMARY_MODEL: str = "qwen2.5:14b-instruct-q4_K_M"
+    # One model for the supervisor and the agents: a second, larger
+    # model doesn't fit beside it in 8 GB of GPU memory, and swapping
+    # them made answers about 4x slower (measured 2026-12-16: routing
+    # 35.5 s -> 5.0 s a question, 30/30 -> 29/30 on the routing eval).
+    SUPERVISOR_PRIMARY_MODEL: str = "qwen3:8b"
     SUPERVISOR_FALLBACK_MODEL: str = DEFAULT_GEMINI_FALLBACK
 
     SALES_PRIMARY_MODEL: str = "qwen3:8b"
@@ -72,11 +76,14 @@ class Settings(BaseSettings):
 
     # Safety limits for domain agents and chat requests.
     AGENT_MAX_TOOL_CALLS: int = 8
-    # Largest PDF an administrator may upload for document search.
-    DOCUMENT_UPLOAD_MAX_MB: int = 20
+    # A tool that failed this many times in one task isn't called again.
+    AGENT_MAX_FAILURES_PER_TOOL: int = 2
     AGENT_TIMEOUT_SECONDS: float = 240.0
     CHAT_REQUEST_TIMEOUT_SECONDS: float = 600.0
     RAG_REQUEST_TIMEOUT_SECONDS: float = 180.0
+
+    # Largest PDF an administrator may upload for document search.
+    DOCUMENT_UPLOAD_MAX_MB: int = 20
 
     # Per-user limits on chat and /rag/query (each runs local LLMs).
     CHAT_RATE_LIMIT_PER_MINUTE: int = 10
