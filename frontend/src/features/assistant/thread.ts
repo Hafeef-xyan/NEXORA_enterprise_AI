@@ -41,13 +41,19 @@ function storedTurn(
 ): Turn {
   const details = reply?.details ?? null;
   const pending = reply?.pending ?? null;
-  const lanes: Lane[] = (details?.agents ?? []).map((agent) => ({
-    agent,
-    status: details?.agent_status[agent] === "completed" ? "done" : "failed",
-    startedAt: null,
-    finishedAt: null,
-    error: details?.errors[agent] ?? null,
-  }));
+  const clarifying = details?.strategy === "clarification";
+  const lanes: Lane[] = (details?.agents ?? []).map((agent) => {
+    const ms = details?.agent_ms[agent];
+    return {
+      agent,
+      status: details?.agent_status[agent] === "completed" ? "done" : "failed",
+      startedAt: null,
+      finishedAt: null,
+      error: details?.errors[agent] ?? null,
+      ...(ms === undefined ? {} : { ms }),
+    };
+  });
+  const choice = details?.contact_choice ?? null;
 
   const answer: ChatAnswer | null = reply
     ? {
@@ -58,7 +64,7 @@ function storedTurn(
         strategy: details?.strategy ?? "none",
         agent_status: details?.agent_status ?? {},
         errors: details?.errors ?? {},
-        needs_clarification: pending?.type === "clarification",
+        needs_clarification: pending?.type === "clarification" || clarifying,
         interrupt: pending,
         sources: details?.sources ?? [],
         duration_ms: details?.duration_ms ?? null,
@@ -73,12 +79,14 @@ function storedTurn(
     phase: reply ? (pending ? "paused" : "done") : "unanswered",
     askedAt: null,
     finishedAt: null,
-    strategy: details ? (details.strategy as Strategy | "none") : null,
+    strategy: details && !clarifying ? (details.strategy as Strategy | "none") : null,
     lanes,
     draft: "",
     answer,
     error: null,
-    decision: null,
+    decision: choice === null ? null : choice === "shown",
+    clarifying,
+    feedback: reply?.feedback ?? null,
   };
 }
 

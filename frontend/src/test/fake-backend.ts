@@ -28,6 +28,29 @@ export function apiError(
  * session, refresh fails once the session has ended. Node's fetch has
  * no cookie jar, so "has a refresh cookie" is the `session` field.
  */
+// The server's folder rules (backend/app/rag/access.py), for the fake
+// GET /rag/folders.
+const FOLDER_RULES: [string, string, string][] = [
+  ["company", "internal", "knowledge:read"],
+  ["employee_handbook", "internal", "knowledge:read"],
+  ["hr", "internal", "knowledge:read"],
+  ["it", "internal", "knowledge:read"],
+  ["finance", "department", "finance:read"],
+  ["sales", "department", "sales:read"],
+  ["inventory", "department", "inventory:read"],
+  ["procurement", "department", "operations:read"],
+];
+
+export function readableFolders(permissions: readonly string[]) {
+  return FOLDER_RULES.filter(([, , permission]) => permissions.includes(permission)).map(
+    ([folder, access_level, required_permission]) => ({
+      folder,
+      access_level,
+      required_permission,
+    }),
+  );
+}
+
 export function fakeBackend({
   accounts = [],
   signedInAs = null,
@@ -97,6 +120,16 @@ export function fakeBackend({
     http.get("*/api/v1/conversations", ({ request }) =>
       caller(request) ? HttpResponse.json([]) : notAuthenticated(),
     ),
+
+    // Tests that need people in the list use server.use().
+    http.get("*/api/v1/admin/audit/users", ({ request }) =>
+      caller(request) ? HttpResponse.json([]) : notAuthenticated(),
+    ),
+
+    http.get("*/api/v1/rag/folders", ({ request }) => {
+      const user = caller(request);
+      return user ? HttpResponse.json(readableFolders(user.permissions)) : notAuthenticated();
+    }),
 
     http.get("*/api/v1/auth/me", ({ request }) => {
       const user = caller(request);

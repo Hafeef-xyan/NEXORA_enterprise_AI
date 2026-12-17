@@ -122,7 +122,9 @@ export function TurnView({
   const elapsed = elapsedMs(turn, now);
   const pausedHere = turn.phase === "paused" || turn.phase === "resuming";
   const interrupt = pausedHere ? (answer?.interrupt ?? null) : latest ? awaiting : null;
-  const clarification = interrupt?.type === "clarification";
+  // Waiting for a reply, or a reopened question the person answered.
+  const clarification =
+    interrupt?.type === "clarification" || (Boolean(turn.clarifying) && !interrupt);
   const confirming = interrupt?.type === "confirm_sensitive";
   // A clarifying question has no agents to trace.
   const hasTrace =
@@ -239,10 +241,10 @@ export function TurnView({
       </div>
 
       <div className="mt-4 flex flex-col gap-3 empty:hidden">
-        {clarification && interrupt && (
+        {clarification && (
           <ClarificationCard
-            question={answer?.answer || interrupt.message}
-            waiting={latest}
+            question={answer?.answer || interrupt?.message || ""}
+            waiting={latest && interrupt !== null}
             onReply={onReply}
           />
         )}
@@ -317,10 +319,14 @@ export function TurnView({
         )}
       </div>
 
-      {turn.phase === "done" && answer?.message_id && turn.conversationId && (
+      {turn.phase === "done" && !clarification && answer?.message_id && turn.conversationId && (
         <footer className="mt-4 flex flex-wrap items-start gap-x-3 gap-y-2">
           <CopyAnswer text={answer.answer} />
-          <Feedback conversationId={turn.conversationId} messageId={answer.message_id} />
+          <Feedback
+            conversationId={turn.conversationId}
+            messageId={answer.message_id}
+            stored={turn.feedback?.rating ?? null}
+          />
         </footer>
       )}
     </article>

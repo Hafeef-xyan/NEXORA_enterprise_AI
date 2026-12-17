@@ -9,7 +9,6 @@ import {
 } from "lucide-react";
 import { useId, useRef, useState, type ReactNode } from "react";
 
-import { useUser } from "@/features/auth/useSession";
 import type { ApiError } from "@/lib/api/errors";
 import { useNow } from "@/lib/useNow";
 import {
@@ -28,7 +27,7 @@ import { Composer, type ComposerHandle } from "../assistant/Composer";
 import { CopyAnswer } from "../assistant/CopyAnswer";
 import { formatClock, formatDuration, listJoin, sourceNumbersLabel } from "../assistant/format";
 import { Markdown } from "../assistant/Markdown";
-import { folderAccess, folderLabel, searchExamples } from "./folders";
+import { folderAccess, folderLabel, searchExamples, useReadableFolders } from "./folders";
 import {
   citesSources,
   groupSources,
@@ -47,8 +46,8 @@ const plural = (count: number, one: string, many = `${one}s`) =>
 /** Ask the company documents directly, without the agents: one answer
  * from the folders this person may read, checked against its sources. */
 export function DocumentSearchPage() {
-  const user = useUser();
-  const { readable, withheld } = folderAccess(user);
+  const folders = useReadableFolders();
+  const { readable, withheld } = folderAccess(folders.data ?? []);
   const { state, search, stop, waitSeconds } = useDocumentSearch();
   const [draft, setDraft] = useState(() => (state.status === "idle" ? "" : state.query));
   const composerRef = useRef<ComposerHandle>(null);
@@ -82,11 +81,26 @@ export function DocumentSearchPage() {
           maxLength={MAX_QUERY_LENGTH}
         />
         <p className="mt-3 text-label text-ink-3">
-          Searches {listJoin(readable.map((folder) => folder.label))}.
-          {withheld.length > 0 &&
-            ` ${listJoin(withheld.map((folder) => folder.label))} ${
-              withheld.length === 1 ? "isn’t" : "aren’t"
-            } included in your role.`}
+          {folders.data ? (
+            <>
+              Searches {listJoin(readable.map((folder) => folder.label))}.
+              {withheld.length > 0 &&
+                ` ${listJoin(withheld.map((folder) => folder.label))} ${
+                  withheld.length === 1 ? "isn’t" : "aren’t"
+                } included in your role.`}
+            </>
+          ) : folders.isError ? (
+            "Searches the folders your role can read."
+          ) : (
+            <>
+              {/* Inline: this sits inside a paragraph. */}
+              <span
+                aria-hidden="true"
+                className="inline-block h-3.5 w-72 max-w-full animate-pulse-soft rounded-sm bg-sunk align-middle"
+              />
+              <span className="sr-only">Checking which folders you can search…</span>
+            </>
+          )}
         </p>
       </div>
 
@@ -96,7 +110,7 @@ export function DocumentSearchPage() {
 
       <Outcome
         state={state}
-        examples={searchExamples(user)}
+        examples={searchExamples(folders.data ?? [])}
         onPick={pick}
         onRetry={(query) => void search(query)}
         waitSeconds={waitSeconds}

@@ -1,23 +1,20 @@
 /**
- * The knowledge base's folders and who may search them, as the backend
- * decides it (backend/app/rag/access.py CATEGORY_ACCESS): company-wide
- * folders need knowledge:read, a department's procedures need that
- * department's data permission. The server filters every search by
- * these rules; this copy only tells people what their search covers.
+ * The knowledge base's folders, as people call them, with example
+ * questions the sample documents in each folder answer.
  *
- * Documents outside these folders are restricted to administrators
- * (knowledge:restricted). There are none today, so they are not listed.
- *
- * The example questions are answered by the sample documents in each
- * folder.
+ * Who may search which folder comes from the API (GET /rag/folders),
+ * from the same rules the server filters every search with; nothing
+ * here decides access.
  */
-import { can, type Permission } from "@/features/auth/permissions";
-import type { UserProfile } from "@/features/auth/session";
+import { useQuery } from "@tanstack/react-query";
+
+import { api, unwrap, type Schema } from "@/lib/api/client";
+
+export type ReadableFolder = Schema<"DocumentFolder">;
 
 interface Folder {
   id: string;
   label: string;
-  permission: Permission;
   examples: readonly string[];
 }
 
@@ -25,7 +22,6 @@ export const FOLDERS: readonly Folder[] = [
   {
     id: "company",
     label: "Company",
-    permission: "knowledge:read",
     examples: [
       "How many remote-working days can employees request per week?",
       "Within how many working days must expense claims be submitted?",
@@ -34,70 +30,88 @@ export const FOLDERS: readonly Folder[] = [
   {
     id: "employee_handbook",
     label: "Employee handbook",
-    permission: "knowledge:read",
     examples: [],
   },
   {
     id: "hr",
     label: "HR",
-    permission: "knowledge:read",
     examples: ["How many days of annual leave do employees get?"],
   },
   {
     id: "it",
     label: "IT",
-    permission: "knowledge:read",
     examples: ["What should employees avoid when choosing a password?"],
   },
   {
     id: "finance",
     label: "Finance",
-    permission: "finance:read",
     examples: ["How are supplier invoices approved for payment?"],
   },
   {
     id: "sales",
     label: "Sales",
-    permission: "sales:read",
     examples: ["What is the procedure for customer refunds?"],
   },
   {
     id: "inventory",
     label: "Inventory",
-    permission: "inventory:read",
     examples: ["What should staff do when goods arrive damaged?"],
   },
   {
     id: "procurement",
     label: "Procurement",
-    permission: "operations:read",
     examples: ["How are new vendors onboarded?"],
   },
 ];
 
-/** The folders this person's searches cover, and the ones their role
+/** The folders this person's searches cover, as the server says. */
+export function useReadableFolders() {
+  return useQuery({
+    queryKey: ["documents", "folders"],
+    queryFn: () => unwrap(api.GET("/api/v1/rag/folders")),
+    staleTime: 5 * 60_000,
+  });
+}
+
+/** The folders a search covers, and the known ones the person's role
  * leaves out, in the fixed folder order. */
-export function folderAccess(user: Pick<UserProfile, "permissions">) {
+export function folderAccess(folders: readonly ReadableFolder[]) {
+  const readableIds = new Set(folders.map((folder) => folder.folder));
+  const order = (id: string) => {
+    const index = FOLDERS.findIndex((folder) => folder.id === id);
+    return index === -1 ? FOLDERS.length : index;
+  };
   return {
-    readable: FOLDERS.filter((folder) => can(user, folder.permission)),
-    withheld: FOLDERS.filter((folder) => !can(user, folder.permission)),
+    readable: [...folders]
+      .sort((a, b) => order(a.folder) - order(b.folder))
+      .map((folder) => ({
+        id: folder.folder,
+        label: folderLabel(folder.folder),
+        department: folder.access_level === "department",
+      })),
+    withheld: FOLDERS.filter((folder) => !readableIds.has(folder.id)).map(({ id, label }) => ({
+      id,
+      label,
+    })),
   };
 }
 
 const MAX_EXAMPLES = 4;
 const MAX_DEPARTMENT_EXAMPLES = 2;
 
+const examplesOf = (id: string) => FOLDERS.find((folder) => folder.id === id)?.examples ?? [];
+
 /** Up to four questions this person can search: their own
  * departments' procedures first, then company-wide policies. */
-export function searchExamples(user: Pick<UserProfile, "permissions">): string[] {
-  const { readable } = folderAccess(user);
+export function searchExamples(folders: readonly ReadableFolder[]): string[] {
+  const { readable } = folderAccess(folders);
   const department = readable
-    .filter((folder) => folder.permission !== "knowledge:read")
-    .flatMap((folder) => folder.examples)
+    .filter((folder) => folder.department)
+    .flatMap((folder) => examplesOf(folder.id))
     .slice(0, MAX_DEPARTMENT_EXAMPLES);
   const companyWide = readable
-    .filter((folder) => folder.permission === "knowledge:read")
-    .flatMap((folder) => folder.examples);
+    .filter((folder) => !folder.department)
+    .flatMap((folder) => examplesOf(folder.id));
   return [...department, ...companyWide].slice(0, MAX_EXAMPLES);
 }
 

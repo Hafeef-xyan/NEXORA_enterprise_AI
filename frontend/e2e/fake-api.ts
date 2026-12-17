@@ -317,6 +317,33 @@ export async function fakeApi(
       return apiError(route, 401, "unauthorized", "Not authenticated.");
     }
 
+    if (call === "GET /api/v1/admin/audit/users") {
+      return json(route, [
+        {
+          user_id: String(user.user_id),
+          username: user.username,
+          last_seen: "2026-12-12T09:30:00Z",
+        },
+      ]);
+    }
+    if (call === "GET /api/v1/rag/folders") {
+      const rules: [string, string, string][] = [
+        ["company", "internal", "knowledge:read"],
+        ["hr", "internal", "knowledge:read"],
+        ["sales", "department", "sales:read"],
+        ["inventory", "department", "inventory:read"],
+      ];
+      return json(
+        route,
+        rules
+          .filter(([, , permission]) => user.permissions.includes(permission))
+          .map(([folder, access_level, required_permission]) => ({
+            folder,
+            access_level,
+            required_permission,
+          })),
+      );
+    }
     if (call === "GET /api/v1/conversations") {
       return json(
         route,

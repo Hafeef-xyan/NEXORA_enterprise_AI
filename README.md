@@ -141,8 +141,9 @@ npm run dev        # http://localhost:5173, with /api sent to :8000
 ```
 
 After an API change, `npm run api:sync` regenerates the frontend's API
-types; run it with the backend's Python environment active and the
-database running. CI fails if the types fall behind.
+types, with the database running. It uses the virtual environment at
+`env/` (or `backend/.venv/`) when there is one; set `NEXORA_PYTHON` to
+use another Python. CI fails if the types fall behind.
 
 ## Test
 

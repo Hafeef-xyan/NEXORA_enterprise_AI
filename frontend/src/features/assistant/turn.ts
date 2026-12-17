@@ -20,6 +20,8 @@ export interface Lane {
   finishedAt: number | null;
   /** The server's safe message for a failed agent. */
   error: string | null;
+  /** How long it ran, as stored with a reopened answer (no clock). */
+  ms?: number;
 }
 
 export type TurnPhase =
@@ -69,6 +71,10 @@ export interface Turn {
   /** The person's choice on a contact-details pause: show (true) or
    * keep hidden (false); null until they choose. */
   decision: boolean | null;
+  /** A reopened clarifying question NEXORA asked instead of answering. */
+  clarifying?: boolean;
+  /** The person's own rating of a reopened answer. */
+  feedback?: { rating: "up" | "down"; comment?: string | null } | null;
 }
 
 export type TurnAction =
@@ -280,6 +286,7 @@ export function elapsedMs(turn: Turn, now: number): number | null {
 
 /** How long one agent took or has taken so far, in ms. */
 export function laneMs(lane: Lane, now: number): number | null {
+  if (lane.ms !== undefined) return lane.ms;
   if (lane.startedAt === null) return null;
   return (lane.finishedAt ?? now) - lane.startedAt;
 }
