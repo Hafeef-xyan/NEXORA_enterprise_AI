@@ -2,6 +2,7 @@ import { Link, Outlet } from "@tanstack/react-router";
 import { Menu as MenuIcon, Search } from "lucide-react";
 import { lazy, Suspense, useEffect, useState } from "react";
 
+import { useSession } from "@/features/auth/useSession";
 import { Dialog, DrawerContent, IconButton, NexoraMark } from "@/ui";
 
 import { Rail } from "./Rail";
@@ -13,9 +14,20 @@ const CommandMenu = lazy(() =>
   loadCommandMenu().then((module) => ({ default: module.CommandMenu })),
 );
 
-/** The frame around every signed-in screen: the rail on wide screens,
- * a top bar with a navigation drawer on narrow ones, and Ctrl K. */
+/** The frame around every signed-in screen, while someone is signed in.
+ *
+ * Signing out ends the session at once, and React renders again before
+ * the router's redirect to sign-in runs; in that gap every screen's
+ * useUser() would throw. So the shell renders nothing until the
+ * redirect lands. */
 export function AppShell() {
+  const signedIn = useSession().status === "signed-in";
+  return signedIn ? <SignedInShell /> : null;
+}
+
+/** The rail on wide screens, a top bar with a navigation drawer on
+ * narrow ones, and Ctrl K. */
+function SignedInShell() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
   // Mounted from the first open on, so it can animate closed.
