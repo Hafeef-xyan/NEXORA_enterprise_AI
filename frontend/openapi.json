@@ -1950,6 +1950,16 @@
               }
             ],
             "title": "Contact Choice"
+          },
+          "grounding": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnswerGrounding"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -1961,6 +1971,46 @@
         ],
         "title": "AnswerDetails",
         "description": "How a stored answer was produced, as the live response showed it."
+      },
+      "AnswerGrounding": {
+        "properties": {
+          "checked_against": {
+            "type": "string",
+            "enum": [
+              "data",
+              "documents",
+              "both"
+            ],
+            "title": "Checked Against"
+          },
+          "grounded": {
+            "type": "boolean",
+            "title": "Grounded"
+          },
+          "unsupported_numbers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Unsupported Numbers",
+            "default": []
+          },
+          "unknown_citations": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Unknown Citations",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "checked_against",
+          "grounded"
+        ],
+        "title": "AnswerGrounding",
+        "description": "Whether the answer's figures (and, for documents, its \"Source N\"\ncitations) were found in what it was written from."
       },
       "AuditActor": {
         "properties": {
@@ -2350,6 +2400,16 @@
               }
             ],
             "title": "Duration Ms"
+          },
+          "grounding": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnswerGrounding"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",

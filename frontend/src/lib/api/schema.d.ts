@@ -770,6 +770,31 @@ export interface components {
             };
             /** Contact Choice */
             contact_choice?: ("shown" | "hidden") | null;
+            grounding?: components["schemas"]["AnswerGrounding"] | null;
+        };
+        /**
+         * AnswerGrounding
+         * @description Whether the answer's figures (and, for documents, its "Source N"
+         *     citations) were found in what it was written from.
+         */
+        AnswerGrounding: {
+            /**
+             * Checked Against
+             * @enum {string}
+             */
+            checked_against: "data" | "documents" | "both";
+            /** Grounded */
+            grounded: boolean;
+            /**
+             * Unsupported Numbers
+             * @default []
+             */
+            unsupported_numbers: string[];
+            /**
+             * Unknown Citations
+             * @default []
+             */
+            unknown_citations: number[];
         };
         /**
          * AuditActor
@@ -916,6 +941,7 @@ export interface components {
             sources: components["schemas"]["DocumentSource"][];
             /** Duration Ms */
             duration_ms?: number | null;
+            grounding?: components["schemas"]["AnswerGrounding"] | null;
         };
         /** ConversationMessage */
         ConversationMessage: {

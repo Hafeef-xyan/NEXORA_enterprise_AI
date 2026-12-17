@@ -91,6 +91,9 @@ def recorder(monkeypatch):
 
     async def synthesize(inputs):
         rec.synthesis_calls += 1
+        if "unbacked figure" in rec.router_inputs[-1]["query"]:
+            # Repeats an agent's unbacked figure and adds one of its own.
+            return AIMessage(content="Combined: 2,900,000 in total, 120.5% of the target.")
         return AIMessage(content="Combined answer from several agents.")
 
     monkeypatch.setattr(supervisor, "supervisor_chain", RunnableLambda(route))
@@ -109,6 +112,16 @@ def fake_agent(name: str, rec: Recorder):
         if "customer phone" in rec.router_inputs[-1]["query"]:
             answer = "Ravi Kumar's phone is 98765 43210"
         result = {"answer": answer, "status": "completed"}
+        # Each agent reports its own grounding check, as the real ones do.
+        if "unbacked figure" in rec.router_inputs[-1]["query"]:
+            result["answer"] = answer = f"{name} answer: 2,900,000"
+            result["grounding"] = {"grounded": False, "unsupported_numbers": ["2,900,000"]}
+        elif name == "knowledge":
+            result["grounding"] = {
+                "grounded": True, "unknown_citations": [], "unsupported_numbers": []
+            }
+        else:
+            result["grounding"] = {"grounded": True, "unsupported_numbers": []}
         if name == "knowledge":
             result["sources"] = [{
                 "document_name": "Leave_Policy.pdf",
@@ -821,6 +834,7 @@ def test_reopened_conversation_shows_the_answer_waiting_for_a_choice(client):
             **{field: first[field] for field in DETAIL_FIELDS if field in first},
             "agent_ms": waiting["details"]["agent_ms"],
             "contact_choice": None,
+            "grounding": first["grounding"],
         },
         "pending": first["interrupt"],
         "feedback": None,
@@ -993,3 +1007,57 @@ def test_search_finds_titles_and_questions_asked(client):
     # Someone else's questions never match your conversations.
     sign_in(client, "fin", user_id="someone-else")
     assert found("march") == set()
+
+
+# --- Grounding check on chat answers -----------------------------------------
+
+def test_a_data_answer_says_its_figures_were_checked(client):
+    sign_in(client, "admin")
+    body = ask(client, "Show invoice totals for March").json()
+
+    assert body["grounding"] == {
+        "checked_against": "data",
+        "grounded": True,
+        "unsupported_numbers": [],
+        "unknown_citations": [],
+    }
+    stored = client.get(f"/api/v1/conversations/{body['conversation_id']}/messages").json()[-1]
+    assert stored["details"]["grounding"] == body["grounding"]
+
+
+def test_a_figure_the_data_does_not_back_is_reported(client):
+    sign_in(client, "admin")
+    body = ask(client, "Show invoice totals with an unbacked figure for March").json()
+
+    assert body["grounding"]["grounded"] is False
+    assert body["grounding"]["unsupported_numbers"] == ["2,900,000"]
+
+
+def test_a_document_answer_is_checked_against_documents(client):
+    sign_in(client, "hr")
+    body = ask(client, "How many days of annual leave do I get?").json()
+
+    assert body["grounding"]["checked_against"] == "documents"
+    assert body["grounding"]["grounded"] is True
+
+
+def test_a_clarifying_question_has_no_grounding(client):
+    sign_in(client, "admin")
+    body = ask(client, "Show me revenue please").json()
+
+    assert body["grounding"] is None
+
+
+def test_a_combined_answer_repeating_an_unbacked_figure_reports_it(client):
+    sign_in(client, "admin")
+    body = ask(client, "revenue and payments with an unbacked figure for January 2017").json()
+
+    assert body["answer"].startswith("Combined: 2,900,000")
+    assert body["grounding"] == {
+        "checked_against": "data",
+        "grounded": False,
+        # The agents' unbacked figure, repeated; and the combined
+        # answer's own calculation, which no agent gave.
+        "unsupported_numbers": ["120.5", "2,900,000"],
+        "unknown_citations": [],
+    }
