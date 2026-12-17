@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.errors import register_error_handlers
 from app.api.middleware import RequestContextMiddleware
-from app.api.routes import admin, auth, chat, data, health, rag, users
+from app.api.routes import admin, auth, chat, data, documents, health, rag, users
 from app.core.config import settings
 from app.core.logging import setup_logging
 from app.core.tracing import configure_tracing
@@ -119,12 +119,12 @@ def create_app(lifespan: Lifespan = runtime_lifespan) -> FastAPI:
         CORSMiddleware,
         allow_origins=settings.CORS_ORIGINS,
         allow_credentials=True,
-        allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+        allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
         expose_headers=["X-Request-ID", "Retry-After"],
     )
 
-    for router in (health.router, auth.router, chat.router, rag.router, data.router, admin.router, users.router):
+    for router in (health.router, auth.router, chat.router, rag.router, data.router, admin.router, users.router, documents.router):
         app.include_router(router, prefix=API_PREFIX)
 
     @app.get("/", include_in_schema=False)

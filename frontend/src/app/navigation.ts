@@ -8,6 +8,7 @@ import {
   ChartColumn,
   Database,
   FileSearch,
+  FileStack,
   MessagesSquare,
   ScrollText,
   ThumbsUp,
@@ -68,6 +69,14 @@ export const NAV_ITEMS = [
     permission: "users:manage",
     allBranches: true,
     keywords: ["people", "invite", "accounts", "access", "branches", "password"],
+  },
+  {
+    to: "/admin/documents",
+    label: "Documents",
+    icon: FileStack,
+    section: "admin",
+    permission: "documents:manage",
+    keywords: ["upload", "pdf", "policies", "knowledge base", "library"],
   },
   {
     to: "/admin/audit",

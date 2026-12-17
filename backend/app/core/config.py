@@ -83,6 +83,9 @@ class Settings(BaseSettings):
     CHAT_REQUEST_TIMEOUT_SECONDS: float = 600.0
     RAG_REQUEST_TIMEOUT_SECONDS: float = 180.0
 
+    # Largest PDF an administrator may upload for document search.
+    DOCUMENT_UPLOAD_MAX_MB: int = 20
+
     # Per-user limits on chat and /rag/query (each runs local LLMs).
     CHAT_RATE_LIMIT_PER_MINUTE: int = 10
     CHAT_MAX_CONCURRENT_PER_USER: int = 2

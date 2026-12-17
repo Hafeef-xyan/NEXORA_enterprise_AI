@@ -15,6 +15,11 @@ logger = logging.getLogger(__name__)
 PROJECT_ROOT = Path(__file__).resolve().parents[4]
 
 DEFAULT_LIBRARY = PROJECT_ROOT / "knowledge_base" / "raw"
+# Documents administrators upload in the app: uploads/<folder>/<file>.pdf.
+# Kept apart from the provisioned library, which a document sync
+# manages and may replace.
+UPLOADS_PATH = PROJECT_ROOT / "knowledge_base" / "uploads"
+UPLOADS_COLLECTION = "uploads"
 
 
 def library_dir() -> Path:
@@ -26,30 +31,43 @@ def library_dir() -> Path:
     return Path(configured).resolve() if configured else DEFAULT_LIBRARY
 
 
+def _pdfs(folder: Path) -> list[Path]:
+    if not folder.exists():
+        return []
+    return [
+        path
+        for path in folder.rglob("*")
+        if path.is_file() and path.suffix.lower() == ".pdf"
+    ]
+
+
 def discover_pdf_files() -> list[Path]:
     """
-    Discover all PDF files recursively inside the document library.
+    Discover all PDF files in the document library and the uploads
+    folder. A full re-index removes whatever it doesn't find, so both
+    must be here: leaving uploads out would drop them from the index.
     """
 
     library = library_dir()
-    if not library.exists():
+    if not library.exists() and not UPLOADS_PATH.exists():
         raise FileNotFoundError(f"Document library not found: {library}")
 
-    return sorted(
-        path
-        for path in library.rglob("*")
-        if path.is_file() and path.suffix.lower() == ".pdf"
-    )
+    return sorted(_pdfs(library) + _pdfs(UPLOADS_PATH))
 
 
 def relative_source_path(pdf_path: Path) -> str:
+    """'nexora_internal/hr/x.pdf' for the library, 'uploads/hr/x.pdf'
+    for an upload: the collection, then the folder, then the file."""
+
+    if pdf_path.is_relative_to(UPLOADS_PATH):
+        return f"{UPLOADS_COLLECTION}/{pdf_path.relative_to(UPLOADS_PATH).as_posix()}"
     return pdf_path.relative_to(library_dir()).as_posix()
 
 
 def category_for(pdf_path: Path) -> str:
     """Folder under the collection, e.g. nexora_internal/<category>/x.pdf."""
 
-    parts = pdf_path.relative_to(library_dir()).parts
+    parts = relative_source_path(pdf_path).split("/")
     return parts[1] if len(parts) > 2 else "general"
 
 

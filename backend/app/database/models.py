@@ -472,3 +472,30 @@ class UserIdentity(Base):
     __table_args__ = (
         UniqueConstraint("provider", "subject", name="uq_app_user_identities_provider_subject"),
     )
+
+
+class DocumentUpload(Base):
+    """A PDF an administrator uploaded in the app for document search.
+
+    The file lives in knowledge_base/uploads/<folder>/; its chunks are in
+    the vector table under source_path. Documents provisioned into the
+    library (knowledge_base/raw) have no row here and can't be removed
+    from the app.
+    """
+
+    __tablename__ = "app_document_uploads"
+
+    # "uploads/<folder>/<file name>", as the chunks store it.
+    source_path: Mapped[str] = mapped_column(String(500), primary_key=True)
+    folder: Mapped[str] = mapped_column(String(64), nullable=False)
+    file_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    pages: Mapped[int] = mapped_column(Integer, nullable=False)
+    chunks: Mapped[int] = mapped_column(Integer, nullable=False)
+    uploaded_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    uploaded_by_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    uploaded_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=_utcnow,
+    )

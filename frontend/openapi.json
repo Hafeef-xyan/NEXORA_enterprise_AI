@@ -1842,6 +1842,120 @@
           }
         }
       }
+    },
+    "/api/v1/admin/documents": {
+      "get": {
+        "tags": [
+          "Documents"
+        ],
+        "summary": "List Documents",
+        "description": "Every document search covers, library and uploads alike.",
+        "operationId": "list_documents_api_v1_admin_documents_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentLibrary"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Documents"
+        ],
+        "summary": "Upload Document",
+        "description": "Upload a PDF into a folder; it's searchable when this returns.\n\nThe folder decides who may read it. A file of the same name in the\nfolder is refused unless replace is true.",
+        "operationId": "upload_document_api_v1_admin_documents_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_document_api_v1_admin_documents_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryDocument"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Documents"
+        ],
+        "summary": "Delete Document",
+        "description": "Remove an uploaded document from search. Library documents are\nrefused (409): they're managed in the secure documents folder.",
+        "operationId": "delete_document_api_v1_admin_documents_delete",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "path",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 500,
+              "description": "The document's source_path.",
+              "title": "Path"
+            },
+            "description": "The document's source_path."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2197,6 +2311,31 @@
           "password"
         ],
         "title": "Body_login_api_v1_auth_login_post"
+      },
+      "Body_upload_document_api_v1_admin_documents_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          },
+          "folder": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "Folder"
+          },
+          "replace": {
+            "type": "boolean",
+            "title": "Replace",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "file",
+          "folder"
+        ],
+        "title": "Body_upload_document_api_v1_admin_documents_post"
       },
       "BranchAccess": {
         "properties": {
@@ -2554,6 +2693,35 @@
         "title": "DocumentFolder",
         "description": "A knowledge-base folder the caller may search."
       },
+      "DocumentLibrary": {
+        "properties": {
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/LibraryDocument"
+            },
+            "type": "array",
+            "title": "Documents"
+          },
+          "folders": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentFolder"
+            },
+            "type": "array",
+            "title": "Folders"
+          },
+          "max_upload_mb": {
+            "type": "integer",
+            "title": "Max Upload Mb"
+          }
+        },
+        "type": "object",
+        "required": [
+          "documents",
+          "folders",
+          "max_upload_mb"
+        ],
+        "title": "DocumentLibrary"
+      },
       "DocumentSource": {
         "properties": {
           "document_name": {
@@ -2811,6 +2979,99 @@
         ],
         "title": "Interrupt",
         "description": "The conversation is paused, waiting for the user.\n\nclarification: answer the question in the next message.\nconfirm_sensitive: reply yes/no (or approve=true/false) to show or\nhide personal contact details in the answer."
+      },
+      "LibraryDocument": {
+        "properties": {
+          "source_path": {
+            "type": "string",
+            "title": "Source Path"
+          },
+          "document_name": {
+            "type": "string",
+            "title": "Document Name"
+          },
+          "folder": {
+            "type": "string",
+            "title": "Folder"
+          },
+          "access_level": {
+            "type": "string",
+            "title": "Access Level"
+          },
+          "required_permission": {
+            "type": "string",
+            "title": "Required Permission"
+          },
+          "pages": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pages"
+          },
+          "chunks": {
+            "type": "integer",
+            "title": "Chunks"
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "library",
+              "upload"
+            ],
+            "title": "Origin"
+          },
+          "size_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Bytes"
+          },
+          "uploaded_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uploaded By"
+          },
+          "uploaded_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uploaded At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_path",
+          "document_name",
+          "folder",
+          "access_level",
+          "required_permission",
+          "pages",
+          "chunks",
+          "origin"
+        ],
+        "title": "LibraryDocument"
       },
       "LinkSent": {
         "properties": {

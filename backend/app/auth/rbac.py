@@ -37,6 +37,8 @@ DATA_READ = "data:read"
 AUDIT_READ = "audit:read"
 # The Users screen: invite people, disable sign-in, set access levels.
 USERS_MANAGE = "users:manage"
+# Upload company documents for search, and remove uploaded ones.
+DOCUMENTS_MANAGE = "documents:manage"
 
 ALL_PERMISSIONS = frozenset(
     {
@@ -50,6 +52,7 @@ ALL_PERMISSIONS = frozenset(
         DATA_READ,
         AUDIT_READ,
         USERS_MANAGE,
+        DOCUMENTS_MANAGE,
     }
 )
 

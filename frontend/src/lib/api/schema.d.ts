@@ -719,6 +719,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Documents
+         * @description Every document search covers, library and uploads alike.
+         */
+        get: operations["list_documents_api_v1_admin_documents_get"];
+        put?: never;
+        /**
+         * Upload Document
+         * @description Upload a PDF into a folder; it's searchable when this returns.
+         *
+         *     The folder decides who may read it. A file of the same name in the
+         *     folder is refused unless replace is true.
+         */
+        post: operations["upload_document_api_v1_admin_documents_post"];
+        /**
+         * Delete Document
+         * @description Remove an uploaded document from search. Library documents are
+         *     refused (409): they're managed in the secure documents folder.
+         */
+        delete: operations["delete_document_api_v1_admin_documents_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -863,6 +895,18 @@ export interface components {
              */
             client_secret?: string | null;
         };
+        /** Body_upload_document_api_v1_admin_documents_post */
+        Body_upload_document_api_v1_admin_documents_post: {
+            /** File */
+            file: string;
+            /** Folder */
+            folder: string;
+            /**
+             * Replace
+             * @default false
+             */
+            replace: boolean;
+        };
         /**
          * BranchAccess
          * @description Which branches' business data the user may read.
@@ -992,6 +1036,15 @@ export interface components {
             /** Required Permission */
             required_permission: string;
         };
+        /** DocumentLibrary */
+        DocumentLibrary: {
+            /** Documents */
+            documents: components["schemas"]["LibraryDocument"][];
+            /** Folders */
+            folders: components["schemas"]["DocumentFolder"][];
+            /** Max Upload Mb */
+            max_upload_mb: number;
+        };
         /**
          * DocumentSource
          * @description A company document page used for the answer.
@@ -1103,6 +1156,34 @@ export interface components {
             type: "clarification" | "confirm_sensitive";
             /** Message */
             message: string;
+        };
+        /** LibraryDocument */
+        LibraryDocument: {
+            /** Source Path */
+            source_path: string;
+            /** Document Name */
+            document_name: string;
+            /** Folder */
+            folder: string;
+            /** Access Level */
+            access_level: string;
+            /** Required Permission */
+            required_permission: string;
+            /** Pages */
+            pages: number | null;
+            /** Chunks */
+            chunks: number;
+            /**
+             * Origin
+             * @enum {string}
+             */
+            origin: "library" | "upload";
+            /** Size Bytes */
+            size_bytes?: number | null;
+            /** Uploaded By */
+            uploaded_by?: string | null;
+            /** Uploaded At */
+            uploaded_at?: string | null;
         };
         /** LinkSent */
         LinkSent: {
@@ -2391,6 +2472,89 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Person"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_documents_api_v1_admin_documents_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentLibrary"];
+                };
+            };
+        };
+    };
+    upload_document_api_v1_admin_documents_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_document_api_v1_admin_documents_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryDocument"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_document_api_v1_admin_documents_delete: {
+        parameters: {
+            query: {
+                /** @description The document's source_path. */
+                path: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

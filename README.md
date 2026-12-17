@@ -134,6 +134,8 @@ python -m app.cli.documents verify <folder>        # check only
 The local library is `knowledge_base/raw/` (or `DOCUMENTS_LIBRARY_DIR`).
 A sync never deletes PDFs it didn't copy there itself; add `--replace`
 to make the source the library's only content.
+Documents uploaded in the app are kept apart, in `knowledge_base/uploads/`:
+a sync never touches them, and re-indexing keeps them in the index.
 
 **Restoring on a new machine:** copy the folder from secure storage,
 then run the sync. The manifest proves it arrived intact, and the index
@@ -150,7 +152,7 @@ manifest.
 | `frontend/`           | The web app: React 19, TypeScript, Vite, TanStack Router and Query. Served by nginx, which also forwards `/api` to the API. |
 | `backend/`            | The API: FastAPI, with the agents on LangGraph and their database tools on an MCP server.                                   |
 | `data_generation/`    | The ERP schema and a seeded generator for the sample data.                                                                  |
-| `knowledge_base/`     | `samples/`: fictional documents, in git. `raw/`: the local document library, filled by `app.cli.documents` (not in git).     |
+| `knowledge_base/`     | `samples/`: fictional documents, in git. `raw/`: the library, filled by `app.cli.documents`. `uploads/`: added in the app.   |
 | `compose.yaml`        | The stack: PostgreSQL with pgvector, Redis, Mailpit (local email), a one-time `setup` job, the API and the web app.         |
 
 The browser talks only to nginx, so the API and the web app share one

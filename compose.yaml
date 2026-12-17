@@ -91,6 +91,8 @@ services:
       - ${NEXORA_DOCUMENTS_DIR:-./knowledge_base/samples}:/nexora/documents-source:ro
       # The stack's own copy, checked against the manifest.
       - documents:/nexora/knowledge_base/raw
+      # Uploaded documents: indexing must see them, or it drops them.
+      - uploads:/nexora/knowledge_base/uploads:ro
     depends_on:
       db:
         condition: service_healthy
@@ -98,6 +100,11 @@ services:
 
   api:
     <<: *backend
+    volumes:
+      - models:/var/cache/huggingface
+      - state:/var/lib/nexora
+      # Documents administrators upload in the app.
+      - uploads:/nexora/knowledge_base/uploads
     depends_on:
       db:
         condition: service_healthy
@@ -142,3 +149,4 @@ volumes:
   documents:
   models:
   state:
+  uploads:
