@@ -9,8 +9,10 @@ its MCP tools. Building them all here keeps their behaviour identical
 and gives one place for the safety limits:
 
 - a cap on tool calls per task, and
-- a loop guard that stops a tool call identical to one that already
-  failed (small local models tend to repeat failing calls).
+- a loop guard: a tool call identical to one that already failed, or
+  a third call of a tool that has failed twice (with any arguments),
+  is not run. Small local models tend to retry a failing call with
+  small changes to its arguments.
 
 When a limit is hit, the agent is asked once, without tools, to answer
 from what it already has.
@@ -110,21 +112,25 @@ def _tool_call_stop_reason(messages: Sequence[Any]) -> str | None:
         return None
 
     # Calls made before the pending ones, and which of them failed.
-    calls_by_id: dict[str, str] = {}
+    calls_by_id: dict[str, tuple[str, str]] = {}
     failed_keys: set[str] = set()
+    failures_by_tool: dict[str, int] = {}
 
     for message in messages[:-1]:
         if isinstance(message, AIMessage):
             for call in message.tool_calls:
-                calls_by_id[call["id"]] = _call_key(
-                    call["name"], call["args"]
+                calls_by_id[call["id"]] = (
+                    call["name"],
+                    _call_key(call["name"], call["args"]),
                 )
         elif (
             isinstance(message, ToolMessage)
             and message.status == "error"
             and message.tool_call_id in calls_by_id
         ):
-            failed_keys.add(calls_by_id[message.tool_call_id])
+            name, key = calls_by_id[message.tool_call_id]
+            failed_keys.add(key)
+            failures_by_tool[name] = failures_by_tool.get(name, 0) + 1
 
     pending = last.tool_calls
 
@@ -139,6 +145,12 @@ def _tool_call_stop_reason(messages: Sequence[Any]) -> str | None:
             return (
                 f"{call['name']} was called again with the same "
                 "arguments after it had already failed"
+            )
+        failures = failures_by_tool.get(call["name"], 0)
+        if failures >= settings.AGENT_MAX_FAILURES_PER_TOOL:
+            return (
+                f"{call['name']} already failed {failures} times "
+                "in this task"
             )
 
     return None
