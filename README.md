@@ -19,15 +19,16 @@ The whole stack (database, API, web app) starts with one command.
 1. **Docker** with Compose 2.24 or newer (Docker Desktop includes it).
    The containers use about 1.2 GB of memory; the backend image takes
    about 2.2 GB of disk and the search models it downloads 3.5 GB.
-2. **Ollama**, running on this machine, with the two models NEXORA uses:
+2. **Ollama**, running on this machine, with the model NEXORA uses for
+   routing and for every agent:
 
    ```sh
-   ollama pull qwen2.5:14b-instruct-q4_K_M   # 9.0 GB, the supervisor
-   ollama pull qwen3:8b                      # 5.2 GB, the agents
+   ollama pull qwen3:8b   # 5.2 GB
    ```
 
-   An answer can take a minute or more, depending on the machine. To
-   use an Ollama elsewhere, set `OLLAMA_BASE_URL` (see Settings).
+   An answer takes about 20 seconds on an 8 GB laptop GPU. The LLM
+   evals also use `qwen2.5:14b-instruct-q4_K_M` (9.0 GB) as their judge.
+   To use an Ollama elsewhere, set `OLLAMA_BASE_URL` (see Settings).
 
 3. **The company documents**, as PDFs, in `knowledge_base/raw/`. They
    are not in git. The folder decides who may read a document:
