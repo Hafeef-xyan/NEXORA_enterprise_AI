@@ -1,0 +1,62 @@
+// Grafana Alloy: sends the output of every NEXORA container to Loki.
+//
+// Labels are kept few (service, level) so Loki stays fast; anything
+// else, such as a request ID, is searched with `| json` in a query.
+
+// The stack's containers, found through the Docker socket.
+discovery.docker "containers" {
+  host             = "unix:///var/run/docker.sock"
+  refresh_interval = "15s"
+
+  filter {
+    name   = "label"
+    values = ["com.docker.compose.project=nexora"]
+  }
+}
+
+discovery.relabel "containers" {
+  targets = discovery.docker.containers.targets
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+  }
+}
+
+loki.source.docker "containers" {
+  host          = "unix:///var/run/docker.sock"
+  targets       = discovery.relabel.containers.output
+  relabel_rules = discovery.relabel.containers.rules
+  forward_to    = [loki.process.levels.receiver]
+}
+
+// The API writes one JSON object per line (LOG_JSON): its level becomes
+// a label, so "errors from the API" is a cheap query. Other services'
+// lines pass through unchanged.
+loki.process "levels" {
+  stage.match {
+    selector = "{service=~\"api|setup\"}"
+
+    stage.json {
+      expressions = { level = "level" }
+    }
+
+    stage.labels {
+      values = { level = "" }
+    }
+  }
+
+  forward_to = [loki.write.local.receiver]
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

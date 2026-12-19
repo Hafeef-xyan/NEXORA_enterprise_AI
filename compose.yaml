@@ -8,6 +8,11 @@
 
 name: nexora
 
+# Prometheus, Grafana, Alertmanager and Loki: started only with
+# `--profile monitoring` (see monitoring/compose.yaml).
+include:
+  - monitoring/compose.yaml
+
 x-backend: &backend
   build:
     context: .
@@ -27,6 +32,9 @@ x-backend: &backend
     DB_USER: nexora
     DB_PASSWORD: ${POSTGRES_PASSWORD:-nexora}
     REDIS_URL: redis://redis:6379/0
+    # One JSON object per log line, so Loki can filter by level and
+    # follow a request ID (monitoring profile).
+    LOG_JSON: ${LOG_JSON:-true}
     OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
     # Password reset and invitation emails go to Mailpit; read them at
     # http://localhost:8025. Links in them open the web app.

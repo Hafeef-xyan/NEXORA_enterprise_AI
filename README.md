@@ -101,6 +101,40 @@ from `frontend/security-headers.conf`, and HSTS on HTTPS requests.
 The details per component are for administrators, on the System health
 screen.
 
+### Monitoring
+
+Prometheus, Grafana, Alertmanager and Loki run with the stack when asked
+for:
+
+```sh
+docker compose --profile monitoring up -d --wait
+docker compose --profile monitoring --profile gpu up -d --wait   # + NVIDIA GPU metrics
+```
+
+| Open                  | What                                                                                                       |
+| --------------------- | ---------------------------------------------------------------------------------------------------------- |
+| http://localhost:3000 | Grafana. User `admin`, password `GRAFANA_ADMIN_PASSWORD` (Grafana asks for a new one while it is `admin`). |
+| http://localhost:9090 | Prometheus: metrics, targets, alert rules.                                                                 |
+| http://localhost:9093 | Alertmanager. Alerts are emailed to Mailpit (http://localhost:8025).                                       |
+
+Grafana's NEXORA folder has three dashboards:
+
+- **Service overview**: traffic, errors, chat turns, agents, tools and
+  sign-ins.
+- **Models (LLMOps)**: model latency per agent role, time to first token,
+  tokens, errors and cloud fallback.
+- **Infrastructure**: containers, GPU, PostgreSQL, Redis, nginx, and every
+  service's logs.
+
+The API's own metrics are at `/metrics` inside the stack's network. The
+web container never forwards that path. Each alert has a section in
+[monitoring/RUNBOOK.md](monitoring/RUNBOOK.md) saying what to check.
+Dashboards, rules and configs live in `monitoring/` and are checked in
+CI. Metrics are kept 15 days and logs 14 days.
+
+The GPU profile needs an NVIDIA GPU and the NVIDIA Container Toolkit (on
+Windows, Docker Desktop with WSL 2).
+
 ## Company documents
 
 Real company documents never go into git. Keep them in secure storage,
@@ -157,13 +191,14 @@ manifest.
 
 ## How it fits together
 
-| Part                  | What it is                                                                                                                  |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `frontend/`           | The web app: React 19, TypeScript, Vite, TanStack Router and Query. Served by nginx, which also forwards `/api` to the API. |
-| `backend/`            | The API: FastAPI, with the agents on LangGraph and their database tools on an MCP server.                                   |
-| `data_generation/`    | The ERP schema and a seeded generator for the sample data.                                                                  |
-| `knowledge_base/`     | `samples/`: fictional documents, in git. `raw/`: the library, filled by `app.cli.documents`. `uploads/`: added in the app.   |
-| `compose.yaml`        | The stack: PostgreSQL with pgvector, Redis, Mailpit (local email), a one-time `setup` job, the API and the web app.         |
+| Part               | What it is                                                                                                                     |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| `frontend/`        | The web app: React 19, TypeScript, Vite, TanStack Router and Query. Served by nginx, which also forwards `/api` to the API.    |
+| `backend/`         | The API: FastAPI, with the agents on LangGraph and their database tools on an MCP server.                                      |
+| `data_generation/` | The ERP schema and a seeded generator for the sample data.                                                                     |
+| `knowledge_base/`  | `samples/`: fictional documents, in git. `raw/`: the library, filled by `app.cli.documents`. `uploads/`: added in the app.     |
+| `compose.yaml`     | The stack: PostgreSQL with pgvector, Redis, Mailpit (local email), a one-time `setup` job, the API and the web app.            |
+| `monitoring/`      | Prometheus, Grafana, Alertmanager, Loki and Alloy (profile `monitoring`): configs, alert rules and tests, dashboards, runbook. |
 
 The browser talks only to nginx, so the API and the web app share one
 address and the sign-in cookie needs no cross-site settings. The API

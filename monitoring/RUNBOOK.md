@@ -1,0 +1,206 @@
+# NEXORA alert runbook
+
+Each alert in `prometheus/rules/nexora.yml` points to a section here.
+Every section says what the alert means and what to check first.
+
+- **Critical** alerts mean users are affected now. They are emailed at once
+  and repeated every hour.
+- **Warning** alerts mean someone should look today. They are grouped and
+  repeated every 12 hours.
+
+Locally the emails arrive in Mailpit (http://localhost:8025).
+
+Useful everywhere:
+
+- **Dashboards** at http://localhost:3000, in the NEXORA folder:
+  - _Service overview_: traffic, errors, chat turns.
+  - _Models (LLMOps)_: model latency, tokens, fallback.
+  - _Infrastructure_: containers, GPU, database, logs.
+- **Logs** in Grafana → Explore → Loki:
+  - `{service="api", level="ERROR"}` shows the API's errors.
+  - `{service="api"} |= "<request id>"` shows every line of one request.
+  - The request ID is in the `X-Request-ID` response header, in each JSON
+    log line, and in the audit log.
+- **Container state:** `docker compose ps` and `docker compose logs --tail 100 <service>`.
+- **Readiness:** sign in as an administrator and open **System health**,
+  which shows each dependency's status and latency.
+
+## NexoraServiceDown
+
+Prometheus can't reach `api`, `postgres` (its exporter), `redis` (its
+exporter) or `nginx` (its exporter) for 2 minutes.
+
+1. Run `docker compose ps`. Is the container running, restarting, or
+   unhealthy?
+2. Run `docker compose logs --tail 200 <service>`. For the API, a failed
+   startup check names its reason. Examples: a production setting, the
+   JWT secret, or migrations not run.
+3. If the exporter is down but the service is fine, the monitoring is
+   wrong, not the app. Restart the exporter.
+
+## NexoraPostgresDown
+
+The exporter can't connect to PostgreSQL. Sign-ins, chat and every ERP
+question fail.
+
+1. Run `docker compose logs --tail 200 db`. Look for a full disk,
+   corruption, or an out-of-memory kill.
+2. Check disk space on the Docker host. The database volume is
+   `nexora_db`.
+3. After it's back, the API reconnects by itself, because the pool checks
+   each connection before use.
+
+## NexoraRedisDown
+
+Rate limits and sign-in throttling are shared through Redis. With
+`REDIS_URL` set, the API refuses to start without it, and running
+requests see errors.
+
+1. Run `docker compose logs --tail 100 redis` and `docker compose restart redis`.
+
+## NexoraMonitoringTargetDown
+
+A part of the monitoring stack isn't being scraped: Prometheus,
+Alertmanager, Grafana, Loki, Alloy, or cAdvisor. The app is unaffected,
+but dashboards or alerts may be incomplete. Restart the component and
+check its logs.
+
+## NexoraHighErrorRate
+
+More than 5% of API requests answered 5xx for 5 minutes.
+
+1. _Service overview_ → **Errors by route** shows which route is failing.
+2. Logs: `{service="api", level="ERROR"}`. The exception and its request
+   ID are there.
+3. Check whether a dependency is down: database, Ollama, or MCP (**System
+   health**).
+4. If it started with a deploy, roll back (see the deployment runbook, P8).
+
+## NexoraSlowApi
+
+A route's 95th percentile has been over 2 seconds for 10 minutes. Chat,
+document answers and uploads aren't counted here: they wait for a model
+or for indexing, and have their own alerts.
+
+1. Look at **Database connections in use**. A full pool makes every
+   route slow.
+2. Check _Infrastructure_ → container CPU and memory for `api` and `db`.
+3. For the data browser and insights routes, look for slow SQL. Each
+   statement is cut off at `DB_STATEMENT_TIMEOUT_MS`, and the cut-off
+   statements appear in the API's error log.
+
+## NexoraDbPoolNearlyFull
+
+The API has used over 80% of `DB_POOL_SIZE + DB_MAX_OVERFLOW` for 5
+minutes. When the pool is full, requests wait `DB_POOL_TIMEOUT_SECONDS`
+and then fail.
+
+1. Is traffic higher than usual (**Requests / s**)? If so, raise the
+   pool, but keep it under PostgreSQL's `max_connections`.
+2. If traffic is normal, something is holding connections. Look for slow
+   SQL and stuck requests (**Requests in progress**).
+
+## NexoraPostgresConnectionsHigh
+
+PostgreSQL is above 80% of `max_connections`. New connections will soon
+be refused. Check which application holds them: in `pg_stat_activity`,
+the API's connections are named `nexora-api` and the checkpointer's
+`nexora-checkpointer`.
+
+## NexoraChatTurnsFailing
+
+More than 20% of chat turns errored or timed out in 15 minutes.
+
+1. _Models (LLMOps)_ → **Errors by provider**. If the local model is
+   failing, see [NexoraLocalModelErrors](#nexoralocalmodelerrors).
+2. **Agent runs** shows which agent fails. Its errors are in the API log,
+   tagged with the request ID.
+3. Timeouts: compare **Chat answer time** with
+   `CHAT_REQUEST_TIMEOUT_SECONDS`, and check whether the GPU is
+   overloaded.
+
+## NexoraSlowChatTurns
+
+The 95th percentile of chat answers has been over 2 minutes for 15
+minutes.
+
+1. Check **Time to first token** and **Call time by role** for which
+   model step is slow.
+2. Check GPU memory. A model that no longer fits on the GPU runs on the
+   CPU and is many times slower.
+3. Check concurrency. Several users at once queue on one GPU. Admission
+   limits come in P6.
+
+## NexoraLocalModelErrors
+
+More than 10% of calls to Ollama fail.
+
+1. Is Ollama running on the host? Run `ollama ps`. Can the containers
+   reach `OLLAMA_BASE_URL`?
+2. Are the models pulled? Run `ollama list` and compare it with the
+   `*_MODEL` settings. **System health** names any missing model.
+3. Is GPU memory full? Check _Infrastructure_ → **GPU memory**.
+
+## NexoraCloudFallbackInUse
+
+Model calls went to Gemini. Every such call sends a question and the ERP
+data behind it to Google. It means the local model failed (see above),
+and it may also be a policy problem.
+
+1. Fix the local model.
+2. If no data should leave the building, remove `GEMINI_API_KEY` and
+   restart the API.
+
+## NexoraSlowFirstToken
+
+Users wait over 20 seconds (p95) before an answer starts to appear.
+Usually the GPU is busy or the model is being loaded. Check
+`OLLAMA_KEEP_ALIVE` on the Ollama host, and whether several models
+compete for GPU memory.
+
+## NexoraSlowDocumentSearch
+
+Document search (hybrid search plus rerank) has been over 5 seconds
+(p95) for 10 minutes.
+
+1. The reranker runs on the API's CPU. Check the API container's CPU.
+2. A very large document library makes the vector search slower. Check
+   **Database size** and run `ANALYZE` on the chunk table.
+
+## NexoraFailedLoginSpike
+
+More than 30 failed sign-ins in 10 minutes. Someone may be guessing
+passwords.
+
+1. Open the **Audit log** in the app, filtered to `login`, `failure`, to
+   see which accounts and which IP addresses.
+2. Throttling per account and per IP is already on (`AUTH_MAX_FAILED_*`).
+   If it's one source, block it at the firewall or proxy.
+3. If one account is targeted, tell its owner and consider resetting its
+   password.
+
+## NexoraAccessDeniedSpike
+
+More than 50 requests were denied in 15 minutes: someone keeps asking
+for data outside their role or branch. The audit log, filtered to
+`denied`, shows who and what. It may be a misconfigured role, after an
+access change, or deliberate probing.
+
+## NexoraContainerMemoryHigh
+
+A container has used over 90% of its memory limit for 10 minutes. Once
+it reaches the limit it is killed and restarted. This only fires once
+containers have limits, which the production compose file sets (P8).
+Raise the limit or find what grew, using _Infrastructure_ → **Memory by
+service**.
+
+## NexoraGpuHot
+
+The GPU has been above 85 °C for 10 minutes. Check cooling and airflow.
+Sustained heat throttles the GPU and slows every answer.
+
+## NexoraGpuMemoryFull
+
+GPU memory has been over 95% full for 10 minutes. Models that don't fit
+spill to the CPU. Run `ollama ps` to see what is loaded. Use smaller or
+fewer models, or set `OLLAMA_MAX_LOADED_MODELS`.

@@ -3,14 +3,17 @@ import logging
 from collections.abc import AsyncIterator, Callable
 from contextlib import AbstractAsyncContextManager, AsyncExitStack, asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.routing import APIRoute
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
 from app.api.errors import register_error_handlers
-from app.api.middleware import RequestContextMiddleware
+from app.api.middleware import RequestContextMiddleware, compile_route_templates
 from app.api.routes import admin, auth, chat, data, documents, health, insights, rag, users
 from app.core.config import settings
 from app.core.logging import setup_logging
+from app.core.metrics import track_db_pool
 from app.core.production import check_production_settings
 from app.core.tracing import configure_tracing
 
@@ -133,7 +136,7 @@ def create_app(lifespan: Lifespan = runtime_lifespan) -> FastAPI:
         expose_headers=["X-Request-ID", "Retry-After"],
     )
 
-    for router in (
+    api_routers = (
         health.router,
         auth.router,
         chat.router,
@@ -143,7 +146,8 @@ def create_app(lifespan: Lifespan = runtime_lifespan) -> FastAPI:
         users.router,
         documents.router,
         insights.router,
-    ):
+    )
+    for router in api_routers:
         app.include_router(router, prefix=API_PREFIX)
 
     @app.get("/", include_in_schema=False)
@@ -154,6 +158,26 @@ def create_app(lifespan: Lifespan = runtime_lifespan) -> FastAPI:
             "api": API_PREFIX,
             **({"docs": "/docs"} if docs else {}),
         }
+
+    if settings.METRICS_ENABLED:
+        from app.database.connection import engine
+
+        track_db_pool(engine.pool)
+
+        # Outside /api: the web container forwards only /api, so this is
+        # reachable on the internal network (Prometheus) and nowhere else.
+        @app.get("/metrics", include_in_schema=False)
+        def metrics() -> Response:
+            return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
+
+    # Route templates for the request metrics' route label.
+    routes = [*(route for router in api_routers for route in router.routes)]
+    app.state.route_patterns = compile_route_templates(
+        [
+            *(f"{API_PREFIX}{route.path}" for route in routes if isinstance(route, APIRoute)),
+            *(path for route in app.router.routes if (path := getattr(route, "path", None))),
+        ]
+    )
 
     return app
 

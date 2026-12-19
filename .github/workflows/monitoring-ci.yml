@@ -1,0 +1,82 @@
+name: Monitoring CI
+
+# Checks every monitoring config with the tool that will load it, from
+# the same pinned images the stack runs (monitoring/compose.yaml):
+# Prometheus config and rules (with their unit tests), Alertmanager,
+# Loki, Alloy, and the Grafana dashboards.
+
+on:
+  pull_request:
+    paths:
+      - monitoring/**
+      - compose.yaml
+      - .github/workflows/monitoring-ci.yml
+  push:
+    branches: [main]
+
+concurrency:
+  group: monitoring-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PROMETHEUS: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
+  ALERTMANAGER: prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36
+  LOKI: grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e
+  ALLOY: grafana/alloy:v1.23.0@sha256:b209f37fad4426ba7ce4bc9911a5b4db3d369502543558845c7d3699fd48fb74
+
+jobs:
+  configs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Images match monitoring/compose.yaml
+        run: |
+          for image in "$PROMETHEUS" "$ALERTMANAGER" "$LOKI" "$ALLOY"; do
+            grep -qF "image: $image" monitoring/compose.yaml \
+              || { echo "::error::$image is not the image monitoring/compose.yaml runs"; exit 1; }
+          done
+
+      - name: Compose file is valid with every profile
+        run: docker compose --profile monitoring --profile gpu config --quiet
+
+      - name: Prometheus config and rules
+        run: |
+          docker run --rm -v "$PWD/monitoring/prometheus:/etc/prometheus:ro" \
+            --entrypoint promtool "$PROMETHEUS" check config /etc/prometheus/prometheus.yml
+
+      - name: Alert rule unit tests
+        run: |
+          docker run --rm -v "$PWD/monitoring/prometheus:/etc/prometheus:ro" \
+            --entrypoint promtool "$PROMETHEUS" test rules /etc/prometheus/tests/nexora_test.yml
+
+      - name: Alertmanager config
+        run: |
+          docker run --rm -v "$PWD/monitoring/alertmanager:/etc/alertmanager:ro" \
+            --entrypoint amtool "$ALERTMANAGER" check-config /etc/alertmanager/alertmanager.yml
+
+      - name: Loki config
+        run: |
+          docker run --rm -v "$PWD/monitoring/loki/loki.yml:/etc/loki/loki.yml:ro" \
+            "$LOKI" -config.file=/etc/loki/loki.yml -verify-config
+
+      - name: Alloy config
+        run: |
+          docker run --rm -v "$PWD/monitoring/alloy/config.alloy:/etc/alloy/config.alloy:ro" \
+            "$ALLOY" fmt /etc/alloy/config.alloy > /dev/null
+
+      - name: Grafana dashboards
+        run: python3 monitoring/check_dashboards.py
+
+      - name: Every alert has a runbook section
+        run: |
+          missing=0
+          for anchor in $(grep -o 'RUNBOOK.md#[a-z]*' monitoring/prometheus/rules/nexora.yml | sed 's/.*#//' | sort -u); do
+            grep -qi "^## ${anchor}\$" monitoring/RUNBOOK.md || { echo "::error::No runbook section for $anchor"; missing=1; }
+          done
+          exit $missing

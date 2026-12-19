@@ -11,6 +11,7 @@ from langchain_ollama import ChatOllama
 from pydantic import BaseModel, ValidationError
 
 from app.core.config import settings
+from app.llm.metrics import LLMMetricsCallback
 
 logger = logging.getLogger(__name__)
 
@@ -51,7 +52,7 @@ _ROLE_SETTINGS = {
 }
 
 
-def _build_gemini(model_name: str):
+def _build_gemini(model_name: str, role: str):
     if not settings.GEMINI_API_KEY.strip():
         return None
 
@@ -60,12 +61,14 @@ def _build_gemini(model_name: str):
         google_api_key=settings.GEMINI_API_KEY,
         temperature=settings.LLM_TEMPERATURE,
         timeout=settings.LLM_TIMEOUT_SECONDS,
+        callbacks=[LLMMetricsCallback(role, "gemini", model_name)],
     )
 
 
-def _build_ollama(model_name: str, num_ctx: int):
+def _build_ollama(model_name: str, num_ctx: int, role: str):
     return ChatOllama(
         model=model_name,
+        callbacks=[LLMMetricsCallback(role, "ollama", model_name)],
         base_url=settings.OLLAMA_BASE_URL,
         temperature=settings.LLM_TEMPERATURE,
         # Always set the context window explicitly: Ollama's default is
@@ -129,7 +132,7 @@ def get_llm(
 
         return model
 
-    primary = configure_model(_build_ollama(primary_model, num_ctx=num_ctx))
+    primary = configure_model(_build_ollama(primary_model, num_ctx=num_ctx, role=role))
 
     if structured_output is not None:
         # Retry the local model once before falling back.
@@ -139,7 +142,7 @@ def get_llm(
             wait_exponential_jitter=False,
         )
 
-    fallback_llm = _build_gemini(fallback_model)
+    fallback_llm = _build_gemini(fallback_model, role)
     if fallback_llm is None:
         logger.warning(
             "GEMINI_API_KEY is not configured; role %r running without Gemini fallback.",

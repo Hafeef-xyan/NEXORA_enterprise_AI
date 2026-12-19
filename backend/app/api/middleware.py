@@ -9,11 +9,14 @@ import logging
 import re
 import time
 import uuid
+from collections.abc import Iterable
 
 from fastapi.responses import JSONResponse
+from starlette.routing import compile_path
 
 from app.api.errors import error_body
 from app.core.logging import request_id_var
+from app.core.metrics import HTTP_DURATION, HTTP_IN_PROGRESS, HTTP_REQUESTS
 
 logger = logging.getLogger("nexora.access")
 
@@ -22,6 +25,34 @@ CACHE_CONTROL = b"cache-control"
 # A client may send its own ID (to correlate with its logs) if it is
 # short and harmless; anything else is replaced.
 _VALID_ID = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+# Prometheus's own scrapes are not traffic.
+METRICS_PATH = "/metrics"
+
+
+RoutePatterns = list[tuple[re.Pattern[str], str]]
+
+
+def compile_route_templates(templates: Iterable[str]) -> RoutePatterns:
+    """Patterns for the app's route templates, in the router's order.
+
+    Stored on app.state by create_app: FastAPI resolves included routers
+    on a copy of the request scope, so the middleware matches itself.
+    """
+
+    return [(compile_path(template)[0], template) for template in dict.fromkeys(templates)]
+
+
+def _route_label(scope) -> str:
+    """The route's template (/api/v1/conversations/{conversation_id}),
+    never the raw path: raw paths carry IDs and would grow without
+    bound. Any method matches, so a 405 still gets its route."""
+
+    state = getattr(scope.get("app"), "state", None)
+    path = scope.get("path", "")
+    for pattern, template in getattr(state, "route_patterns", ()):
+        if pattern.match(path):
+            return template
+    return "unmatched"
 
 
 class RequestContextMiddleware:
@@ -41,6 +72,10 @@ class RequestContextMiddleware:
         started = time.perf_counter()
         status_code = 500
         response_started = False
+        method = scope.get("method", "")
+        measured = scope.get("path") != METRICS_PATH
+        if measured:
+            HTTP_IN_PROGRESS.labels(method).inc()
 
         async def send_with_id(message):
             nonlocal status_code, response_started
@@ -72,7 +107,13 @@ class RequestContextMiddleware:
             )
             await response(scope, receive, send_with_id)
         finally:
-            duration_ms = (time.perf_counter() - started) * 1000
+            duration = time.perf_counter() - started
+            duration_ms = duration * 1000
+            if measured:
+                route = _route_label(scope)
+                HTTP_IN_PROGRESS.labels(method).dec()
+                HTTP_REQUESTS.labels(method, route, str(status_code)).inc()
+                HTTP_DURATION.labels(method, route).observe(duration)
             logger.info(
                 "%s %s -> %d (%.0f ms)",
                 scope.get("method"),

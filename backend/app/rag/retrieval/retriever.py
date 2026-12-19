@@ -24,6 +24,7 @@ from collections.abc import Iterable
 from langchain_core.documents import Document
 from sqlalchemy import text
 
+from app.core.metrics import RAG_DURATION
 from app.database.connection import engine as db_engine
 from app.rag.access import retrieval_filter
 from app.rag.retrieval.reranker import DocumentReranker
@@ -171,9 +172,10 @@ class DocumentRetriever:
         if not query.strip():
             raise ValueError("Query cannot be empty")
 
-        candidates = self.candidates(query, permissions)[: self.rerank_k]
+        with RAG_DURATION.time():
+            candidates = self.candidates(query, permissions)[: self.rerank_k]
 
-        scored = self.reranker.rerank_with_scores(query=query, documents=candidates)
+            scored = self.reranker.rerank_with_scores(query=query, documents=candidates)
 
         for document, score in scored:
             document.metadata["relevance_score"] = round(score, 4)
