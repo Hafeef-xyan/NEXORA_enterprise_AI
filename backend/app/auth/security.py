@@ -12,7 +12,6 @@ from argon2.exceptions import InvalidHashError, VerificationError
 
 from app.core.config import settings
 
-
 MIN_SECRET_LENGTH = 32
 
 _hasher = PasswordHasher()
@@ -51,10 +50,7 @@ def validate_new_password(password: str) -> None:
     """Basic password policy. Raises ValueError with the reason."""
 
     if len(password) < settings.PASSWORD_MIN_LENGTH:
-        raise ValueError(
-            "Password must be at least "
-            f"{settings.PASSWORD_MIN_LENGTH} characters."
-        )
+        raise ValueError(f"Password must be at least {settings.PASSWORD_MIN_LENGTH} characters.")
 
     if password.strip() != password:
         raise ValueError("Password must not start or end with spaces.")
@@ -125,9 +121,7 @@ def decode_access_token(token: str) -> dict[str, Any]:
             algorithms=[settings.JWT_ALGORITHM],
             audience=settings.JWT_AUDIENCE,
             issuer=settings.JWT_ISSUER,
-            options={
-                "require": ["sub", "exp", "iat", "iss", "aud", "pwv", "sid"]
-            },
+            options={"require": ["sub", "exp", "iat", "iss", "aud", "pwv", "sid"]},
         )
     except jwt.PyJWTError as exc:
         raise TokenError(str(exc)) from exc

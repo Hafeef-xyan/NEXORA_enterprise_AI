@@ -30,7 +30,10 @@ def require_any_data_domain(
             status=audit_service.DENIED,
             user=user,
             resource=f"{request.method} {request.url.path}",
-            detail={"required_permission": "any of " + ", ".join(domain_permission(d) for d in DATA_DOMAINS)},
+            detail={
+                "required_permission": "any of "
+                + ", ".join(domain_permission(d) for d in DATA_DOMAINS)
+            },
             ip_address=client_ip(request),
         )
         raise HTTPException(

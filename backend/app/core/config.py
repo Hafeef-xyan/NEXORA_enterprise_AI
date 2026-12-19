@@ -5,7 +5,6 @@ See backend/.env.example for every setting with a short description.
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-
 # Verified available on 2026-12-12; gemini-2.5-flash was retired.
 DEFAULT_GEMINI_FALLBACK = "gemini-3.8-flash"
 

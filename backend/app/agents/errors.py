@@ -6,7 +6,8 @@ leaves the backend, or goes into a prompt whose output reaches the
 user, gets the short public reason instead.
 """
 
-from typing import Any, Mapping
+from collections.abc import Mapping
+from typing import Any
 
 
 def public_agent_error(error: str) -> str:

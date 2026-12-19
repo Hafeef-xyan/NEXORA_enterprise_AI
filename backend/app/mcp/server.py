@@ -1,14 +1,13 @@
-
 import logging
 
 from mcp.server import MCPServer
 
 from app.mcp.scope import ScopedRegistrar
-from app.mcp.tools.sales_tools import register_sales_tools
 from app.mcp.tools.finance_tools import register_finance_tools
-from app.mcp.tools.operations_tools import register_operations_tools
-from app.mcp.tools.inventory_tools import register_inventory_tools
 from app.mcp.tools.hr_tools import register_hr_tools
+from app.mcp.tools.inventory_tools import register_inventory_tools
+from app.mcp.tools.operations_tools import register_operations_tools
+from app.mcp.tools.sales_tools import register_sales_tools
 
 logger = logging.getLogger(__name__)
 
@@ -35,7 +34,7 @@ def create_mcp_server() -> MCPServer:
     register_operations_tools(scoped)
     register_inventory_tools(scoped)
     register_hr_tools(scoped)
-    
+
     logger.info("NEXORA MCP server initialized")
 
     return server

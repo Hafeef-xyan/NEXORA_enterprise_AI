@@ -1,17 +1,16 @@
 from typing import Any
 
-from mcp.server.mcpserver import MCPServer
-
+from app.mcp.scope import current_scope
 from app.mcp.tools.common import (
+    ToolRegistrar,
     handle_tool_validation,
     parse_date,
     validate_date_range,
 )
-from app.mcp.scope import current_scope
 from app.services import sales_service
 
 
-def register_sales_tools(mcp: MCPServer) -> None:
+def register_sales_tools(mcp: ToolRegistrar) -> None:
 
     @mcp.tool()
     @handle_tool_validation
@@ -58,12 +57,8 @@ def register_sales_tools(mcp: MCPServer) -> None:
         Dates must use YYYY-MM-DD format.
         """
 
-        parsed_start = (
-            parse_date(start_date) if start_date is not None else None
-        )
-        parsed_end = (
-            parse_date(end_date) if end_date is not None else None
-        )
+        parsed_start = parse_date(start_date) if start_date is not None else None
+        parsed_end = parse_date(end_date) if end_date is not None else None
 
         if parsed_start and parsed_end:
             validate_date_range(parsed_start, parsed_end)
@@ -111,12 +106,8 @@ def register_sales_tools(mcp: MCPServer) -> None:
         Limit must be between 1 and 100.
         """
 
-        parsed_start = (
-            parse_date(start_date) if start_date is not None else None
-        )
-        parsed_end = (
-            parse_date(end_date) if end_date is not None else None
-        )
+        parsed_start = parse_date(start_date) if start_date is not None else None
+        parsed_end = parse_date(end_date) if end_date is not None else None
 
         if parsed_start and parsed_end:
             validate_date_range(parsed_start, parsed_end)
@@ -152,11 +143,7 @@ def register_sales_tools(mcp: MCPServer) -> None:
         parsed_branch_names = None
 
         if branch_names:
-            parsed_branch_names = [
-                name.strip()
-                for name in branch_names.split(",")
-                if name.strip()
-            ]
+            parsed_branch_names = [name.strip() for name in branch_names.split(",") if name.strip()]
 
         return sales_service.compare_branch_sales(
             scope=current_scope(),

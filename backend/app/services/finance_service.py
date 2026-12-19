@@ -1,4 +1,3 @@
-
 from datetime import date
 from typing import Any
 
@@ -68,14 +67,18 @@ def get_account_activity(
     """)
 
     with engine.connect() as connection:
-        results = connection.execute(
-            query,
-            {
-                "start_date": start_date,
-                "end_date": end_date,
-                "account_id": account_id,
-            }
-        ).mappings().all()
+        results = (
+            connection.execute(
+                query,
+                {
+                    "start_date": start_date,
+                    "end_date": end_date,
+                    "account_id": account_id,
+                },
+            )
+            .mappings()
+            .all()
+        )
 
     return [
         {
@@ -153,9 +156,7 @@ def get_invoice_summary(
     with engine.connect() as connection:
         if branch_id is not None:
             ensure_branch_allowed(connection, scope, branch_id)
-        result = connection.execute(
-            query, params
-        ).mappings().one()
+        result = connection.execute(query, params).mappings().one()
         covered = coverage(connection, scope) if branch_id is None else None
 
     return {
@@ -233,9 +234,7 @@ def get_bill_summary(
     with engine.connect() as connection:
         if branch_id is not None:
             ensure_branch_allowed(connection, scope, branch_id)
-        result = connection.execute(
-            query, params
-        ).mappings().one()
+        result = connection.execute(query, params).mappings().one()
         covered = coverage(connection, scope) if branch_id is None else None
 
     return {
@@ -310,9 +309,7 @@ def get_payment_summary(
     with engine.connect() as connection:
         if branch_id is not None:
             ensure_branch_allowed(connection, scope, branch_id)
-        result = connection.execute(
-            query, params
-        ).mappings().one()
+        result = connection.execute(query, params).mappings().one()
         covered = coverage(connection, scope) if branch_id is None else None
 
     incoming = float(result["incoming_payments"])
@@ -365,14 +362,10 @@ def get_journal_entry_details(
     """)
 
     with engine.connect() as connection:
-        rows = connection.execute(
-            query, {"entry_id": entry_id}
-        ).mappings().all()
+        rows = connection.execute(query, {"entry_id": entry_id}).mappings().all()
 
     if not rows:
-        raise ValueError(
-            f"Journal entry with id {entry_id} not found"
-        )
+        raise ValueError(f"Journal entry with id {entry_id} not found")
 
     first = rows[0]
 

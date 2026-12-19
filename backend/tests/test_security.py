@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 import jwt
 import pytest
 
-from app.agents.mcp_tools import PII_MASK, _limit_tool_output, _mask_pii
+from app.agents.mcp_tools import _limit_tool_output, _mask_pii
 from app.agents.supervisor import apply_access_control
 from app.auth import rbac
 from app.auth.security import (
@@ -17,13 +17,14 @@ from app.auth.security import (
     verify_password,
 )
 from app.core.config import settings
+from app.mcp.policy import PII_MASK
 from app.rag.access import access_for_category, retrieval_filter
-
 
 CHANGED_AT = datetime(2026, 1, 1, tzinfo=timezone.utc)
 
 
 # --- Passwords ---------------------------------------------------------------
+
 
 def test_password_hash_round_trip():
     hashed = hash_password("correct horse battery")
@@ -42,6 +43,7 @@ def test_weak_passwords_rejected(password):
 
 
 # --- Tokens ------------------------------------------------------------------
+
 
 def test_token_round_trip():
     token, expires_in = create_access_token("42", CHANGED_AT, "session-1")
@@ -94,6 +96,7 @@ def test_unsigned_token_rejected():
 
 # --- Roles -------------------------------------------------------------------
 
+
 def test_admin_has_every_permission():
     assert set(rbac.permissions_for_role("admin")) == set(rbac.ALL_PERMISSIONS)
 
@@ -105,7 +108,9 @@ def test_hr_reads_people_data_and_documents_only():
 def test_only_hr_and_admin_read_people_data():
     """Payroll and salaries: no other role gets hr:read."""
 
-    readers = {role for role in rbac.ROLE_PERMISSIONS if rbac.HR_READ in rbac.permissions_for_role(role)}
+    readers = {
+        role for role in rbac.ROLE_PERMISSIONS if rbac.HR_READ in rbac.permissions_for_role(role)
+    }
     assert readers == {"hr", "admin"}
 
 
@@ -122,6 +127,7 @@ def test_only_admin_reads_raw_data_and_audit():
 
 
 # --- Supervisor plan filtering -----------------------------------------------
+
 
 def _plan(agents, strategy, order=None):
     return {
@@ -161,10 +167,12 @@ def test_sequential_plan_stops_at_first_denied_step():
 
 def test_fully_denied_plan_is_none():
     plan, denied = apply_access_control(_plan(["finance"], "single"), [rbac.KNOWLEDGE_READ])
-    assert plan is None and denied == ["finance"]
+    assert plan is None
+    assert denied == ["finance"]
 
 
 # --- Document access ---------------------------------------------------------
+
 
 def test_document_categories_map_to_permissions():
     assert access_for_category("finance").required_permission == rbac.FINANCE_READ
@@ -181,6 +189,7 @@ def test_retrieval_filter_fails_closed():
 
 
 # --- Tool output guards ------------------------------------------------------
+
 
 def test_pii_masked_at_any_depth():
     result = {

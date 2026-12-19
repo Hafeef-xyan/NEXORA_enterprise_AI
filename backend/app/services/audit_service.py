@@ -12,11 +12,10 @@ from typing import Any
 
 from sqlalchemy import func, select
 
-from app.core.logging import current_request_id
 from app.auth.context import UserContext
+from app.core.logging import current_request_id
 from app.database.connection import SessionLocal
 from app.database.models import AuditLog
-
 
 logger = logging.getLogger(__name__)
 
@@ -151,9 +150,7 @@ def list_events(
         query = query.where(AuditLog.detail["request_id"].astext == request_id)
 
     query = (
-        query.order_by(AuditLog.created_at.desc(), AuditLog.id.desc())
-        .limit(limit)
-        .offset(offset)
+        query.order_by(AuditLog.created_at.desc(), AuditLog.id.desc()).limit(limit).offset(offset)
     )
 
     with SessionLocal() as db:

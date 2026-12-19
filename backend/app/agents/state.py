@@ -3,7 +3,6 @@ from typing import Annotated, Any, Literal, TypedDict
 from langchain_core.messages import AnyMessage
 from langgraph.graph.message import add_messages
 
-
 ExecutionStatus = Literal[
     "pending",
     "running",
@@ -42,11 +41,7 @@ def merge_results(
         return {}
 
     if RESET_STATE_KEY in updates:
-        return {
-            key: value
-            for key, value in updates.items()
-            if key != RESET_STATE_KEY
-        }
+        return {key: value for key, value in updates.items() if key != RESET_STATE_KEY}
 
     return {
         **(existing or {}),
@@ -55,7 +50,6 @@ def merge_results(
 
 
 class AgentState(TypedDict, total=False):
-
     # Conversation
     messages: Annotated[list[AnyMessage], add_messages]
     user_query: str

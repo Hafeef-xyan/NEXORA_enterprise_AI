@@ -9,11 +9,10 @@ from pydantic import BaseModel, Field
 
 from app.agents.errors import public_agent_errors
 from app.agents.result_budget import compact_agent_results
-from app.agents.state import AgentState, RESET_STATE_KEY
+from app.agents.state import RESET_STATE_KEY, AgentState
 from app.auth.rbac import domain_permission
-from app.llm.factory import get_llm
 from app.core.config import settings
-
+from app.llm.factory import get_llm
 
 logger = logging.getLogger(__name__)
 
@@ -231,6 +230,7 @@ whether a request is supported. Authorization is handled
 separately by the backend and domain services.
 """
 
+
 class RoutingDecision(BaseModel):
     """Structured routing decision returned by the Supervisor."""
 
@@ -257,15 +257,13 @@ class RoutingDecision(BaseModel):
 
     clarification_question: str | None = Field(
         description=(
-            "The question to ask the user when needs_clarification "
-            "is true. Otherwise null."
+            "The question to ask the user when needs_clarification is true. Otherwise null."
         ),
     )
 
     supported: bool = Field(
         description=(
-            "Whether the user's request can be handled "
-            "by one or more available domain agents."
+            "Whether the user's request can be handled by one or more available domain agents."
         )
     )
 
@@ -291,17 +289,11 @@ class RoutingDecision(BaseModel):
         )
     )
 
-    reasoning: str = Field(
-        description=(
-            "A brief explanation of why these agents are required."
-        )
-    )
-
+    reasoning: str = Field(description=("A brief explanation of why these agents are required."))
 
     unsupported_response: str | None = Field(
         description=(
-            "A brief response to the user if the request is "
-            "unsupported. Otherwise, return null."
+            "A brief response to the user if the request is unsupported. Otherwise, return null."
         ),
     )
 
@@ -314,6 +306,7 @@ class RoutingDecision(BaseModel):
             "already knows that result."
         ),
     )
+
 
 class SequentialHandoffDecision(BaseModel):
     """Supervisor decision after a sequential agent finishes."""
@@ -333,9 +326,8 @@ class SequentialHandoffDecision(BaseModel):
         )
     )
 
-    reasoning: str = Field(
-        description="Briefly explain whether the original request is complete."
-    )
+    reasoning: str = Field(description="Briefly explain whether the original request is complete.")
+
 
 def build_supervisor_llm():
     """Build the Supervisor LLM with structured routing output."""
@@ -384,9 +376,7 @@ def _message_text(message: Any) -> str:
     """Return the plain text of a message object or test-style dict."""
 
     content = (
-        message.get("content", "")
-        if isinstance(message, dict)
-        else getattr(message, "content", "")
+        message.get("content", "") if isinstance(message, dict) else getattr(message, "content", "")
     )
 
     if isinstance(content, str):
@@ -396,8 +386,7 @@ def _message_text(message: Any) -> str:
         return "\n".join(
             item.get("text", "")
             for item in content
-            if isinstance(item, dict)
-            and item.get("type") == "text"
+            if isinstance(item, dict) and item.get("type") == "text"
         )
 
     return str(content)
@@ -417,7 +406,7 @@ def _message_speaker(message: Any) -> str | None:
         return {
             "user": "User",
             "assistant": "Assistant",
-        }.get(message.get("role"))
+        }.get(str(message.get("role", "")))
 
     return None
 
@@ -514,9 +503,7 @@ def apply_access_control(
     """
 
     allowed_set = {
-        agent
-        for agent in plan["agents"]
-        if domain_permission(agent) in set(permissions)
+        agent for agent in plan["agents"] if domain_permission(agent) in set(permissions)
     }
     denied = [agent for agent in plan["agents"] if agent not in allowed_set]
 
@@ -537,10 +524,7 @@ def apply_access_control(
     if not allowed:
         return None, denied
 
-    if len(allowed) == 1:
-        strategy = "single"
-    else:
-        strategy = plan["strategy"]
+    strategy = "single" if len(allowed) == 1 else plan["strategy"]
 
     return (
         {
@@ -581,14 +565,10 @@ def _validate_decision(decision: RoutingDecision) -> dict[str, Any]:
         if agent in selected_agents and task and task.strip()
     }
 
-    missing_tasks = [
-        agent for agent in selected_agents if agent not in agent_tasks
-    ]
+    missing_tasks = [agent for agent in selected_agents if agent not in agent_tasks]
 
     if missing_tasks:
-        raise RoutingValidationError(
-            f"No task was provided for: {missing_tasks}"
-        )
+        raise RoutingValidationError(f"No task was provided for: {missing_tasks}")
 
     # A single selected agent always uses the single-agent path.
     strategy = decision.execution_strategy
@@ -603,9 +583,8 @@ def _validate_decision(decision: RoutingDecision) -> dict[str, Any]:
     execution_order = list(dict.fromkeys(decision.execution_order))
 
     if strategy == "sequential":
-        if (
-            len(execution_order) != len(selected_agents)
-            or set(execution_order) != set(selected_agents)
+        if len(execution_order) != len(selected_agents) or set(execution_order) != set(
+            selected_agents
         ):
             raise RoutingValidationError(
                 "For sequential execution, execution_order must "
@@ -652,8 +631,7 @@ async def _plan_route(
             )
 
     raise RoutingValidationError(
-        f"No valid routing plan after {MAX_ROUTING_ATTEMPTS} attempts: "
-        f"{last_error}"
+        f"No valid routing plan after {MAX_ROUTING_ATTEMPTS} attempts: {last_error}"
     )
 
 
@@ -675,8 +653,7 @@ async def route_request(
                 "reasoning": "No user query was provided.",
             },
             "final_response": (
-                "Please provide a business question "
-                "so I can route it to the appropriate agent."
+                "Please provide a business question so I can route it to the appropriate agent."
             ),
         }
 
@@ -685,10 +662,7 @@ async def route_request(
     pending_request = state.get("pending_request")
 
     if pending_request:
-        resolved_query = (
-            f"Original request: {pending_request}\n"
-            f"User clarification: {query}"
-        )
+        resolved_query = f"Original request: {pending_request}\nUser clarification: {query}"
     else:
         resolved_query = query
 
@@ -712,18 +686,13 @@ async def route_request(
             "final_response": ROUTING_FAILURE_RESPONSE,
         }
 
-    standalone_query = (
-        decision.standalone_query.strip() or resolved_query
-    )
+    standalone_query = decision.standalone_query.strip() or resolved_query
 
     # Ask for clarification before dispatching any agents. The graph
     # then pauses in ask_clarification (LangGraph interrupt) until the
     # user answers; the question is stored in the conversation now.
     if plan["kind"] == "clarify":
-        question = (
-            decision.clarification_question
-            or "Could you provide the missing information?"
-        )
+        question = decision.clarification_question or "Could you provide the missing information?"
         return {
             **base_reset,
             "pending_request": standalone_query,
@@ -758,12 +727,12 @@ async def route_request(
             ),
         }
 
-    plan, denied = apply_access_control(
+    allowed, denied = apply_access_control(
         plan,
         state.get("permissions") or [],
     )
 
-    if plan is None:
+    if allowed is None:
         logger.info("Access denied to %s for user %s", denied, state.get("user_id"))
 
         return {
@@ -785,16 +754,17 @@ async def route_request(
         "pending_request": None,
         "pending_clarification": None,
         "access_denied": denied,
-        "active_agents": plan["agents"],
-        "agent_tasks": plan["tasks"],
-        "execution_mode": plan["strategy"],
+        "active_agents": allowed["agents"],
+        "agent_tasks": allowed["tasks"],
+        "execution_mode": allowed["strategy"],
         "execution_plan": {
-            "strategy": plan["strategy"],
-            "agents": plan["agents"],
-            "execution_order": plan["order"],
+            "strategy": allowed["strategy"],
+            "agents": allowed["agents"],
+            "execution_order": allowed["order"],
             "reasoning": decision.reasoning,
         },
     }
+
 
 SEQUENTIAL_HANDOFF_PROMPT = """
 You are the Supervisor Agent of NEXORA.
@@ -854,10 +824,10 @@ sequential_handoff_prompt = ChatPromptTemplate.from_messages(
     ]
 )
 
-sequential_handoff_chain = (
-    sequential_handoff_prompt
-    | get_llm("supervisor", structured_output=SequentialHandoffDecision)
+sequential_handoff_chain = sequential_handoff_prompt | get_llm(
+    "supervisor", structured_output=SequentialHandoffDecision
 )
+
 
 async def plan_sequential_handoff(
     state: AgentState,
@@ -873,9 +843,7 @@ async def plan_sequential_handoff(
 
     next_agent = order[current_step]
 
-    query = state.get("user_query") or _get_latest_user_query(
-        state.get("messages", [])
-    )
+    query = state.get("user_query") or _get_latest_user_query(state.get("messages", []))
 
     completed_results = state.get("domain_results", {})
     errors = state.get("errors", {})
@@ -915,8 +883,7 @@ async def plan_sequential_handoff(
         # next agent with the task the Supervisor planned up front
         # (previous results are still passed to it).
         logger.exception(
-            "Sequential handoff planning failed; using the planned task "
-            "for %s",
+            "Sequential handoff planning failed; using the planned task for %s",
             next_agent,
         )
         return {}
@@ -936,8 +903,7 @@ async def plan_sequential_handoff(
         # would fail the whole chat turn, so run the next agent with the
         # task the Supervisor planned up front instead.
         logger.warning(
-            "Sequential handoff returned no task for %s; using the "
-            "planned task",
+            "Sequential handoff returned no task for %s; using the planned task",
             next_agent,
         )
         return {}
@@ -1001,9 +967,7 @@ synthesis_prompt = ChatPromptTemplate.from_messages(
 
 # Tagged so the chat stream can tell the final answer's tokens apart.
 SYNTHESIS_TAG = "nexora_synthesis"
-synthesis_chain = (synthesis_prompt | get_llm("supervisor")).with_config(
-    tags=[SYNTHESIS_TAG]
-)
+synthesis_chain = (synthesis_prompt | get_llm("supervisor")).with_config(tags=[SYNTHESIS_TAG])
 
 
 def _extract_response_text(response: Any) -> str:
@@ -1048,20 +1012,14 @@ def _format_fallback_response(
     if completed_answers:
         response_parts.append("\n\n".join(completed_answers))
 
-    failed_agents = [
-        agent_name for agent_name in ordered_agents if agent_name in errors
-    ]
+    failed_agents = [agent_name for agent_name in ordered_agents if agent_name in errors]
 
     if failed_agents:
         failed_names = ", ".join(name.title() for name in failed_agents)
-        response_parts.append(
-            f"Unable to complete the following domains: {failed_names}."
-        )
+        response_parts.append(f"Unable to complete the following domains: {failed_names}.")
 
     if not response_parts:
-        response_parts.append(
-            "I couldn't retrieve the requested business information."
-        )
+        response_parts.append("I couldn't retrieve the requested business information.")
 
     return "\n\n".join(response_parts)
 
@@ -1093,29 +1051,19 @@ async def synthesize_results(
     # The synthesis model writes the user's answer, so it only ever sees
     # the public reason for a failure, never the raw exception text.
     failed_errors = public_agent_errors(
-        {
-            agent_name: errors[agent_name]
-            for agent_name in ordered_agents
-            if agent_name in errors
-        }
+        {agent_name: errors[agent_name] for agent_name in ordered_agents if agent_name in errors}
     )
 
     # Nothing succeeded: return deterministic failure/empty response.
     if not successful_results:
-        return {
-            "final_response": _format_fallback_response(
-                ordered_agents, domain_results, errors
-            )
-        }
+        return {"final_response": _format_fallback_response(ordered_agents, domain_results, errors)}
 
     # Single successful domain with no failures: return its answer directly.
     if len(successful_results) == 1 and not failed_errors:
         only_result = next(iter(successful_results.values()))
         return {"final_response": str(only_result["answer"]).strip()}
 
-    query = state.get("user_query") or _get_latest_user_query(
-        state.get("messages", [])
-    )
+    query = state.get("user_query") or _get_latest_user_query(state.get("messages", []))
 
     try:
         response = await synthesis_chain.ainvoke(
@@ -1152,8 +1100,4 @@ async def synthesize_results(
         # but keep the failure visible in the logs.
         logger.exception("Result synthesis failed; using fallback response")
 
-    return {
-        "final_response": _format_fallback_response(
-            ordered_agents, domain_results, errors
-        )
-    }
+    return {"final_response": _format_fallback_response(ordered_agents, domain_results, errors)}

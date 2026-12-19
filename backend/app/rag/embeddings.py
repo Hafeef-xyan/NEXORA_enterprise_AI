@@ -1,10 +1,7 @@
-
 from functools import lru_cache
 
-import numpy as np
-from sentence_transformers import SentenceTransformer
 from langchain_core.embeddings import Embeddings
-
+from sentence_transformers import SentenceTransformer
 
 MODEL_NAME = "Qwen/Qwen3-Embedding-0.6B"
 
@@ -24,10 +21,7 @@ class QwenEmbeddings(Embeddings):
     def __init__(self):
         self.model = SentenceTransformer(MODEL_NAME)
 
-    def embed_documents(
-        self,
-        texts: list[str]
-    ) -> list[list[float]]:
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
         """
         Generate embeddings for document chunks.
         """
@@ -37,29 +31,20 @@ class QwenEmbeddings(Embeddings):
             batch_size=16,
             normalize_embeddings=True,
             convert_to_numpy=True,
-            show_progress_bar=False
+            show_progress_bar=False,
         )
 
         return vectors.tolist()
 
-    def embed_query(
-        self,
-        text: str
-    ) -> list[float]:
+    def embed_query(self, text: str) -> list[float]:
         """
         Generate an instruction-aware embedding for a user query.
         """
 
-        query = (
-            f"Instruct: {QUERY_INSTRUCTION}\n"
-            f"Query: {text}"
-        )
+        query = f"Instruct: {QUERY_INSTRUCTION}\nQuery: {text}"
 
         vector = self.model.encode(
-            query,
-            normalize_embeddings=True,
-            convert_to_numpy=True,
-            show_progress_bar=False
+            query, normalize_embeddings=True, convert_to_numpy=True, show_progress_bar=False
         )
 
         return vector.tolist()

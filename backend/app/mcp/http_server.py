@@ -37,10 +37,10 @@ from mcp.types import ToolAnnotations
 
 from app.auth import security
 from app.auth import service as auth_service
+from app.auth.branch_access import BranchScope
 from app.auth.context import UserContext
 from app.auth.rbac import KNOWLEDGE_READ, PII_READ, domain_permission
 from app.core.config import settings
-from app.auth.branch_access import BranchScope
 from app.mcp.policy import ACCESS_DENIED_MESSAGE, TOOL_DOMAINS, is_access_denial, mask_pii
 from app.mcp.scope import run_in_scope
 from app.mcp.tools.finance_tools import register_finance_tools
@@ -102,7 +102,7 @@ async def _guarded_call(
 ) -> Any:
     user = current_user()
     permissions = set((user or {}).get("permissions") or [])
-    detail = {"source": AUDIT_SOURCE, "arguments": arguments}
+    detail: dict[str, Any] = {"source": AUDIT_SOURCE, "arguments": arguments}
 
     if user is None or required not in permissions:
         await audit_service.audit_event(
@@ -221,7 +221,7 @@ def _register_document_search(server: MCPServer) -> None:
 
         user = current_user()
         permissions = set((user or {}).get("permissions") or [])
-        detail = {"source": AUDIT_SOURCE, "arguments": {"query": query}}
+        detail: dict[str, Any] = {"source": AUDIT_SOURCE, "arguments": {"query": query}}
 
         if user is None or KNOWLEDGE_READ not in permissions:
             await audit_service.audit_event(
@@ -233,9 +233,7 @@ def _register_document_search(server: MCPServer) -> None:
             )
             raise ToolError(ACCESS_DENIED_MESSAGE)
 
-        result = await asyncio.to_thread(
-            _retrieval_pipeline().run, query, permissions
-        )
+        result = await asyncio.to_thread(_retrieval_pipeline().run, query, permissions)
         passages = [
             {
                 "document": source.get("document_name"),
@@ -243,7 +241,7 @@ def _register_document_search(server: MCPServer) -> None:
                 "category": source.get("category"),
                 "text": document.page_content,
             }
-            for document, source in zip(result["documents"], result["sources"])
+            for document, source in zip(result["documents"], result["sources"], strict=True)
         ]
         if PII_READ not in permissions:
             from app.guardrails.output import mask_sensitive

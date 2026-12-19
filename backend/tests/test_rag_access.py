@@ -7,8 +7,7 @@ is marked slow (pytest -m "not slow" skips it).
 
 import pytest
 
-from app.auth.rbac import ROLE_PERMISSIONS, KNOWLEDGE_RESTRICTED
-
+from app.auth.rbac import KNOWLEDGE_RESTRICTED, ROLE_PERMISSIONS
 
 pytestmark = [pytest.mark.db, pytest.mark.slow]
 
@@ -48,8 +47,7 @@ def test_no_permissions_retrieves_nothing(retriever):
 def test_restricted_documents_need_restricted_permission(retriever):
     documents = retriever.retrieve("company policy", {KNOWLEDGE_RESTRICTED})
     assert all(
-        document.metadata["required_permission"] == KNOWLEDGE_RESTRICTED
-        for document in documents
+        document.metadata["required_permission"] == KNOWLEDGE_RESTRICTED for document in documents
     )
 
 

@@ -8,7 +8,6 @@ import pymupdf
 from app.rag.access import access_for_category
 from app.rag.ingestion.chunker import CHUNKER_VERSION, PageText
 
-
 logger = logging.getLogger(__name__)
 
 # Resolve the NEXORA project root
@@ -34,11 +33,7 @@ def library_dir() -> Path:
 def _pdfs(folder: Path) -> list[Path]:
     if not folder.exists():
         return []
-    return [
-        path
-        for path in folder.rglob("*")
-        if path.is_file() and path.suffix.lower() == ".pdf"
-    ]
+    return [path for path in folder.rglob("*") if path.is_file() and path.suffix.lower() == ".pdf"]
 
 
 def discover_pdf_files() -> list[Path]:
@@ -81,7 +76,7 @@ def _render_table(rows: list[list[str | None]]) -> str:
     pairs); anything else is joined with " | ".
     """
 
-    lines = []
+    lines: list[str] = []
 
     for row in rows:
         cells = [" ".join((cell or "").split()) for cell in row]
@@ -137,15 +132,12 @@ def _page_text(page: pymupdf.Page) -> str:
             continue
 
         block = pymupdf.Rect(x0, y0, x1, y1)
-        inside_table = any(
-            (block & rect).get_area() > 0.5 * block.get_area()
-            for rect in rects
-        )
+        inside_table = any((block & rect).get_area() > 0.5 * block.get_area() for rect in rects)
 
         if not inside_table:
             items.append((y0, block_text.rstrip("\n")))
 
-    for table, rect in zip(tables, rects):
+    for table, rect in zip(tables, rects, strict=True):
         items.append((rect.y0, _render_table(table.extract())))
 
     items.sort(key=lambda item: item[0])
@@ -177,8 +169,7 @@ def load_pdf(
 
     with pymupdf.open(pdf_path) as pdf:
         pages = [
-            PageText(page_number=index + 1, text=page_text(page))
-            for index, page in enumerate(pdf)
+            PageText(page_number=index + 1, text=page_text(page)) for index, page in enumerate(pdf)
         ]
 
     metadata = {

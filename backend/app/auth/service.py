@@ -22,7 +22,6 @@ from app.database.connection import SessionLocal
 from app.database.models import AuthSession, RefreshToken, UserCredential
 from app.services import audit_service
 
-
 logger = logging.getLogger(__name__)
 
 _USER_COLUMNS = """
@@ -175,9 +174,7 @@ def authenticate(
     with SessionLocal() as db:
         row = _find_user(db, login)
         credential = (
-            db.get(UserCredential, row.id, with_for_update=True)
-            if row is not None
-            else None
+            db.get(UserCredential, row.id, with_for_update=True) if row is not None else None
         )
 
         def fail(reason: str, error: type[AuthenticationError]):
@@ -208,9 +205,7 @@ def authenticate(
             credential.failed_login_count += 1
 
             if credential.failed_login_count >= settings.AUTH_MAX_FAILED_LOGINS:
-                credential.locked_until = now + timedelta(
-                    minutes=settings.AUTH_LOCKOUT_MINUTES
-                )
+                credential.locked_until = now + timedelta(minutes=settings.AUTH_LOCKOUT_MINUTES)
                 credential.failed_login_count = 0
 
             db.commit()
@@ -318,11 +313,7 @@ def refresh(
                 )
             raise RefreshError("refresh token already used")
 
-        if (
-            session.revoked_at is not None
-            or session.expires_at <= now
-            or stored.expires_at <= now
-        ):
+        if session.revoked_at is not None or session.expires_at <= now or stored.expires_at <= now:
             db.rollback()
             raise RefreshError("session ended or token expired")
 
@@ -514,7 +505,6 @@ def set_password(login: str, new_password: str) -> UserContext:
         db.commit()
         user = _to_context(db, row)
 
-
     audit_service.record_event(
         action="password_set",
         status=audit_service.SUCCESS,
@@ -544,7 +534,6 @@ def set_active(login: str, active: bool) -> UserContext:
             _revoke_user_sessions(db, row.id, "account_disabled")
         db.commit()
         user = _to_context(db, row)
-
 
     audit_service.record_event(
         action="account_enabled" if active else "account_disabled",

@@ -1,12 +1,22 @@
 from collections.abc import Callable
 from datetime import date
 from functools import wraps
-from typing import ParamSpec, TypeVar
+from typing import Any, ParamSpec, Protocol, TypeVar
 
 from mcp.server.mcpserver.exceptions import ToolError
 
 P = ParamSpec("P")
 R = TypeVar("R")
+
+
+class ToolRegistrar(Protocol):
+    """What the register_*_tools functions need: ``mcp.tool()``.
+
+    The stdio and HTTP servers each pass a wrapper that adds the
+    caller's branch scope and access checks to every tool.
+    """
+
+    def tool(self, **options: Any) -> Callable[[Callable[..., Any]], Any]: ...
 
 
 def parse_date(value: str) -> date:

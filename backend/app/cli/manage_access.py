@@ -32,7 +32,9 @@ from app.services.access_service import AccessSummary
 
 
 def _line(summary: AccessSummary) -> str:
-    branches = "all branches" if summary.all_branches else (", ".join(summary.branches) or "no branch")
+    branches = (
+        "all branches" if summary.all_branches else (", ".join(summary.branches) or "no branch")
+    )
     region = f" ({summary.region})" if summary.region else ""
     default = "" if summary.explicit else "  [default]"
     level = LEVEL_LABELS.get(summary.level, summary.level)

@@ -96,7 +96,9 @@ class RedisFailedLoginThrottle:
     applies) and an error is logged.
     """
 
-    def __init__(self, client, max_failures: int, window_seconds: float, name: str = "login_failures"):
+    def __init__(
+        self, client, max_failures: int, window_seconds: float, name: str = "login_failures"
+    ):
         self.client = client
         self.name = name
         self.max_failures = max_failures
@@ -111,7 +113,9 @@ class RedisFailedLoginThrottle:
         if not key:
             return 0
         try:
-            return int(self._retry_after(keys=[self._key(key)], args=[self.window_ms, self.max_failures]))
+            return int(
+                self._retry_after(keys=[self._key(key)], args=[self.window_ms, self.max_failures])
+            )
         except Exception:
             logger.exception("Login throttle: Redis unavailable, not throttling")
             return 0

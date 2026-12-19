@@ -13,7 +13,6 @@ from app.core.config import settings
 from app.services import document_service
 from app.services.document_service import DocumentError, Upload
 
-
 router = APIRouter(prefix="/admin/documents", tags=["Documents"])
 
 manage_documents = require_permission(DOCUMENTS_MANAGE)

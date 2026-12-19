@@ -13,6 +13,7 @@ with a generic 500: internal messages never reach the client.
 """
 
 import logging
+from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -20,7 +21,6 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.logging import current_request_id
-
 
 logger = logging.getLogger(__name__)
 
@@ -43,7 +43,7 @@ ERROR_CODES = {
 
 
 def error_body(status_code: int, message: str, details: list | None = None) -> dict:
-    error = {
+    error: dict[str, Any] = {
         "code": ERROR_CODES.get(status_code, f"http_{status_code}"),
         "message": message,
         "request_id": current_request_id(),
@@ -62,7 +62,9 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException) 
     )
 
 
-async def validation_exception_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
+async def validation_exception_handler(
+    request: Request, exc: RequestValidationError
+) -> JSONResponse:
     details = [
         {
             # ("body", "message") -> "body.message"
@@ -78,7 +80,7 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
 
 
 async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
-    logger.exception("Unhandled error on %s %s", request.method, request.url.path)
+    logger.error("Unhandled error on %s %s", request.method, request.url.path, exc_info=exc)
     return JSONResponse(
         status_code=500,
         content=error_body(500, "Something went wrong. Please try again."),
@@ -86,6 +88,8 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
 
 
 def register_error_handlers(app: FastAPI) -> None:
-    app.add_exception_handler(StarletteHTTPException, http_exception_handler)
-    app.add_exception_handler(RequestValidationError, validation_exception_handler)
+    # Starlette types handlers as taking any Exception; each of these is
+    # registered for, and only called with, its own exception type.
+    app.add_exception_handler(StarletteHTTPException, http_exception_handler)  # type: ignore[arg-type]
+    app.add_exception_handler(RequestValidationError, validation_exception_handler)  # type: ignore[arg-type]
     app.add_exception_handler(Exception, unhandled_exception_handler)

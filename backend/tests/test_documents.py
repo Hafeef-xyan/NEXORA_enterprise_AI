@@ -12,9 +12,8 @@ import pytest
 from app.cli import documents as cli
 from app.core.config import settings
 from app.rag.ingestion import library
-from app.rag.ingestion.library import LibraryError, STATE_NAME
+from app.rag.ingestion.library import STATE_NAME, LibraryError
 from app.rag.ingestion.loader import PROJECT_ROOT, discover_pdf_files, relative_source_path
-
 
 SAMPLES = PROJECT_ROOT / "knowledge_base" / "samples"
 
@@ -89,7 +88,8 @@ def test_sync_copies_only_what_changed_and_removes_what_was_dropped(source, lib)
     assert not (lib / "nexora_internal/sales").exists()  # empty folders go too
 
     again = library.sync(source, lib)
-    assert again.copied == [] and again.removed == []
+    assert again.copied == []
+    assert again.removed == []
     assert again.unchanged == ["nexora_internal/hr/Leave.pdf"]
 
 
@@ -131,7 +131,7 @@ def test_manifest_entries_cannot_escape_the_library(source, lib, name):
     manifest["documents"][name] = "0" * 64
     (source / "manifest.json").write_text(json.dumps(manifest))
 
-    with pytest.raises(LibraryError, match="relative path to a .pdf"):
+    with pytest.raises(LibraryError, match=r"relative path to a \.pdf"):
         library.sync(source, lib)
     assert not lib.exists()
 
@@ -152,7 +152,7 @@ def test_source_and_library_must_be_separate(source):
 def test_a_source_without_manifest_says_how_to_make_one(tmp_path, lib):
     folder = tmp_path / "plain"
     pdf(folder, "a/b.pdf")
-    with pytest.raises(LibraryError, match="app.cli.documents manifest"):
+    with pytest.raises(LibraryError, match=r"app\.cli\.documents manifest"):
         library.sync(folder, lib)
 
 

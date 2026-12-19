@@ -10,11 +10,7 @@ from app.auth.context import UserContext
 from app.auth.rbac import DATA_READ
 from app.database.connection import get_db
 from app.services import audit_service
-from app.services.database_service import (
-    get_available_tables,
-    get_table_records
-)
-
+from app.services.database_service import get_available_tables, get_table_records
 
 logger = logging.getLogger(__name__)
 
@@ -38,10 +34,7 @@ router = APIRouter(
 @router.get("/tables")
 def list_tables():
 
-    return {
-        "count": len(get_available_tables()),
-        "tables": get_available_tables()
-    }
+    return {"count": len(get_available_tables()), "tables": get_available_tables()}
 
 
 @router.get("/{table_name}")
@@ -56,10 +49,7 @@ def retrieve_table_data(
     user: UserContext = Depends(require_data_read),
 ):
 
-    selected_columns = (
-        [column.strip() for column in columns.split(",")]
-        if columns else None
-    )
+    selected_columns = [column.strip() for column in columns.split(",")] if columns else None
     parsed_filters: Any = None
 
     def record(status: str, outcome: dict[str, Any]) -> None:
@@ -93,29 +83,19 @@ def retrieve_table_data(
             columns=selected_columns,
             filters=parsed_filters,
             limit=limit,
-            offset=offset
+            offset=offset,
         )
 
     except ValueError as error:
         record(audit_service.FAILURE, {"error": str(error)})
-        raise HTTPException(
-            status_code=400,
-            detail=str(error)
-        )
+        raise HTTPException(status_code=400, detail=str(error)) from error
 
     except Exception:
         logger.exception("Could not read table %s", table_name[:_RESOURCE_MAX])
         # The public message only: the cause is in the server log.
         record(audit_service.FAILURE, {"error": "Unable to retrieve database records"})
-        raise HTTPException(
-            status_code=500,
-            detail="Unable to retrieve database records"
-        )
+        raise HTTPException(status_code=500, detail="Unable to retrieve database records") from None
 
     record(audit_service.SUCCESS, {"rows": len(records)})
 
-    return {
-        "table": table_name,
-        "count": len(records),
-        "data": records
-    }
+    return {"table": table_name, "count": len(records), "data": records}

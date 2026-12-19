@@ -8,7 +8,6 @@ and easy to review.
 
 from app.core.config import settings
 
-
 _BASE_PROMPT = """
 You are the {title} Agent of NEXORA, an enterprise business
 intelligence platform for NEXORA Electronics, an Indian electronics
@@ -181,8 +180,7 @@ def build_domain_system_prompt(domain: str) -> str:
         config = _DOMAINS[domain]
     except KeyError as exc:
         raise ValueError(
-            f"Unknown domain {domain!r}. "
-            f"Available domains: {', '.join(sorted(_DOMAINS))}"
+            f"Unknown domain {domain!r}. Available domains: {', '.join(sorted(_DOMAINS))}"
         ) from exc
 
     notes = config["notes"]

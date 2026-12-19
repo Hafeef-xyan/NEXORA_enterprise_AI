@@ -9,7 +9,7 @@ import inspect
 import json
 from dataclasses import replace
 from datetime import date
-from typing import Any
+from typing import Any, ClassVar
 
 import anyio
 import pytest
@@ -33,10 +33,15 @@ from app.auth.branch_access import (
     resolve_access,
 )
 from app.database.connection import engine
-from app.mcp import scope as mcp_scope
 from app.mcp.policy import ACCESS_DENIED_MESSAGE, DOMAIN_TOOL_NAMES
 from app.mcp.scope import SCOPE_META_KEY, MissingScopeError, ScopedRegistrar, current_scope
-from app.services import finance_service, hr_service, inventory_service, operations_service, sales_service
+from app.services import (
+    finance_service,
+    hr_service,
+    inventory_service,
+    operations_service,
+    sales_service,
+)
 from tests.conftest import make_user
 
 ALL = BranchScope.all()
@@ -65,7 +70,10 @@ def test_malformed_scope_claims_are_refused_never_widened(claim):
 def test_sql_filters_fail_closed():
     assert ALL.sql_filter("x.branch_id") == ("TRUE", {})
     assert NOBODY.sql_filter("x.branch_id") == ("FALSE", {})
-    assert KOCHI.sql_filter("x.branch_id") == ("x.branch_id = ANY(:scope_branch_ids)", {"scope_branch_ids": [1]})
+    assert KOCHI.sql_filter("x.branch_id") == (
+        "x.branch_id = ANY(:scope_branch_ids)",
+        {"scope_branch_ids": [1]},
+    )
 
 
 def test_default_levels():
@@ -86,7 +94,11 @@ def test_every_service_function_requires_a_scope():
 
     for module in SERVICES:
         for name, fn in vars(module).items():
-            if name.startswith("_") or not inspect.isfunction(fn) or fn.__module__ != module.__name__:
+            if (
+                name.startswith("_")
+                or not inspect.isfunction(fn)
+                or fn.__module__ != module.__name__
+            ):
                 continue
             param = inspect.signature(fn).parameters.get("scope")
             assert param is not None, f"{module.__name__}.{name} has no scope"
@@ -128,7 +140,9 @@ def _set(conn, user_id: int, level: str, region: str | None = None, branches=())
         else None
     )
     conn.execute(
-        text("INSERT INTO app_user_access (user_id, level, region_id, updated_at) VALUES (:u, :l, :r, now())"),
+        text(
+            "INSERT INTO app_user_access (user_id, level, region_id, updated_at) VALUES (:u, :l, :r, now())"
+        ),
         {"u": user_id, "l": level, "r": region_id},
     )
     for branch in branches:
@@ -233,12 +247,16 @@ class TestSalesScope:
         assert everyone["branches_covered"] == "all branches"
 
     def test_named_branch_outside_scope_is_refused(self):
-        with pytest.raises(BranchAccessError, match="Mumbai Branch. The user's branches: Kochi Main Branch"):
+        with pytest.raises(
+            BranchAccessError, match=r"Mumbai Branch\. The user's branches: Kochi Main Branch"
+        ):
             sales_service.get_branch_revenue(JAN_START, JAN_END, branch_name="Mumbai", scope=KOCHI)
         with pytest.raises(BranchAccessError):
             sales_service.get_sales_summary(JAN_START, JAN_END, branch_id=6, scope=KOCHI)
         with pytest.raises(BranchAccessError):
-            sales_service.get_top_selling_products(JAN_START, JAN_END, branch_name="Mumbai", scope=KOCHI)
+            sales_service.get_top_selling_products(
+                JAN_START, JAN_END, branch_name="Mumbai", scope=KOCHI
+            )
 
     def test_order_in_another_branch_reads_as_not_found(self):
         order = _outside_kochi("sales_orders", "WHERE t.branch_id = 6")
@@ -247,7 +265,9 @@ class TestSalesScope:
         assert sales_service.get_order_details(order, scope=ALL)["order_id"] == order
 
     def test_comparison_covers_only_the_scope(self):
-        result = sales_service.compare_branch_sales(JAN_START, JAN_END, scope=BranchScope.only([1, 2]))
+        result = sales_service.compare_branch_sales(
+            JAN_START, JAN_END, scope=BranchScope.only([1, 2])
+        )
         assert {b["branch_id"] for b in result["branches"]} == {1, 2}
         with pytest.raises(BranchAccessError):
             sales_service.compare_branch_sales(JAN_START, JAN_END, ["Kochi", "Mumbai"], scope=KOCHI)
@@ -271,7 +291,9 @@ class TestSalesScope:
 
 @pytest.mark.db
 class TestFinanceScope:
-    @pytest.mark.parametrize("fn", ["get_invoice_summary", "get_bill_summary", "get_payment_summary"])
+    @pytest.mark.parametrize(
+        "fn", ["get_invoice_summary", "get_bill_summary", "get_payment_summary"]
+    )
     def test_summaries_equal_the_branch_view(self, fn):
         service = getattr(finance_service, fn)
         scoped = service(JAN_START, JAN_END, scope=KOCHI)
@@ -291,7 +313,9 @@ class TestFinanceScope:
         with pytest.raises(BranchAccessError, match="general ledger"):
             finance_service.get_account_activity(ALL_START, ALL_END, scope=KOCHI)
         with pytest.raises(BranchAccessError, match="general ledger"):
-            finance_service.get_journal_entry_details(entry, scope=BranchScope.only([1, 2, 3, 4, 5]))
+            finance_service.get_journal_entry_details(
+                entry, scope=BranchScope.only([1, 2, 3, 4, 5])
+            )
         assert finance_service.get_journal_entry_details(entry, scope=ALL)
 
 
@@ -299,10 +323,14 @@ class TestFinanceScope:
 class TestOperationsScope:
     def test_procurement_and_vendor_totals_follow_the_scope(self):
         scoped = operations_service.get_procurement_summary(JAN_START, JAN_END, scope=KOCHI)
-        kochi = operations_service.get_procurement_summary(JAN_START, JAN_END, branch_id=1, scope=ALL)
+        kochi = operations_service.get_procurement_summary(
+            JAN_START, JAN_END, branch_id=1, scope=ALL
+        )
         assert scoped["total_procurement_value"] == pytest.approx(kochi["total_procurement_value"])
         vendors = operations_service.get_vendor_procurement_summary(JAN_START, JAN_END, scope=KOCHI)
-        assert sum(v["total_procurement_value"] for v in vendors) == pytest.approx(kochi["total_procurement_value"])
+        assert sum(v["total_procurement_value"] for v in vendors) == pytest.approx(
+            kochi["total_procurement_value"]
+        )
         assert all(v["branch_count"] <= 1 for v in vendors)
 
     def test_purchase_and_production_orders_elsewhere_read_as_not_found(self):
@@ -327,7 +355,9 @@ class TestOperationsScope:
         assert scoped["production_order_count"] == expected
         mumbai = int(_one("SELECT min(id) FROM warehouses WHERE branch_id = 6"))
         with pytest.raises(BranchAccessError):
-            operations_service.get_production_summary(ALL_START, ALL_END, warehouse_id=mumbai, scope=KOCHI)
+            operations_service.get_production_summary(
+                ALL_START, ALL_END, warehouse_id=mumbai, scope=KOCHI
+            )
 
 
 @pytest.mark.db
@@ -344,9 +374,10 @@ class TestInventoryScope:
         stock = inventory_service.get_product_stock(product_id=1, scope=KOCHI)
         assert stock["warehouses"]
         assert {w["branch_id"] for w in stock["warehouses"]} == {1}
-        assert stock["total_stock_quantity"] < inventory_service.get_product_stock(product_id=1, scope=ALL)[
-            "total_stock_quantity"
-        ]
+        assert (
+            stock["total_stock_quantity"]
+            < inventory_service.get_product_stock(product_id=1, scope=ALL)["total_stock_quantity"]
+        )
 
     def test_warehouses_elsewhere_are_not_found(self):
         mumbai = int(_one("SELECT min(id) FROM warehouses WHERE branch_id = 6"))
@@ -354,14 +385,19 @@ class TestInventoryScope:
         result = inventory_service.get_warehouse_stock(warehouse_id=mumbai, scope=KOCHI)
         assert result["status"] == "not_found"
         assert "branches you can access" in result["message"]
-        assert inventory_service.get_warehouse_stock(warehouse_name="Mumbai", scope=KOCHI)["status"] == "not_found"
+        assert (
+            inventory_service.get_warehouse_stock(warehouse_name="Mumbai", scope=KOCHI)["status"]
+            == "not_found"
+        )
         product = _one("SELECT name FROM products WHERE id = 1")
         with pytest.raises(ValueError, match="branches you can access"):
             inventory_service.get_inventory_transaction_history(
                 ALL_START, ALL_END, product_name=product, warehouse_name=name, scope=KOCHI
             )
         with pytest.raises(BranchAccessError):
-            inventory_service.get_inventory_movement_summary(JAN_START, JAN_END, warehouse_id=mumbai, scope=KOCHI)
+            inventory_service.get_inventory_movement_summary(
+                JAN_START, JAN_END, warehouse_id=mumbai, scope=KOCHI
+            )
 
     def test_movement_summary_counts_only_scope_warehouses(self):
         scoped = inventory_service.get_inventory_movement_summary(ALL_START, ALL_END, scope=KOCHI)
@@ -379,10 +415,12 @@ class TestHrScope:
     """People data follows the branch of each employee's department."""
 
     def _kochi_employees(self) -> int:
-        return int(_one(
-            "SELECT count(*) FROM employees e JOIN users u ON u.id = e.user_id "
-            "JOIN departments d ON d.id = u.department_id WHERE d.branch_id = 1"
-        ))
+        return int(
+            _one(
+                "SELECT count(*) FROM employees e JOIN users u ON u.id = e.user_id "
+                "JOIN departments d ON d.id = u.department_id WHERE d.branch_id = 1"
+            )
+        )
 
     def test_headcount_counts_only_the_scope(self):
         scoped = hr_service.get_headcount_summary(scope=KOCHI)
@@ -407,7 +445,9 @@ class TestHrScope:
         "fn", ["get_payroll_summary", "get_attendance_summary", "get_hiring_summary"]
     )
     def test_naming_another_branch_is_refused(self, fn):
-        with pytest.raises(BranchAccessError, match="Mumbai Branch. The user's branches: Kochi Main Branch"):
+        with pytest.raises(
+            BranchAccessError, match=r"Mumbai Branch\. The user's branches: Kochi Main Branch"
+        ):
             getattr(hr_service, fn)(JAN_START, JAN_END, branch_name="Mumbai", scope=KOCHI)
         with pytest.raises(BranchAccessError):
             hr_service.get_headcount_summary(branch_name="Mumbai Branch", scope=KOCHI)
@@ -436,172 +476,6 @@ class TestHrScope:
         assert len(everyone["candidates"]) > len(scoped["candidates"])
         with pytest.raises(ValueError, match="at least 3 characters"):
             hr_service.get_employee_details("an", scope=KOCHI)
-
-    def test_empty_scope_returns_nothing(self):
-        assert sales_service.get_sales_summary(JAN_START, JAN_END, scope=NOBODY)["order_count"] == 0
-
-
-@pytest.mark.db
-class TestFinanceScope:
-    @pytest.mark.parametrize("fn", ["get_invoice_summary", "get_bill_summary", "get_payment_summary"])
-    def test_summaries_equal_the_branch_view(self, fn):
-        service = getattr(finance_service, fn)
-        scoped = service(JAN_START, JAN_END, scope=KOCHI)
-        kochi = service(JAN_START, JAN_END, branch_id=1, scope=ALL)
-        everyone = service(JAN_START, JAN_END, scope=ALL)
-        numbers = [k for k, v in kochi.items() if isinstance(v, float)]
-        assert numbers
-        for key in numbers:
-            assert scoped[key] == pytest.approx(kochi[key]), key
-        assert scoped != everyone
-        assert scoped["branches_covered"] == ["Kochi Main Branch"]
-        with pytest.raises(BranchAccessError):
-            service(JAN_START, JAN_END, branch_id=6, scope=KOCHI)
-
-    def test_general_ledger_needs_every_branch(self):
-        entry = int(_one("SELECT min(id) FROM journal_entries"))
-        with pytest.raises(BranchAccessError, match="general ledger"):
-            finance_service.get_account_activity(ALL_START, ALL_END, scope=KOCHI)
-        with pytest.raises(BranchAccessError, match="general ledger"):
-            finance_service.get_journal_entry_details(entry, scope=BranchScope.only([1, 2, 3, 4, 5]))
-        assert finance_service.get_journal_entry_details(entry, scope=ALL)
-
-
-@pytest.mark.db
-class TestOperationsScope:
-    def test_procurement_and_vendor_totals_follow_the_scope(self):
-        scoped = operations_service.get_procurement_summary(JAN_START, JAN_END, scope=KOCHI)
-        kochi = operations_service.get_procurement_summary(JAN_START, JAN_END, branch_id=1, scope=ALL)
-        assert scoped["total_procurement_value"] == pytest.approx(kochi["total_procurement_value"])
-        vendors = operations_service.get_vendor_procurement_summary(JAN_START, JAN_END, scope=KOCHI)
-        assert sum(v["total_procurement_value"] for v in vendors) == pytest.approx(kochi["total_procurement_value"])
-        assert all(v["branch_count"] <= 1 for v in vendors)
-
-    def test_purchase_and_production_orders_elsewhere_read_as_not_found(self):
-        purchase = _outside_kochi("purchase_orders", "WHERE t.branch_id = 6")
-        production = _outside_kochi(
-            "production_orders", "JOIN warehouses w ON w.id = t.warehouse_id WHERE w.branch_id = 6"
-        )
-        with pytest.raises(ValueError, match="not found in the branches you can access"):
-            operations_service.get_purchase_order_details(purchase, scope=KOCHI)
-        with pytest.raises(ValueError, match="not found in the branches you can access"):
-            operations_service.get_production_order_details(production, scope=KOCHI)
-        assert operations_service.get_production_order_details(production, scope=ALL)
-
-    def test_production_summary_counts_only_scope_warehouses(self):
-        scoped = operations_service.get_production_summary(ALL_START, ALL_END, scope=KOCHI)
-        expected = _one(
-            "SELECT count(*) FROM production_orders p JOIN warehouses w ON w.id = p.warehouse_id "
-            "WHERE w.branch_id = 1 AND p.start_date BETWEEN :s AND :e",
-            s=ALL_START,
-            e=ALL_END,
-        )
-        assert scoped["production_order_count"] == expected
-        mumbai = int(_one("SELECT min(id) FROM warehouses WHERE branch_id = 6"))
-        with pytest.raises(BranchAccessError):
-            operations_service.get_production_summary(ALL_START, ALL_END, warehouse_id=mumbai, scope=KOCHI)
-
-
-@pytest.mark.db
-class TestInventoryScope:
-    def test_summary_equals_the_branch_view(self):
-        scoped = inventory_service.get_inventory_summary(scope=KOCHI)
-        kochi = inventory_service.get_inventory_summary(branch_name="Kochi Main Branch", scope=ALL)
-        assert scoped["total_stock_quantity"] == pytest.approx(kochi["total_stock_quantity"])
-        assert scoped["branches_covered"] == ["Kochi Main Branch"]
-        with pytest.raises(BranchAccessError):
-            inventory_service.get_inventory_summary(branch_name="Mumbai Branch", scope=KOCHI)
-
-    def test_product_stock_lists_only_scope_warehouses(self):
-        stock = inventory_service.get_product_stock(product_id=1, scope=KOCHI)
-        assert stock["warehouses"]
-        assert {w["branch_id"] for w in stock["warehouses"]} == {1}
-        assert stock["total_stock_quantity"] < inventory_service.get_product_stock(product_id=1, scope=ALL)[
-            "total_stock_quantity"
-        ]
-
-    def test_warehouses_elsewhere_are_not_found(self):
-        mumbai = int(_one("SELECT min(id) FROM warehouses WHERE branch_id = 6"))
-        name = _one("SELECT name FROM warehouses WHERE id = :id", id=mumbai)
-        result = inventory_service.get_warehouse_stock(warehouse_id=mumbai, scope=KOCHI)
-        assert result["status"] == "not_found"
-        assert "branches you can access" in result["message"]
-        assert inventory_service.get_warehouse_stock(warehouse_name="Mumbai", scope=KOCHI)["status"] == "not_found"
-        product = _one("SELECT name FROM products WHERE id = 1")
-        with pytest.raises(ValueError, match="branches you can access"):
-            inventory_service.get_inventory_transaction_history(
-                ALL_START, ALL_END, product_name=product, warehouse_name=name, scope=KOCHI
-            )
-        with pytest.raises(BranchAccessError):
-            inventory_service.get_inventory_movement_summary(JAN_START, JAN_END, warehouse_id=mumbai, scope=KOCHI)
-
-    def test_movement_summary_counts_only_scope_warehouses(self):
-        scoped = inventory_service.get_inventory_movement_summary(ALL_START, ALL_END, scope=KOCHI)
-        expected = _one(
-            "SELECT count(*) FROM inventory_transactions t JOIN warehouses w ON w.id = t.warehouse_id "
-            "WHERE w.branch_id = 1 AND t.transaction_date >= :s AND t.transaction_date < :e",
-            s=ALL_START,
-            e=date(2018, 9, 1),
-        )
-        assert sum(r["transaction_count"] for r in scoped) == expected
-
-
-@pytest.mark.db
-class TestHrScope:
-    """People data follows the branch of each employee's department."""
-
-    def _kochi_employees(self) -> int:
-        return int(_one(
-            "SELECT count(*) FROM employees e JOIN users u ON u.id = e.user_id "
-            "JOIN departments d ON d.id = u.department_id WHERE d.branch_id = 1"
-        ))
-
-    def test_headcount_counts_only_the_scope(self):
-        scoped = hr_service.get_headcount_summary(scope=KOCHI)
-        everyone = hr_service.get_headcount_summary(scope=ALL)
-        assert scoped["employee_count"] == self._kochi_employees() < everyone["employee_count"]
-        assert scoped["branches_covered"] == ["Kochi Main Branch"]
-        assert [b["branch_name"] for b in scoped["by_branch"]] == ["Kochi Main Branch"]
-
-    @pytest.mark.parametrize(
-        "fn", ["get_payroll_summary", "get_attendance_summary", "get_hiring_summary"]
-    )
-    def test_period_summaries_equal_the_branch_view(self, fn):
-        start, end = date(2016, 1, 1), date(2018, 12, 31)
-        scoped = getattr(hr_service, fn)(start, end, scope=KOCHI)
-        named = getattr(hr_service, fn)(start, end, branch_name="Kochi", scope=ALL)
-        drop = {"branches_covered"}
-        assert {k: v for k, v in scoped.items() if k not in drop} == {
-            k: v for k, v in named.items() if k not in drop
-        }
-
-    @pytest.mark.parametrize(
-        "fn", ["get_payroll_summary", "get_attendance_summary", "get_hiring_summary"]
-    )
-    def test_naming_another_branch_is_refused(self, fn):
-        with pytest.raises(BranchAccessError, match="Mumbai Branch. The user's branches: Kochi Main Branch"):
-            getattr(hr_service, fn)(JAN_START, JAN_END, branch_name="Mumbai", scope=KOCHI)
-        with pytest.raises(BranchAccessError):
-            hr_service.get_headcount_summary(branch_name="Mumbai Branch", scope=KOCHI)
-
-    def test_an_employee_elsewhere_reads_as_not_found(self):
-        first, last = _row(
-            "SELECT e.first_name, e.last_name FROM employees e JOIN users u ON u.id = e.user_id "
-            "JOIN departments d ON d.id = u.department_id WHERE d.branch_id = 6 ORDER BY e.id LIMIT 1"
-        )
-        found = hr_service.get_employee_details(f"{first} {last}", scope=ALL)
-        assert found.get("branch_name") == "Mumbai Branch" or "candidates" in found
-        with pytest.raises(ValueError, match="in the branches you can access"):
-            hr_service.get_employee_details(f"{first} {last}", scope=KOCHI)
-
-    def test_several_matches_list_only_the_scope(self):
-        result = hr_service.get_employee_details("an", scope=KOCHI) if False else None
-        # A two-letter name is refused; a common fragment lists candidates
-        # from the scope only.
-        with pytest.raises(ValueError, match="at least 3 characters"):
-            hr_service.get_employee_details("an", scope=KOCHI)
-        everyone = hr_service.get_employee_details("a", scope=ALL) if False else result
-        assert everyone is None
 
     def test_empty_scope_returns_nothing(self):
         none = BranchScope.none()
@@ -646,7 +520,9 @@ def test_stdio_tool_runs_in_the_scope_sent_as_metadata():
     assert json.loads(_text(result))["scope"] == [1, 2]
 
 
-@pytest.mark.parametrize("meta", [None, {SCOPE_META_KEY: None}, {SCOPE_META_KEY: "everything"}, {"other": "all"}])
+@pytest.mark.parametrize(
+    "meta", [None, {SCOPE_META_KEY: None}, {SCOPE_META_KEY: "everything"}, {"other": "all"}]
+)
 def test_stdio_tool_without_a_valid_scope_is_refused(meta):
     result = _call(_probe_server(), "whose_scope", {}, meta)
     assert result.is_error
@@ -661,7 +537,9 @@ def test_scope_is_not_a_tool_argument_and_cannot_be_injected():
     properties = anyio.run(schema)["properties"]
     assert set(properties) == {"note"}
 
-    result = _call(_probe_server(), "whose_scope", {"ctx": "all", "scope": "all"}, {SCOPE_META_KEY: [1]})
+    result = _call(
+        _probe_server(), "whose_scope", {"ctx": "all", "scope": "all"}, {SCOPE_META_KEY: [1]}
+    )
     assert not result.is_error
     assert json.loads(_text(result))["scope"] == [1]
 
@@ -679,10 +557,12 @@ def test_real_stdio_tools_apply_the_scope():
     order = _outside_kochi("sales_orders", "WHERE t.branch_id = 6")
 
     denied = _call(server, "get_order_details", {"order_id": order}, {SCOPE_META_KEY: [1]})
-    assert denied.is_error and "not found in the branches you can access" in _text(denied)
+    assert denied.is_error
+    assert "not found in the branches you can access" in _text(denied)
 
     unscoped = _call(server, "get_order_details", {"order_id": order})
-    assert unscoped.is_error and ACCESS_DENIED_MESSAGE in _text(unscoped)
+    assert unscoped.is_error
+    assert ACCESS_DENIED_MESSAGE in _text(unscoped)
 
     allowed = _call(server, "get_order_details", {"order_id": order}, {SCOPE_META_KEY: "all"})
     assert not allowed.is_error
@@ -710,8 +590,8 @@ def test_every_business_tool_is_registered_through_the_scoped_registrar():
 
 class _FakeResult:
     is_error = False
-    structured_content = {"ok": True}
-    content: list = []
+    structured_content: ClassVar[dict] = {"ok": True}
+    content: ClassVar[list] = []
 
 
 class _FakeMCP:
@@ -757,7 +637,9 @@ def test_agent_tool_call_carries_the_scope_as_metadata(audited):
 def test_branch_refusal_from_the_tool_is_audited_as_denied(audited):
     class Refusing(_FakeMCP):
         async def call_tool(self, name, arguments, meta=None):
-            raise ToolException("Error executing tool: Access denied: the user does not have access to Mumbai Branch.")
+            raise ToolException(
+                "Error executing tool: Access denied: the user does not have access to Mumbai Branch."
+            )
 
     with pytest.raises(ToolException):
         _run_tool(Refusing(), _agent_user([1]))

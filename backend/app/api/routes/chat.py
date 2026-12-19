@@ -6,7 +6,6 @@ from sse_starlette.sse import EventSourceResponse
 
 from app.api.deps import get_chat_service, get_current_user
 from app.api.rate_limit import chat_limiter, chat_rate_limit
-from app.auth.context import UserContext
 from app.api.schemas.chat import (
     ChatRequest,
     ChatResponse,
@@ -15,14 +14,14 @@ from app.api.schemas.chat import (
     ConversationSummary,
     FeedbackRequest,
 )
+from app.auth.context import UserContext
 from app.services.chat_service import (
+    ApprovalRequiredError,
     ChatService,
     ChatTimeoutError,
-    ApprovalRequiredError,
     ConversationNotFoundError,
     MessageNotFoundError,
 )
-
 
 logger = logging.getLogger(__name__)
 
@@ -47,17 +46,17 @@ async def chat(
             approve=request.approve,
         )
     except ConversationNotFoundError:
-        raise HTTPException(status_code=404, detail=CONVERSATION_NOT_FOUND)
+        raise HTTPException(status_code=404, detail=CONVERSATION_NOT_FOUND) from None
     except ApprovalRequiredError as exc:
-        raise HTTPException(status_code=409, detail=str(exc))
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except ChatTimeoutError as exc:
-        raise HTTPException(status_code=504, detail=str(exc))
+        raise HTTPException(status_code=504, detail=str(exc)) from exc
     except Exception:
         logger.exception("Chat request failed")
         raise HTTPException(
             status_code=500,
             detail="The request failed. Please try again.",
-        )
+        ) from None
 
 
 @router.post("/chat/stream")
@@ -93,10 +92,10 @@ async def chat_stream(
         first_event = await stream.__anext__()
     except ConversationNotFoundError:
         await chat_limiter.release(limiter_key)
-        raise HTTPException(status_code=404, detail=CONVERSATION_NOT_FOUND)
+        raise HTTPException(status_code=404, detail=CONVERSATION_NOT_FOUND) from None
     except ApprovalRequiredError as exc:
         await chat_limiter.release(limiter_key)
-        raise HTTPException(status_code=409, detail=str(exc))
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except BaseException:
         await chat_limiter.release(limiter_key)
         raise
@@ -142,7 +141,7 @@ async def rename_conversation(
     try:
         return await service.rename_conversation(user, conversation_id, body.title)
     except ConversationNotFoundError:
-        raise HTTPException(status_code=404, detail=CONVERSATION_NOT_FOUND)
+        raise HTTPException(status_code=404, detail=CONVERSATION_NOT_FOUND) from None
 
 
 @router.get(
@@ -168,7 +167,7 @@ async def get_conversation_messages(
     try:
         return await service.get_messages(user, conversation_id)
     except ConversationNotFoundError:
-        raise HTTPException(status_code=404, detail=CONVERSATION_NOT_FOUND)
+        raise HTTPException(status_code=404, detail=CONVERSATION_NOT_FOUND) from None
 
 
 @router.post(
@@ -187,13 +186,13 @@ async def give_feedback(
     response, the stream's answer event or the messages list."""
 
     try:
-        await service.give_feedback(
-            user, conversation_id, message_id, body.rating, body.comment
-        )
+        await service.give_feedback(user, conversation_id, message_id, body.rating, body.comment)
     except ConversationNotFoundError:
-        raise HTTPException(status_code=404, detail=CONVERSATION_NOT_FOUND)
+        raise HTTPException(status_code=404, detail=CONVERSATION_NOT_FOUND) from None
     except MessageNotFoundError:
-        raise HTTPException(status_code=404, detail="Answer not found in this conversation.")
+        raise HTTPException(
+            status_code=404, detail="Answer not found in this conversation."
+        ) from None
 
     return Response(status_code=204)
 
@@ -209,6 +208,6 @@ async def delete_conversation(
     try:
         await service.delete_conversation(user, conversation_id)
     except ConversationNotFoundError:
-        raise HTTPException(status_code=404, detail=CONVERSATION_NOT_FOUND)
+        raise HTTPException(status_code=404, detail=CONVERSATION_NOT_FOUND) from None
 
     return Response(status_code=204)

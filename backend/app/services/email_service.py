@@ -18,7 +18,7 @@ from app.core.config import settings
 logger = logging.getLogger(__name__)
 
 
-class EmailNotConfigured(RuntimeError):
+class EmailNotConfiguredError(RuntimeError):
     """SMTP_HOST is empty, so no email can be sent."""
 
 
@@ -35,10 +35,10 @@ def is_configured() -> bool:
 
 
 def send(email: Email) -> None:
-    """Send one message. Raises EmailNotConfigured or an SMTP error."""
+    """Send one message. Raises EmailNotConfiguredError or an SMTP error."""
 
     if not is_configured():
-        raise EmailNotConfigured("Email is not set up (SMTP_HOST is empty).")
+        raise EmailNotConfiguredError("Email is not set up (SMTP_HOST is empty).")
 
     message = EmailMessage()
     message["From"] = settings.MAIL_FROM
@@ -102,4 +102,3 @@ def invite_email(to: str, username: str, url: str, hours: int, invited_by: str |
         text="\n\n".join([*lines, f"Set up your account: {url}", footer]),
         html=_html("Set up your NEXORA account", lines, "Choose a password", url, footer),
     )
-

@@ -30,7 +30,6 @@ from app.rag.ingestion.library import (
 )
 from app.rag.ingestion.loader import PROJECT_ROOT, library_dir
 
-
 SAMPLES = PROJECT_ROOT / "knowledge_base" / "samples"
 
 

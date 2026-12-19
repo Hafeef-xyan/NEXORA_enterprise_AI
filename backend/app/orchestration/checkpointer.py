@@ -24,7 +24,8 @@ from langgraph.checkpoint.base import (
     CheckpointTuple,
 )
 from langgraph.checkpoint.postgres import PostgresSaver
-from psycopg.rows import dict_row
+from psycopg import Connection
+from psycopg.rows import DictRow, dict_row
 from psycopg_pool import ConnectionPool
 
 from app.core.config import settings
@@ -106,13 +107,13 @@ class ThreadedPostgresSaver(PostgresSaver):
         await asyncio.to_thread(self.delete_thread, thread_id)
 
 
-def create_checkpointer() -> tuple[ThreadedPostgresSaver, ConnectionPool]:
+def create_checkpointer() -> tuple[ThreadedPostgresSaver, ConnectionPool[Connection[DictRow]]]:
     """Open a connection pool and a saver with its tables created.
 
     The caller owns the pool and must close it on shutdown.
     """
 
-    pool = ConnectionPool(
+    pool: ConnectionPool[Connection[DictRow]] = ConnectionPool(
         conninfo=_psycopg_url(settings.DATABASE_URL),
         min_size=1,
         max_size=10,

@@ -173,7 +173,7 @@ def check_figures(answer: str, sources: list[str], question: str = "") -> Figure
         scale = _SCALES.get(unit, 1)
         claimed = value * scale
         # Rounded to the claim's own precision: half its last digit.
-        tolerance = 0.5 * (10 ** -decimals) * scale + 1e-9
+        tolerance = 0.5 * (10**-decimals) * scale + 1e-9
         if claimed in known_set or any(abs(k - claimed) <= tolerance for k in known):
             continue
         unsupported.add(match.group(0).strip())

@@ -216,7 +216,9 @@ def test_roles_ratings_denials_and_injections():
 def test_an_empty_range_is_all_zeros():
     body = get(MARCH).json()
 
-    assert body["turns"] == 0 and body["days"] == [] and body["time"] is None
+    assert body["turns"] == 0
+    assert body["days"] == []
+    assert body["time"] is None
     assert body["slowest"] is None
     assert [agent["agent"] for agent in body["agents"]] == list(usage_service.AGENTS)
 

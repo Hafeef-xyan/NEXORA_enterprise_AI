@@ -76,7 +76,9 @@ def _region_id(db: Any, name: str) -> int:
         {"name": name.strip()},
     ).first()
     if row is None:
-        regions = ", ".join(db.execute(text("SELECT name FROM app_regions ORDER BY name")).scalars())
+        regions = ", ".join(
+            db.execute(text("SELECT name FROM app_regions ORDER BY name")).scalars()
+        )
         raise ValueError(f"No region named {name!r}. Regions: {regions or 'none'}")
     return int(row.id)
 
@@ -207,7 +209,9 @@ def _audit(
     audit_service.record_event(
         action="access_changed",
         status=audit_service.SUCCESS,
-        user=actor if actor is not None else ({"user_id": str(changed_by)} if changed_by is not None else None),
+        user=actor
+        if actor is not None
+        else ({"user_id": str(changed_by)} if changed_by is not None else None),
         username=None if changed_by is not None else f"{source}",
         resource=f"user:{user.username}",
         detail={"source": source, "before": describe(before), "after": describe(after)},

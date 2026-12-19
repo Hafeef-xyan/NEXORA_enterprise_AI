@@ -1,5 +1,5 @@
-from collections.abc import Sequence
 import logging
+from collections.abc import Sequence
 from typing import Any
 
 import httpx
@@ -11,7 +11,6 @@ from langchain_ollama import ChatOllama
 from pydantic import BaseModel, ValidationError
 
 from app.core.config import settings
-
 
 logger = logging.getLogger(__name__)
 
@@ -114,15 +113,10 @@ def get_llm(
     except KeyError as exc:
         available_roles = ", ".join(sorted(_ROLE_SETTINGS))
 
-        raise ValueError(
-            f"Unknown LLM role {role!r}. "
-            f"Available roles: {available_roles}"
-        ) from exc
+        raise ValueError(f"Unknown LLM role {role!r}. Available roles: {available_roles}") from exc
 
     tool_list = list(tools) if tools else None
-    num_ctx = (
-        settings.RAG_NUM_CTX if role == "rag" else settings.AGENT_NUM_CTX
-    )
+    num_ctx = settings.RAG_NUM_CTX if role == "rag" else settings.AGENT_NUM_CTX
 
     def configure_model(model: Any) -> Any:
         """Configure one model before adding it to the fallback chain."""
@@ -131,15 +125,11 @@ def get_llm(
             model = model.bind_tools(tool_list)
 
         if structured_output is not None:
-            model = model.with_structured_output(
-                structured_output
-            )
+            model = model.with_structured_output(structured_output)
 
         return model
 
-    primary = configure_model(
-        _build_ollama(primary_model, num_ctx=num_ctx)
-    )
+    primary = configure_model(_build_ollama(primary_model, num_ctx=num_ctx))
 
     if structured_output is not None:
         # Retry the local model once before falling back.

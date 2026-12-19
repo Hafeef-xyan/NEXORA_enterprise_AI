@@ -4,7 +4,6 @@ def format_context(documents):
     context_parts = []
 
     for index, document in enumerate(documents, start=1):
-
         source = (
             document.metadata.get("document_name")
             or document.metadata.get("source_path")
@@ -15,11 +14,7 @@ def format_context(documents):
         page_number = document.metadata.get("page_number")
         if page_number is None:
             raw_page = document.metadata.get("page")
-            page_number = (
-                int(raw_page) + 1
-                if raw_page is not None
-                else "Unknown page"
-            )
+            page_number = int(raw_page) + 1 if raw_page is not None else "Unknown page"
 
         context_parts.append(
             f"[Source {index}]\n"

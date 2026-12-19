@@ -5,16 +5,22 @@ import time
 from collections.abc import Mapping
 from typing import Any
 
-from langgraph.graph import END, START, StateGraph
-from langgraph.types import Send, interrupt
-from langgraph.checkpoint.base import BaseCheckpointSaver
-from langgraph.checkpoint.memory import MemorySaver
 from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.runnables.config import set_config_context
+from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.checkpoint.memory import MemorySaver
+from langgraph.graph import END, START, StateGraph
+from langgraph.types import Send, interrupt
 
 from app.agents.result_budget import compact_agent_results
 from app.agents.state import AgentState
+from app.agents.supervisor import (
+    denied_domains_text,
+    plan_sequential_handoff,
+    route_request,
+    synthesize_results,
+)
 from app.auth.rbac import domain_permission
 from app.core.config import settings
 from app.guardrails.output import mask_sensitive
@@ -22,6 +28,8 @@ from app.guardrails.output import mask_sensitive
 # Interrupt types: what the paused graph is waiting for.
 CLARIFICATION = "clarification"
 CONFIRM_SENSITIVE = "confirm_sensitive"
+
+
 def pause_for_user(value: dict[str, Any], config: RunnableConfig) -> Any:
     """LangGraph interrupt(): pause the graph and return the user's reply.
 
@@ -38,14 +46,6 @@ CONFIRM_SENSITIVE_MESSAGE = (
     "This answer contains personal contact details (emails or phone "
     "numbers). Do you want to see them? Reply yes or no."
 )
-from app.agents.supervisor import (
-    denied_domains_text,
-    route_request,
-    plan_sequential_handoff,
-    synthesize_results,
-)
-
-
 
 logger = logging.getLogger(__name__)
 
@@ -66,6 +66,7 @@ DOMAIN_NAMES = {
 # The data agents. The API always adds "knowledge" too.
 REQUIRED_AGENTS = DOMAIN_NAMES - {"knowledge"}
 
+
 def build_agent_input(
     state: AgentState,
     agent_name: str,
@@ -81,38 +82,30 @@ def build_agent_input(
     previous_results = task_input.get("previous_results")
 
     if previous_results:
-        message_content += (
-            "\n\nResults from previous agent(s):\n"
-            + json.dumps(
-                compact_agent_results(
-                    previous_results,
-                    settings.PREVIOUS_RESULTS_MAX_CHARS,
-                ),
-                indent=2,
-                default=str,
-                # Keep ₹ and other non-ASCII as is: escaped \u20b9
-                # gets copied into answers by the model.
-                ensure_ascii=False,
-            )
+        message_content += "\n\nResults from previous agent(s):\n" + json.dumps(
+            compact_agent_results(
+                previous_results,
+                settings.PREVIOUS_RESULTS_MAX_CHARS,
+            ),
+            indent=2,
+            default=str,
+            # Keep ₹ and other non-ASCII as is: escaped \u20b9
+            # gets copied into answers by the model.
+            ensure_ascii=False,
         )
 
     handoff_request = task_input.get("handoff_request")
 
     if handoff_request:
-        message_content += (
-            "\n\nHandoff instructions:\n"
-            + json.dumps(
-                handoff_request,
-                indent=2,
-                default=str,
-                ensure_ascii=False,
-            )
+        message_content += "\n\nHandoff instructions:\n" + json.dumps(
+            handoff_request,
+            indent=2,
+            default=str,
+            ensure_ascii=False,
         )
 
     return {
-        "messages": [
-            HumanMessage(content=message_content)
-        ],
+        "messages": [HumanMessage(content=message_content)],
         # Trusted caller and conversation, for the tool permission
         # check and the audit log.
         "user_id": state.get("user_id", ""),
@@ -127,6 +120,7 @@ def build_agent_input(
         "task_input": task_input,
     }
 
+
 def require_agent_access(state: AgentState, agent_name: str) -> None:
     """Refuse to run a domain agent the user may not use.
 
@@ -135,9 +129,7 @@ def require_agent_access(state: AgentState, agent_name: str) -> None:
     """
 
     if domain_permission(agent_name) not in (state.get("permissions") or []):
-        raise PermissionError(
-            f"the user may not access {agent_name} data"
-        )
+        raise PermissionError(f"the user may not access {agent_name} data")
 
 
 def domain_agent_config(
@@ -185,8 +177,7 @@ async def invoke_domain_agent(
         )
     except asyncio.TimeoutError as exc:
         raise TimeoutError(
-            f"{agent_name} agent did not finish within "
-            f"{settings.AGENT_TIMEOUT_SECONDS:.0f} seconds"
+            f"{agent_name} agent did not finish within {settings.AGENT_TIMEOUT_SECONDS:.0f} seconds"
         ) from exc
 
 
@@ -217,6 +208,12 @@ def _timed(agent_name: str, started: float, update: dict[str, Any]) -> dict[str,
     return {**update, "agent_ms": {agent_name: ms}}
 
 
+def _agent_name(state: Mapping[str, object]) -> str:
+    """The agent a worker runs: Send adds it to the state it passes."""
+
+    return str(state["_agent_name"])
+
+
 def create_domain_worker(domain_agents):
     """Create a worker that invokes the selected domain agent."""
 
@@ -224,7 +221,7 @@ def create_domain_worker(domain_agents):
         state: AgentState,
         config: RunnableConfig,
     ) -> dict[str, Any]:
-        agent_name = state["_agent_name"]
+        agent_name = _agent_name(state)
 
         try:
             require_agent_access(state, agent_name)
@@ -245,14 +242,10 @@ def create_domain_worker(domain_agents):
                 parent_config=config,
             )
 
-            domain_result = result.get(
-                "domain_results", {}
-            ).get(agent_name)
+            domain_result = result.get("domain_results", {}).get(agent_name)
 
             if not domain_result:
-                raise ValueError(
-                    f"{agent_name} agent returned no domain result."
-                )
+                raise ValueError(f"{agent_name} agent returned no domain result.")
 
             return {
                 "domain_results": {
@@ -266,9 +259,7 @@ def create_domain_worker(domain_agents):
         except Exception as exc:
             return {
                 "errors": {
-                    agent_name: (
-                        f"{type(exc).__name__}: {exc}"
-                    ),
+                    agent_name: (f"{type(exc).__name__}: {exc}"),
                 },
                 "agent_status": {
                     agent_name: "failed",
@@ -281,9 +272,10 @@ def create_domain_worker(domain_agents):
     ) -> dict[str, Any]:
         started = time.monotonic()
         update = await run_domain_agent(state, config)
-        return _timed(state["_agent_name"], started, update)
+        return _timed(_agent_name(state), started, update)
 
     return timed_domain_agent
+
 
 async def collect_results(
     state: AgentState,
@@ -293,9 +285,7 @@ async def collect_results(
     return await synthesize_results(state, config)
 
 
-EMPTY_TURN_RESPONSE = (
-    "I couldn't produce a response for this request. Please try again."
-)
+EMPTY_TURN_RESPONSE = "I couldn't produce a response for this request. Please try again."
 
 
 async def finalize_turn(state: AgentState, config: RunnableConfig) -> dict[str, Any]:
@@ -351,6 +341,7 @@ async def finalize_turn(state: AgentState, config: RunnableConfig) -> dict[str, 
         "messages": [AIMessage(content=response)],
     }
 
+
 async def ask_clarification(state: AgentState, config: RunnableConfig) -> dict[str, Any]:
     """Pause until the user answers the Supervisor's question.
 
@@ -381,6 +372,7 @@ def start_sequential(state: AgentState) -> dict[str, Any]:
         "handoff_request": None,
     }
 
+
 def run_sequential_agent(domain_agents):
     """Run the current sequential agent, passing prior results forward."""
 
@@ -395,9 +387,7 @@ def run_sequential_agent(domain_agents):
 
         if agent_name not in DOMAIN_NAMES:
             return {
-                "errors": {
-                    agent_name: f"Invalid handoff target: {agent_name}"
-                },
+                "errors": {agent_name: f"Invalid handoff target: {agent_name}"},
                 "agent_status": {agent_name: "failed"},
                 "current_step": step + 1,
                 "handoff_request": None,
@@ -445,14 +435,10 @@ def run_sequential_agent(domain_agents):
                 parent_config=config,
             )
 
-            domain_result = (
-                result.get("domain_results", {}).get(agent_name)
-            )
+            domain_result = result.get("domain_results", {}).get(agent_name)
 
             if not domain_result:
-                raise ValueError(
-                    f"{agent_name} agent returned no domain result."
-                )
+                raise ValueError(f"{agent_name} agent returned no domain result.")
 
             update: dict[str, Any] = {
                 "domain_results": {agent_name: domain_result},
@@ -471,9 +457,7 @@ def run_sequential_agent(domain_agents):
                 handoff_count = state.get("handoff_count", 0)
 
                 if target not in DOMAIN_NAMES:
-                    raise ValueError(
-                        f"Invalid handoff target: {target}"
-                    )
+                    raise ValueError(f"Invalid handoff target: {target}")
 
                 if handoff_count >= MAX_HANDOFFS:
                     raise ValueError("Maximum handoff count exceeded.")
@@ -481,19 +465,19 @@ def run_sequential_agent(domain_agents):
                 if target not in order:
                     order.insert(step + 1, target)
 
-                update.update({
-                    "sequential_order": order,
-                    "handoff_count": handoff_count + 1,
-                    "handoff_request": handoff,
-                })
+                update.update(
+                    {
+                        "sequential_order": order,
+                        "handoff_count": handoff_count + 1,
+                        "handoff_request": handoff,
+                    }
+                )
 
             return update
 
         except Exception as exc:
             return {
-                "errors": {
-                    agent_name: f"{type(exc).__name__}: {exc}"
-                },
+                "errors": {agent_name: f"{type(exc).__name__}: {exc}"},
                 "agent_status": {agent_name: "failed"},
                 "current_step": step + 1,
                 "handoff_request": None,
@@ -513,12 +497,11 @@ def run_sequential_agent(domain_agents):
 
 def route_after_sequential(state: AgentState):
     """Continue to the next ordered agent, or collect results."""
-    if state.get("current_step", 0) < len(
-        state.get("sequential_order", [])
-    ):
+    if state.get("current_step", 0) < len(state.get("sequential_order", [])):
         return "run_sequential_agent"
 
     return "collect_results"
+
 
 def build_supervisor_graph(
     domain_agents: Mapping[str, Any],
@@ -538,10 +521,7 @@ def build_supervisor_graph(
     missing = REQUIRED_AGENTS - set(domain_agents)
 
     if unknown or missing:
-        raise ValueError(
-            f"Invalid agents. Missing: {sorted(missing)}. "
-            f"Unknown: {sorted(unknown)}."
-        )
+        raise ValueError(f"Invalid agents. Missing: {sorted(missing)}. Unknown: {sorted(unknown)}.")
 
     if "knowledge" not in domain_agents:
         # Scripts that only test the data agents may skip the

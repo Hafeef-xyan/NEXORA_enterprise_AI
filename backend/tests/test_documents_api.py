@@ -82,7 +82,9 @@ def index(tmp_path, monkeypatch):
     monkeypatch.setattr(document_service, "_indexed_documents", fake.rows)
     yield fake
     with SessionLocal() as db:
-        db.execute(delete(DocumentUpload).where(DocumentUpload.uploaded_by.like(f"{TEST_USER_PREFIX}%")))
+        db.execute(
+            delete(DocumentUpload).where(DocumentUpload.uploaded_by.like(f"{TEST_USER_PREFIX}%"))
+        )
         db.commit()
 
 
@@ -122,8 +124,13 @@ def test_an_upload_is_stored_indexed_listed_and_audited(admin, index, cleanup_te
     assert response.status_code == 201
     body = response.json()
     assert body["source_path"] == "uploads/company/Travel Policy 2017.pdf"
-    assert body["origin"] == "upload" and body["uploaded_by"] == ADMIN.username
-    assert (loader.UPLOADS_PATH / "company" / "Travel Policy 2017.pdf").read_bytes().startswith(b"%PDF")
+    assert body["origin"] == "upload"
+    assert body["uploaded_by"] == ADMIN.username
+    assert (
+        (loader.UPLOADS_PATH / "company" / "Travel Policy 2017.pdf")
+        .read_bytes()
+        .startswith(b"%PDF")
+    )
 
     library = admin.get("/api/v1/admin/documents").json()
     origins = {d["source_path"]: d["origin"] for d in library["documents"]}
@@ -135,7 +142,8 @@ def test_an_upload_is_stored_indexed_listed_and_audited(admin, index, cleanup_te
     assert library["max_upload_mb"] == 20
 
     event = last_audit("document_upload")
-    assert event.status == "success" and event.resource == body["source_path"]
+    assert event.status == "success"
+    assert event.resource == body["source_path"]
     assert event.detail["replaced"] is False
 
 
@@ -148,7 +156,9 @@ def test_an_upload_is_stored_indexed_listed_and_audited(admin, index, cleanup_te
         ("broken.pdf", b"%PDF-1.7 garbage", 422, "can't be opened"),
     ],
 )
-def test_files_that_arent_readable_pdfs_are_refused(admin, index, cleanup_test_rows, name, data, status, message):
+def test_files_that_arent_readable_pdfs_are_refused(
+    admin, index, cleanup_test_rows, name, data, status, message
+):
     response = upload(admin, name=name, data=data)
 
     assert response.status_code == status
@@ -225,7 +235,10 @@ def test_library_documents_cant_be_removed_here(admin, index, cleanup_test_rows)
     )
     assert response.status_code == 409
     assert "secure documents folder" in response.json()["error"]["message"]
-    assert admin.delete("/api/v1/admin/documents", params={"path": "uploads/x/none.pdf"}).status_code == 404
+    assert (
+        admin.delete("/api/v1/admin/documents", params={"path": "uploads/x/none.pdf"}).status_code
+        == 404
+    )
 
 
 def test_only_document_managers_can_use_the_library(index, cleanup_test_rows):

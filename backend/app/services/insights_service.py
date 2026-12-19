@@ -36,7 +36,9 @@ def _months(start: date, end: date) -> list[tuple[str, date, date]]:
     cursor = start.replace(day=1)
     while cursor <= end:
         following = (cursor.replace(day=28) + timedelta(days=4)).replace(day=1)
-        out.append((cursor.strftime("%Y-%m"), max(cursor, start), min(following - timedelta(days=1), end)))
+        out.append(
+            (cursor.strftime("%Y-%m"), max(cursor, start), min(following - timedelta(days=1), end))
+        )
         cursor = following
     return out
 
@@ -56,8 +58,12 @@ def data_span() -> dict[str, str | None]:
             text("SELECT MIN(order_date), MAX(order_date) FROM sales_orders")
         ).one()
     return {
-        "first": first.date().isoformat() if hasattr(first, "date") else (first.isoformat() if first else None),
-        "last": last.date().isoformat() if hasattr(last, "date") else (last.isoformat() if last else None),
+        "first": first.date().isoformat()
+        if hasattr(first, "date")
+        else (first.isoformat() if first else None),
+        "last": last.date().isoformat()
+        if hasattr(last, "date")
+        else (last.isoformat() if last else None),
     }
 
 
@@ -68,14 +74,20 @@ def _sales(start: date, end: date, scope: BranchScope) -> dict[str, Any]:
     by_month = []
     for label, first, last in _months(start, end):
         month = sales_service.get_sales_summary(first, last, scope=scope)
-        by_month.append({"month": label, "revenue": month["total_revenue"], "order_count": month["order_count"]})
+        by_month.append(
+            {"month": label, "revenue": month["total_revenue"], "order_count": month["order_count"]}
+        )
     return {
         "total_revenue": summary["total_revenue"],
         "order_count": summary["order_count"],
         "average_order_value": round(float(summary["average_order_value"] or 0), 2),
         "included_statuses": list(summary["included_statuses"]),
         "by_branch": [
-            {"branch_name": b["branch_name"], "revenue": b["revenue"], "order_count": b["order_count"]}
+            {
+                "branch_name": b["branch_name"],
+                "revenue": b["revenue"],
+                "order_count": b["order_count"],
+            }
             for b in sorted(branches, key=lambda b: -b["revenue"])
         ],
         "by_month": by_month,

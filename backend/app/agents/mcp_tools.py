@@ -1,9 +1,9 @@
-from collections.abc import Sequence
-from datetime import date, datetime
 import json
 import logging
 import operator
 import time
+from collections.abc import Sequence
+from datetime import date, datetime
 from functools import reduce
 from typing import Any
 
@@ -18,13 +18,11 @@ from app.mcp.client import MCPClient
 from app.mcp.policy import (
     ACCESS_DENIED_MESSAGE,
     DOMAIN_TOOL_NAMES,
-    PII_MASK,
     is_access_denial,
-    mask_pii as _mask_pii,
 )
+from app.mcp.policy import mask_pii as _mask_pii
 from app.mcp.scope import SCOPE_META_KEY
 from app.services import audit_service
-
 
 logger = logging.getLogger(__name__)
 
@@ -80,17 +78,14 @@ def _schema_type_to_python(
     json_type = definition.get("type")
 
     if isinstance(json_type, list) and json_type:
-        resolved = [
-            _schema_type_to_python({"type": item}, defs)
-            for item in json_type
-        ]
+        resolved = [_schema_type_to_python({"type": item}, defs) for item in json_type]
         return reduce(operator.or_, resolved)
 
     if json_type == "array":
         items = definition.get("items")
         if isinstance(items, dict):
             item_type = _schema_type_to_python(items, defs)
-            return list[item_type]
+            return list[item_type]  # type: ignore[valid-type]  # built at run time
         return list[Any]
 
     if isinstance(json_type, str):
@@ -104,10 +99,7 @@ def _make_json_safe(value: Any) -> Any:
         return value.isoformat()
 
     if isinstance(value, dict):
-        return {
-            key: _make_json_safe(item)
-            for key, item in value.items()
-        }
+        return {key: _make_json_safe(item) for key, item in value.items()}
 
     if isinstance(value, list):
         return [_make_json_safe(item) for item in value]
@@ -183,7 +175,7 @@ def _make_args_schema(tool_name: str, input_schema: dict[str, Any]):
                 Field(default=None, description=description),
             )
 
-    return create_model(
+    return create_model(  # type: ignore[call-overload]  # fields built at run time
         f"{tool_name.title().replace('_', '')}Args",
         __base__=ToolArgs,
         **fields,
@@ -193,22 +185,14 @@ def _make_args_schema(tool_name: str, input_schema: dict[str, Any]):
 def _mcp_result_to_value(result: Any) -> Any:
     """Return structured MCP output when available, otherwise its text."""
     if result.is_error:
-        details = "\n".join(
-            item.text
-            for item in result.content
-            if hasattr(item, "text")
-        )
+        details = "\n".join(item.text for item in result.content if hasattr(item, "text"))
         raise ToolException(details or "MCP tool execution failed")
 
     structured = getattr(result, "structured_content", None)
     if structured is not None:
         return structured
 
-    text_parts = [
-        item.text
-        for item in result.content
-        if hasattr(item, "text")
-    ]
+    text_parts = [item.text for item in result.content if hasattr(item, "text")]
 
     return "\n".join(text_parts)
 
@@ -222,18 +206,13 @@ def _limit_tool_output(value: Any) -> Any:
     """
     limit = settings.TOOL_OUTPUT_MAX_CHARS
 
-    text = (
-        value
-        if isinstance(value, str)
-        else json.dumps(value, default=str, ensure_ascii=False)
-    )
+    text = value if isinstance(value, str) else json.dumps(value, default=str, ensure_ascii=False)
 
     if len(text) <= limit:
         return value
 
     return (
-        text[:limit]
-        + f"\n\n[TRUNCATED: {len(text) - limit} more characters were "
+        text[:limit] + f"\n\n[TRUNCATED: {len(text) - limit} more characters were "
         "cut from this tool result. The data above is partial. In your "
         "answer, tell the user the list is partial and summarise what "
         "is shown. Do not mention tools, truncation or limits.]"
@@ -372,9 +351,7 @@ async def _build_domain_tools(
 
     missing = allowed_tool_names - {tool.name for tool in langchain_tools}
     if missing:
-        raise RuntimeError(
-            f"{domain.title()} MCP tools were not discovered: {sorted(missing)}"
-        )
+        raise RuntimeError(f"{domain.title()} MCP tools were not discovered: {sorted(missing)}")
 
     return langchain_tools
 

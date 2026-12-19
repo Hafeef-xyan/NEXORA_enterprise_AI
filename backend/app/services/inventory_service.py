@@ -49,15 +49,17 @@ def get_inventory_summary(
                 LIMIT 1
             """)
 
-            branch = connection.execute(
-                branch_query,
-                {"branch_name": branch_name.strip()},
-            ).mappings().one_or_none()
+            branch = (
+                connection.execute(
+                    branch_query,
+                    {"branch_name": branch_name.strip()},
+                )
+                .mappings()
+                .one_or_none()
+            )
 
             if branch is None:
-                raise ValueError(
-                    f"No branch found with name: {branch_name}"
-                )
+                raise ValueError(f"No branch found with name: {branch_name}")
 
             resolved_branch_id = branch["id"]
             ensure_branch_allowed(connection, scope, resolved_branch_id, branch["name"])
@@ -80,20 +82,14 @@ def get_inventory_summary(
             {branch_filter}
         """)
 
-        result = connection.execute(
-            query, params
-        ).mappings().one()
+        result = connection.execute(query, params).mappings().one()
         covered = coverage(connection, scope) if branch_name is None else None
 
     return {
         "product_count": int(result["product_count"]),
         "warehouse_count": int(result["warehouse_count"]),
-        "total_stock_quantity": float(
-            result["total_stock_quantity"]
-        ),
-        "estimated_inventory_cost": float(
-            result["estimated_inventory_cost"]
-        ),
+        "total_stock_quantity": float(result["total_stock_quantity"]),
+        "estimated_inventory_cost": float(result["estimated_inventory_cost"]),
         "branch_name": branch_name,
         "branches_covered": covered,
     }
@@ -149,15 +145,17 @@ def get_product_stock(
 
     if product_id is not None:
         product_query = text(
-            product_select + """
+            product_select
+            + """
                 WHERE p.id = :product_id
             """
         )
-        product_params = {"product_id": product_id}
+        product_params: dict[str, Any] = {"product_id": product_id}
 
     else:
         product_query = text(
-            product_select + """
+            product_select
+            + """
                 WHERE
                     p.name ILIKE '%' || CAST(:product_name AS TEXT) || '%'
                     OR similarity(
@@ -181,24 +179,29 @@ def get_product_stock(
                 LIMIT 1
             """
         )
-        product_params = {"product_name": product_name.strip()}
+        product_params = {"product_name": (product_name or "").strip()}
 
     with engine.connect() as connection:
-        product = connection.execute(
-            product_query,
-            product_params,
-        ).mappings().one_or_none()
+        product = (
+            connection.execute(
+                product_query,
+                product_params,
+            )
+            .mappings()
+            .one_or_none()
+        )
 
         if product is None:
-            raise ValueError(
-                f"No matching product found for: "
-                f"{product_name or product_id}"
-            )
+            raise ValueError(f"No matching product found for: {product_name or product_id}")
 
-        stock_rows = connection.execute(
-            stock_query,
-            {"product_id": product["product_id"], **scope_params},
-        ).mappings().all()
+        stock_rows = (
+            connection.execute(
+                stock_query,
+                {"product_id": product["product_id"], **scope_params},
+            )
+            .mappings()
+            .all()
+        )
         covered = coverage(connection, scope)
 
     warehouses = [
@@ -213,9 +216,7 @@ def get_product_stock(
         for row in stock_rows
     ]
 
-    total_quantity = sum(
-        item["quantity"] for item in warehouses
-    )
+    total_quantity = sum(item["quantity"] for item in warehouses)
 
     return {
         "product_id": product["product_id"],
@@ -230,6 +231,7 @@ def get_product_stock(
         "warehouse_count": len(warehouses),
         "warehouses": warehouses,
     }
+
 
 def get_warehouse_stock(
     warehouse_id: int | None = None,
@@ -297,16 +299,24 @@ def get_warehouse_stock(
 
     with engine.connect() as connection:
         if warehouse_id is not None:
-            warehouse_rows = connection.execute(
-                warehouse_by_id_query,
-                {"warehouse_id": warehouse_id, **scope_params},
-            ).mappings().all()
+            warehouse_rows = (
+                connection.execute(
+                    warehouse_by_id_query,
+                    {"warehouse_id": warehouse_id, **scope_params},
+                )
+                .mappings()
+                .all()
+            )
         else:
-            search = f"%{warehouse_name.strip()}%"
-            warehouse_rows = connection.execute(
-                warehouse_by_name_query,
-                {"search": search, **scope_params},
-            ).mappings().all()
+            search = f"%{(warehouse_name or '').strip()}%"
+            warehouse_rows = (
+                connection.execute(
+                    warehouse_by_name_query,
+                    {"search": search, **scope_params},
+                )
+                .mappings()
+                .all()
+            )
 
         if not warehouse_rows:
             return {
@@ -323,13 +333,17 @@ def get_warehouse_stock(
 
         warehouse = warehouse_rows[0]
 
-        stock_rows = connection.execute(
-            stock_query,
-            {
-                "warehouse_id": warehouse["warehouse_id"],
-                "limit": limit,
-            },
-        ).mappings().all()
+        stock_rows = (
+            connection.execute(
+                stock_query,
+                {
+                    "warehouse_id": warehouse["warehouse_id"],
+                    "limit": limit,
+                },
+            )
+            .mappings()
+            .all()
+        )
 
     products = [
         {
@@ -376,9 +390,7 @@ def get_inventory_transaction_history(
     _validate_date_range(start_date, end_date)
 
     if not product_name or len(product_name.strip()) < 3:
-        raise ValueError(
-            "Provide at least 3 characters of the product name"
-        )
+        raise ValueError("Provide at least 3 characters of the product name")
 
     if not warehouse_name or not warehouse_name.strip():
         raise ValueError("warehouse_name cannot be empty")
@@ -414,15 +426,17 @@ def get_inventory_transaction_history(
             LIMIT 1
         """)
 
-        product = connection.execute(
-            product_query,
-            {"product_name": product_name},
-        ).mappings().one_or_none()
+        product = (
+            connection.execute(
+                product_query,
+                {"product_name": product_name},
+            )
+            .mappings()
+            .one_or_none()
+        )
 
         if product is None:
-            raise ValueError(
-                f"No matching product found for: {product_name}"
-            )
+            raise ValueError(f"No matching product found for: {product_name}")
 
         scope_sql, scope_params = scope.sql_filter("w.branch_id")
         warehouse_query = text(f"""
@@ -446,10 +460,14 @@ def get_inventory_transaction_history(
             LIMIT 1
         """)
 
-        warehouse = connection.execute(
-            warehouse_query,
-            {"warehouse_name": warehouse_name, **scope_params},
-        ).mappings().one_or_none()
+        warehouse = (
+            connection.execute(
+                warehouse_query,
+                {"warehouse_name": warehouse_name, **scope_params},
+            )
+            .mappings()
+            .one_or_none()
+        )
 
         if warehouse is None:
             raise ValueError(_no_warehouse(warehouse_name, scope))
@@ -462,21 +480,15 @@ def get_inventory_transaction_history(
         ]
 
         params: dict[str, Any] = {
-            "start_datetime": datetime.combine(
-                start_date, time.min
-            ),
-            "end_datetime": datetime.combine(
-                end_date + timedelta(days=1), time.min
-            ),
+            "start_datetime": datetime.combine(start_date, time.min),
+            "end_datetime": datetime.combine(end_date + timedelta(days=1), time.min),
             "product_id": product["id"],
             "warehouse_id": warehouse["id"],
             "limit": limit,
         }
 
         if transaction_type is not None:
-            filters.append(
-                "it.transaction_type = :transaction_type"
-            )
+            filters.append("it.transaction_type = :transaction_type")
             params["transaction_type"] = transaction_type
 
         where_clause = " AND ".join(filters)
@@ -503,16 +515,12 @@ def get_inventory_transaction_history(
             LIMIT :limit
         """)
 
-        rows = connection.execute(
-            query, params
-        ).mappings().all()
+        rows = connection.execute(query, params).mappings().all()
 
     return [
         {
             "transaction_id": row["transaction_id"],
-            "transaction_date": row[
-                "transaction_date"
-            ].isoformat(),
+            "transaction_date": row["transaction_date"].isoformat(),
             "transaction_type": row["transaction_type"],
             "quantity": float(row["quantity"]),
             "product_id": row["product_id"],
@@ -524,6 +532,7 @@ def get_inventory_transaction_history(
         }
         for row in rows
     ]
+
 
 def get_inventory_movement_summary(
     start_date: date,
@@ -542,12 +551,8 @@ def get_inventory_movement_summary(
     ]
 
     params: dict[str, Any] = {
-        "start_datetime": datetime.combine(
-            start_date, time.min
-        ),
-        "end_datetime": datetime.combine(
-            end_date + timedelta(days=1), time.min
-        ),
+        "start_datetime": datetime.combine(start_date, time.min),
+        "end_datetime": datetime.combine(end_date + timedelta(days=1), time.min),
     }
 
     if product_id is not None:
@@ -578,9 +583,7 @@ def get_inventory_movement_summary(
     with engine.connect() as connection:
         if warehouse_id is not None:
             ensure_warehouse_allowed(connection, scope, warehouse_id)
-        rows = connection.execute(
-            query, params
-        ).mappings().all()
+        rows = connection.execute(query, params).mappings().all()
 
     return [
         {

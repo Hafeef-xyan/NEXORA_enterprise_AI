@@ -49,7 +49,6 @@ from app.database.connection import engine
 from app.guardrails.grounding import check_grounding
 from app.rag.vector_store import TABLE_NAME
 
-
 BACKEND_DIR = Path(__file__).resolve().parents[3]
 DEFAULT_DATASET = BACKEND_DIR / "evaluation" / "datasets" / "rag_eval.json"
 
@@ -83,11 +82,11 @@ def _document_permissions() -> dict[str, str]:
     with engine.connect() as conn:
         rows = conn.execute(
             text(
-                f'SELECT DISTINCT lower(document_name), required_permission '
+                f"SELECT DISTINCT lower(document_name), required_permission "
                 f'FROM "public"."{TABLE_NAME}"'
             )
         ).all()
-    return {name: permission for name, permission in rows}
+    return {row[0]: row[1] for row in rows}
 
 
 def _restricted_role(expected: list[str], doc_permissions: dict[str, str]) -> str | None:
@@ -151,7 +150,7 @@ def evaluate(
         items = [item for item in items if item["id"].split("-")[0] == only]
     if start_id:
         ids = [item["id"] for item in items]
-        items = items[ids.index(start_id):]
+        items = items[ids.index(start_id) :]
     service = RAGService(top_k=k)
     grader = None
     if judge and not retrieval_only:
@@ -262,8 +261,10 @@ def _print_item(result: dict) -> None:
     if "judge" in result:
         verdict = result["judge"]
         flags.append(
-            "judge " + ("faithful" if verdict["faithful"] else "UNFAITHFUL")
-            + "/" + ("correct" if verdict["correct"] else "WRONG")
+            "judge "
+            + ("faithful" if verdict["faithful"] else "UNFAITHFUL")
+            + "/"
+            + ("correct" if verdict["correct"] else "WRONG")
         )
 
     print(f"{result['id']:6} {' | '.join(flags):40} {result['retrieved'][:3]}", flush=True)
@@ -287,9 +288,7 @@ def _summarize(results: list[dict], k: int, retrieval_only: bool) -> dict:
     }
 
     if not retrieval_only:
-        summary["answer_fact_accuracy"] = round(
-            sum(r["facts_ok"] for r in answerable) / n, 3
-        )
+        summary["answer_fact_accuracy"] = round(sum(r["facts_ok"] for r in answerable) / n, 3)
         summary["unanswerable_refused"] = (
             f"{sum(r['refused'] for r in unanswerable)}/{len(unanswerable)}"
         )

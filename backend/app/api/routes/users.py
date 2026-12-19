@@ -24,15 +24,14 @@ from app.auth import links
 from app.auth.branch_access import ACCESS_LEVELS, LEVEL_LABELS
 from app.auth.context import UserContext
 from app.auth.rbac import USERS_MANAGE
-from app.services import email_service, user_admin_service as people
+from app.services import email_service
+from app.services import user_admin_service as people
 
 router = APIRouter(prefix="/admin/users", tags=["Users"])
 
 manage_users = require_permission(USERS_MANAGE, all_branches=True)
 
-EMAIL_NOT_SET_UP = (
-    "Email isn't set up, so no link can be sent. Set SMTP_HOST (locally: start Mailpit) and try again."
-)
+EMAIL_NOT_SET_UP = "Email isn't set up, so no link can be sent. Set SMTP_HOST (locally: start Mailpit) and try again."
 EMAIL_FAILED = "The email couldn't be sent. Check the mail server, then try again."
 
 
@@ -70,11 +69,11 @@ def _found(action):
     try:
         return action()
     except LookupError:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No such user.")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No such user.") from None
     except links.AccountStateError as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
 
 @router.get("", response_model=PeoplePage)
@@ -85,7 +84,8 @@ def list_people(
         default=None, alias="status"
     ),
     branch_id: int | None = Query(default=None, description="Home branch."),
-    level: Literal["super_admin", "ceo", "regional_manager", "branch_manager", "employee"] | None = None,
+    level: Literal["super_admin", "ceo", "regional_manager", "branch_manager", "employee"]
+    | None = None,
     _: UserContext = Depends(manage_users),
 ):
     """Everyone in the ERP with their sign-in state and access, by username."""
@@ -114,12 +114,14 @@ def get_person(user_id: int, _: UserContext = Depends(manage_users)):
 def _send(send, user_id: int, actor: UserContext, request: Request, what: str) -> LinkSent:
     try:
         expires_at = _found(lambda: send(user_id, actor, client_ip(request)))
-    except email_service.EmailNotConfigured:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=EMAIL_NOT_SET_UP)
+    except email_service.EmailNotConfiguredError:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=EMAIL_NOT_SET_UP
+        ) from None
     except HTTPException:
         raise
     except Exception:
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=EMAIL_FAILED)
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=EMAIL_FAILED) from None
     person = people.get_person(user_id)
     return LinkSent(detail=f"{what} sent to {person.email}.", expires_at=expires_at)
 

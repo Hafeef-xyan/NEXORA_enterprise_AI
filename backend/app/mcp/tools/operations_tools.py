@@ -1,17 +1,16 @@
 from typing import Any
 
-from mcp.server.mcpserver import MCPServer
-
+from app.mcp.scope import current_scope
 from app.mcp.tools.common import (
+    ToolRegistrar,
     handle_tool_validation,
     parse_date,
     validate_date_range,
 )
-from app.mcp.scope import current_scope
 from app.services import operations_service
 
 
-def register_operations_tools(mcp: MCPServer) -> None:
+def register_operations_tools(mcp: ToolRegistrar) -> None:
 
     @mcp.tool()
     @handle_tool_validation
@@ -55,13 +54,10 @@ def register_operations_tools(mcp: MCPServer) -> None:
         """
 
         if purchase_order_id <= 0:
-            raise ValueError(
-                "purchase_order_id must be positive"
-            )
+            raise ValueError("purchase_order_id must be positive")
 
         return operations_service.get_purchase_order_details(
-            scope=current_scope(),
-            purchase_order_id=purchase_order_id
+            scope=current_scope(), purchase_order_id=purchase_order_id
         )
 
     @mcp.tool()
@@ -135,11 +131,8 @@ def register_operations_tools(mcp: MCPServer) -> None:
         """
 
         if production_order_id <= 0:
-            raise ValueError(
-                "production_order_id must be positive"
-            )
+            raise ValueError("production_order_id must be positive")
 
         return operations_service.get_production_order_details(
-            scope=current_scope(),
-            production_order_id=production_order_id
+            scope=current_scope(), production_order_id=production_order_id
         )

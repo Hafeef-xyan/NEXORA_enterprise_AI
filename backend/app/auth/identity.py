@@ -64,7 +64,9 @@ class IdentityNotLinked(service.AuthenticationError):
 def _linked_user_id(db, identity: ExternalIdentity, auto_link: bool) -> int | None:
     found = (
         db.query(UserIdentity)
-        .filter(UserIdentity.provider == identity.provider, UserIdentity.subject == identity.subject)
+        .filter(
+            UserIdentity.provider == identity.provider, UserIdentity.subject == identity.subject
+        )
         .one_or_none()
     )
     now = datetime.now(timezone.utc)
@@ -104,8 +106,14 @@ def sign_in(
 
     with SessionLocal() as db:
         user_id = _linked_user_id(db, identity, auto_link)
-        row = db.execute(service._FIND_BY_ID, {"user_id": user_id}).first() if user_id is not None else None
-        credential = db.get(UserCredential, user_id, with_for_update=True) if user_id is not None else None
+        row = (
+            db.execute(service._FIND_BY_ID, {"user_id": user_id}).first()
+            if user_id is not None
+            else None
+        )
+        credential = (
+            db.get(UserCredential, user_id, with_for_update=True) if user_id is not None else None
+        )
 
         if row is None or credential is None or not credential.is_active:
             db.rollback()
@@ -113,7 +121,10 @@ def sign_in(
                 action="login",
                 status=audit_service.FAILURE,
                 username=(identity.email or identity.subject)[:255],
-                detail={"method": identity.provider, "reason": "identity not linked to an active account"},
+                detail={
+                    "method": identity.provider,
+                    "reason": "identity not linked to an active account",
+                },
                 ip_address=ip_address,
             )
             raise IdentityNotLinked("identity not linked to an active account")

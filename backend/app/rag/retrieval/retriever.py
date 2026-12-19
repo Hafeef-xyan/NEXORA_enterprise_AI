@@ -36,7 +36,6 @@ from app.rag.vector_store import (
     get_vector_store,
 )
 
-
 RRF_K = 60
 
 # OR-query from the question: plainto_tsquery normalises the words
@@ -91,7 +90,7 @@ def reciprocal_rank_fusion(*rankings: list[Document], k: int = RRF_K) -> list[Do
             documents.setdefault(key, document)
             scores[key] = scores.get(key, 0.0) + 1.0 / (k + rank + 1)
 
-    order = sorted(scores, key=scores.get, reverse=True)
+    order = sorted(scores, key=lambda key: scores[key], reverse=True)
     return [documents[key] for key in order]
 
 

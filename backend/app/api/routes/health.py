@@ -22,7 +22,6 @@ from app.core.config import settings
 from app.database.connection import engine
 from app.rag.vector_store import TABLE_NAME
 
-
 router = APIRouter(prefix="/health", tags=["Health"])
 
 CHECK_TIMEOUT_SECONDS = 5.0
@@ -53,9 +52,7 @@ def _check_pgvector() -> dict[str, Any]:
         if version is None:
             raise RuntimeError("pgvector extension is not installed")
 
-        chunks = conn.execute(
-            text(f'SELECT count(*) FROM "public"."{TABLE_NAME}"')
-        ).scalar()
+        chunks = conn.execute(text(f'SELECT count(*) FROM "public"."{TABLE_NAME}"')).scalar()
 
     if not chunks:
         raise RuntimeError("document index is empty; run the ingestion pipeline")
@@ -129,7 +126,7 @@ async def readiness(request: Request):
     }
 
     results = await asyncio.gather(*(_run(check) for check in checks.values()))
-    components = dict(zip(checks, results))
+    components = dict(zip(checks, results, strict=True))
     ready = all(component["status"] == "ok" for component in components.values())
 
     return JSONResponse(

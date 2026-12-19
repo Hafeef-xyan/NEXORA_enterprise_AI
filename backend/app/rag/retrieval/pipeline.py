@@ -30,15 +30,9 @@ class RetrievalPipeline:
     def run(self, query: str, permissions: Iterable[str]) -> dict:
         documents = self.retriever.retrieve(query, permissions)
 
-        context = "\n\n".join(
-            document.page_content
-            for document in documents
-        )
+        context = "\n\n".join(document.page_content for document in documents)
 
-        sources = [
-            _extract_source_metadata(document.metadata)
-            for document in documents
-        ]
+        sources = [_extract_source_metadata(document.metadata) for document in documents]
 
         return {
             "query": query,

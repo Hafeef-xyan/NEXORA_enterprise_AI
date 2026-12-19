@@ -62,9 +62,7 @@ DOMAIN_TOOL_NAMES: dict[str, frozenset[str]] = {
 }
 
 TOOL_DOMAINS: dict[str, str] = {
-    tool: domain
-    for domain, tools in DOMAIN_TOOL_NAMES.items()
-    for tool in tools
+    tool: domain for domain, tools in DOMAIN_TOOL_NAMES.items() for tool in tools
 }
 
 # Result fields hidden from users without pii:read.
@@ -102,11 +100,7 @@ def mask_pii(value: Any) -> Any:
 
     if isinstance(value, dict):
         return {
-            key: (
-                PII_MASK
-                if is_pii_field(str(key)) and item not in (None, "")
-                else mask_pii(item)
-            )
+            key: (PII_MASK if is_pii_field(str(key)) and item not in (None, "") else mask_pii(item))
             for key, item in value.items()
         }
 

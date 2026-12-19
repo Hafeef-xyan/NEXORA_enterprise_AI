@@ -22,7 +22,6 @@ from app.auth.branch_access import BranchScope, default_level
 from app.auth.context import UserContext
 from app.auth.rbac import permissions_for_role
 
-
 TEST_USER_PREFIX = "pytest-"
 
 

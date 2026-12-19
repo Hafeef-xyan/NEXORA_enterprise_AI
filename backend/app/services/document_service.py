@@ -10,12 +10,11 @@ the document sync and can't be changed from here.
 
 import logging
 import os
-from datetime import datetime, timezone
 import re
 import threading
 import unicodedata
 from dataclasses import dataclass
-from pathlib import Path
+from datetime import datetime, timezone
 from typing import Any
 
 import pymupdf
@@ -30,7 +29,6 @@ from app.rag import access as rag_access
 from app.rag.ingestion import loader, pipeline
 from app.rag.vector_store import TABLE_NAME
 from app.services import audit_service
-
 
 logger = logging.getLogger(__name__)
 
@@ -76,9 +74,7 @@ def _check_pdf(data: bytes) -> None:
     if not data:
         raise DocumentError(422, "The file is empty.")
     if len(data) > max_upload_bytes():
-        raise DocumentError(
-            413, f"The file is larger than {settings.DOCUMENT_UPLOAD_MAX_MB} MB."
-        )
+        raise DocumentError(413, f"The file is larger than {settings.DOCUMENT_UPLOAD_MAX_MB} MB.")
     if not data.startswith(b"%PDF-"):
         raise DocumentError(422, "This file isn't a PDF.")
     try:
@@ -172,8 +168,14 @@ def upload_document(
         file_name = safe_file_name(upload.file_name)
         _check_pdf(upload.data)
     except DocumentError as error:
-        _record(user, "document_upload", audit_service.FAILURE, upload.file_name[:255],
-                folder=folder, reason=error.message)
+        _record(
+            user,
+            "document_upload",
+            audit_service.FAILURE,
+            upload.file_name[:255],
+            folder=folder,
+            reason=error.message,
+        )
         raise
 
     target = loader.UPLOADS_PATH / folder / file_name
@@ -214,8 +216,14 @@ def upload_document(
             )
             if not no_text:
                 logger.exception("Indexing %s failed", source_path)
-            _record(user, "document_upload", audit_service.FAILURE, source_path,
-                    folder=folder, reason=message)
+            _record(
+                user,
+                "document_upload",
+                audit_service.FAILURE,
+                source_path,
+                folder=folder,
+                reason=message,
+            )
             raise DocumentError(422 if no_text else 503, message) from error
 
         if backup:
@@ -234,9 +242,17 @@ def upload_document(
             db.add(row)
             db.commit()
 
-    _record(user, "document_upload", audit_service.SUCCESS, source_path,
-            folder=folder, replaced=exists, pages=indexed["pages"], chunks=indexed["chunks"],
-            size_bytes=len(upload.data))
+    _record(
+        user,
+        "document_upload",
+        audit_service.SUCCESS,
+        source_path,
+        folder=folder,
+        replaced=exists,
+        pages=indexed["pages"],
+        chunks=indexed["chunks"],
+        size_bytes=len(upload.data),
+    )
 
     access = rag_access.access_for_category(folder)
     return {
@@ -255,23 +271,22 @@ def upload_document(
 
 
 def delete_upload(user: UserContext, source_path: str) -> None:
-    with _lock:
-        with SessionLocal() as db:
-            row = db.get(DocumentUpload, source_path)
-            if row is None:
-                indexed = any(d["source_path"] == source_path for d in _indexed_documents())
-                if indexed:
-                    raise DocumentError(
-                        409,
-                        "This document belongs to the provisioned library. Remove it from "
-                        "the secure documents folder and run the document sync.",
-                    )
-                raise DocumentError(404, "This document isn't in the library.")
-            folder, file_name = row.folder, row.file_name
-            pipeline.remove_document(source_path)
-            (loader.UPLOADS_PATH / folder / file_name).unlink(missing_ok=True)
-            db.delete(row)
-            db.commit()
+    with _lock, SessionLocal() as db:
+        row = db.get(DocumentUpload, source_path)
+        if row is None:
+            indexed = any(d["source_path"] == source_path for d in _indexed_documents())
+            if indexed:
+                raise DocumentError(
+                    409,
+                    "This document belongs to the provisioned library. Remove it from "
+                    "the secure documents folder and run the document sync.",
+                )
+            raise DocumentError(404, "This document isn't in the library.")
+        folder, file_name = row.folder, row.file_name
+        pipeline.remove_document(source_path)
+        (loader.UPLOADS_PATH / folder / file_name).unlink(missing_ok=True)
+        db.delete(row)
+        db.commit()
 
     _record(user, "document_delete", audit_service.SUCCESS, source_path, folder=folder)
 

@@ -12,7 +12,6 @@ import pytest
 
 from app.cli.export_openapi import build_schema
 
-
 SNAPSHOT = Path(__file__).resolve().parents[2] / "frontend" / "openapi.json"
 
 

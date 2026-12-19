@@ -1,17 +1,16 @@
 from typing import Any
 
-from mcp.server.mcpserver import MCPServer
-
+from app.mcp.scope import current_scope
 from app.mcp.tools.common import (
+    ToolRegistrar,
     handle_tool_validation,
     parse_date,
     validate_date_range,
 )
-from app.mcp.scope import current_scope
 from app.services import finance_service
 
 
-def register_finance_tools(mcp: MCPServer) -> None:
+def register_finance_tools(mcp: ToolRegistrar) -> None:
 
     @mcp.tool()
     @handle_tool_validation
@@ -144,7 +143,4 @@ def register_finance_tools(mcp: MCPServer) -> None:
         if entry_id <= 0:
             raise ValueError("entry_id must be positive")
 
-        return finance_service.get_journal_entry_details(
-            scope=current_scope(),
-            entry_id=entry_id
-        )
+        return finance_service.get_journal_entry_details(scope=current_scope(), entry_id=entry_id)
