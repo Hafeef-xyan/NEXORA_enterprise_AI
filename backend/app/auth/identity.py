@@ -20,7 +20,7 @@ audit row as a password sign-in (service._finish_login).
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Protocol
 
 from sqlalchemy import text
@@ -69,7 +69,7 @@ def _linked_user_id(db, identity: ExternalIdentity, auto_link: bool) -> int | No
         )
         .one_or_none()
     )
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     if found is not None:
         found.last_used_at = now
         return found.user_id
@@ -133,7 +133,7 @@ def sign_in(
             db,
             row,
             credential,
-            datetime.now(timezone.utc),
+            datetime.now(UTC),
             ip_address,
             user_agent,
             method=identity.provider,

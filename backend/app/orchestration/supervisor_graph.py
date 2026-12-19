@@ -33,9 +33,10 @@ CONFIRM_SENSITIVE = "confirm_sensitive"
 def pause_for_user(value: dict[str, Any], config: RunnableConfig) -> Any:
     """LangGraph interrupt(): pause the graph and return the user's reply.
 
-    interrupt() reads the run config from a context variable. Python
-    3.10 does not carry that context into node code, so it is set here
-    from the config LangGraph passes to the node.
+    interrupt() reads the run config from a context variable. It is set
+    here from the config LangGraph passes to the node, so the pause
+    works however the node was scheduled (Python 3.10, which this code
+    first ran on, did not carry the context into async nodes).
     """
 
     with set_config_context(config) as context:
@@ -175,7 +176,7 @@ async def invoke_domain_agent(
             ),
             timeout=settings.AGENT_TIMEOUT_SECONDS,
         )
-    except asyncio.TimeoutError as exc:
+    except TimeoutError as exc:
         raise TimeoutError(
             f"{agent_name} agent did not finish within {settings.AGENT_TIMEOUT_SECONDS:.0f} seconds"
         ) from exc

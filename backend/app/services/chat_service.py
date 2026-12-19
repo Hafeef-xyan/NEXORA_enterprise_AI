@@ -9,7 +9,7 @@ import asyncio
 import logging
 import time
 from collections.abc import AsyncGenerator
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage
@@ -147,7 +147,7 @@ def _make_title(message: str) -> str:
 
 
 def _utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def _summarize_turn(
@@ -805,7 +805,7 @@ class ChatService:
                 ),
                 timeout=settings.CHAT_REQUEST_TIMEOUT_SECONDS,
             )
-        except asyncio.TimeoutError as exc:
+        except TimeoutError as exc:
             await self._audit_turn(user, conversation_id, message, started, error="timeout")
             raise ChatTimeoutError(
                 "The request did not finish within "
@@ -832,7 +832,7 @@ class ChatService:
         message: str,
         conversation_id: str | None = None,
         approve: bool | None = None,
-    ) -> AsyncGenerator[tuple[str, dict[str, Any]], None]:
+    ) -> AsyncGenerator[tuple[str, dict[str, Any]]]:
         """Run one chat turn and yield (event, data) progress events.
 
         Events, in order:
@@ -890,7 +890,7 @@ class ChatService:
                 remaining = deadline - time.monotonic()
 
                 if remaining <= 0:
-                    raise asyncio.TimeoutError
+                    raise TimeoutError
 
                 try:
                     chunk = await asyncio.wait_for(
@@ -926,7 +926,7 @@ class ChatService:
             )
             yield "answer", summary
 
-        except asyncio.TimeoutError:
+        except TimeoutError:
             await self._audit_turn(user, conversation_id, message, started, error="timeout")
             yield (
                 "error",

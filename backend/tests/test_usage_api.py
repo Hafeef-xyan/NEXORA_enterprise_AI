@@ -6,7 +6,7 @@ the counts are exact whatever else the audit log holds.
 
 import json
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
@@ -43,7 +43,7 @@ def get(params, user=None):
 
 
 def at(text_time: str) -> datetime:
-    return datetime.fromisoformat(text_time).replace(tzinfo=timezone.utc)
+    return datetime.fromisoformat(text_time).replace(tzinfo=UTC)
 
 
 def add_events(*events):

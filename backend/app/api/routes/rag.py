@@ -76,7 +76,7 @@ async def query_rag(
             service.aquery(request.query, user.permissions),
             timeout=settings.RAG_REQUEST_TIMEOUT_SECONDS,
         )
-    except asyncio.TimeoutError:
+    except TimeoutError:
         audit_service.record_event(
             action="knowledge_search",
             status=audit_service.FAILURE,

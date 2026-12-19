@@ -17,7 +17,7 @@ timing is the same too.
 
 import logging
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any, TypeGuard
 
 from sqlalchemy import text, update
@@ -63,7 +63,7 @@ class LinkInfo:
 
 
 def _now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def link_url(purpose: str, token: str) -> str:

@@ -13,7 +13,7 @@ access, so nobody locks themselves out by mistake.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import text, update
@@ -142,7 +142,7 @@ def list_people(
         where.append("d.branch_id = :branch_id")
         params["branch_id"] = branch_id
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     with SessionLocal() as db:
         rows = db.execute(
             text(_PEOPLE + " WHERE " + " AND ".join(where) + " ORDER BY u.username"), params
@@ -157,7 +157,7 @@ def list_people(
 
 
 def get_person(user_id: int) -> Person:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     with SessionLocal() as db:
         row = db.execute(text(_PEOPLE + " WHERE u.id = :id"), {"id": user_id}).first()
         if row is None:
@@ -213,7 +213,7 @@ def _revoke(db: Any, user_id: int, reason: str) -> int:
     result = db.execute(
         update(AuthSession)
         .where(AuthSession.user_id == user_id, AuthSession.revoked_at.is_(None))
-        .values(revoked_at=datetime.now(timezone.utc), revoke_reason=reason)
+        .values(revoked_at=datetime.now(UTC), revoke_reason=reason)
     )
     return result.rowcount or 0
 
@@ -238,7 +238,7 @@ def set_active(
         credential.is_active = active
         if not active:
             _revoke(db, user_id, "account_disabled")
-            links._cancel_open_links(db, user_id, datetime.now(timezone.utc))
+            links._cancel_open_links(db, user_id, datetime.now(UTC))
         db.commit()
     _audit("account_enabled" if active else "account_disabled", actor, person, ip_address)
     return get_person(user_id)
