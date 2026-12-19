@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 import pytest
 from fastapi.testclient import TestClient
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, get_optional_user
 from app.api.rate_limit import RateLimiter, RateLimitExceeded
 from app.api.routes import health
 from app.auth import service as auth_service
@@ -110,7 +110,13 @@ def test_cors_lets_the_frontend_send_the_refresh_cookie(client):
     assert response.headers["access-control-allow-credentials"] == "true"
 
 
+def _as(client, role):
+    client.app.dependency_overrides[get_optional_user] = lambda: make_user(role)
+
+
 def test_readiness_reports_each_component(client, monkeypatch):
+    _as(client, "admin")
+
     async def ok():
         return {}
 
@@ -137,9 +143,26 @@ def test_readiness_reports_each_component(client, monkeypatch):
 
 
 def test_readiness_without_runtime_is_unavailable(client):
+    _as(client, "admin")
     body = client.get("/api/v1/health/ready").json()
     assert body["components"]["mcp"]["status"] == "error"
     assert body["components"]["rag"]["status"] == "error"
+
+
+@pytest.mark.parametrize("role", [None, "sales"])
+def test_readiness_details_need_audit_read(client, role):
+    # Probes and load balancers see only the overall status: model
+    # names, versions and document counts are for administrators.
+    if role:
+        _as(client, role)
+    response = client.get("/api/v1/health/ready")
+    assert response.status_code == 503
+    assert response.json() == {"status": "unavailable"}
+
+
+def test_api_responses_are_not_cached(client):
+    response = client.get("/api/v1/health")
+    assert response.headers["cache-control"] == "no-store"
 
 
 @pytest.mark.db

@@ -3,6 +3,8 @@
 See backend/.env.example for every setting with a short description.
 """
 
+from typing import Literal
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Verified available on 2026-12-12; gemini-2.5-flash was retired.
@@ -13,6 +15,11 @@ class Settings(BaseSettings):
     APP_NAME: str = "NEXORA Enterprise AI Platform"
     APP_VERSION: str = "1.0.0"
     DEBUG: bool = False
+
+    # "production" refuses to start with settings that are only safe on
+    # a developer's machine (see app/core/production.py) and hides the
+    # interactive API docs.
+    ENVIRONMENT: Literal["development", "production"] = "development"
 
     # Logging: level and one-JSON-object-per-line output.
     LOG_LEVEL: str = "INFO"
@@ -25,6 +32,16 @@ class Settings(BaseSettings):
     ]
 
     DATABASE_URL: str
+    # Connections the API keeps open, and how many more it may open in
+    # a burst. FastAPI runs sync routes on up to 40 threads; each holds
+    # at most one connection.
+    DB_POOL_SIZE: int = 10
+    DB_MAX_OVERFLOW: int = 20
+    # Wait this long for a free connection, then fail the request.
+    DB_POOL_TIMEOUT_SECONDS: float = 10.0
+    # Any one SQL statement from the API is cancelled after this long,
+    # so a runaway query can't hold a connection. 0 turns it off.
+    DB_STATEMENT_TIMEOUT_MS: int = 30000
 
     GEMINI_API_KEY: str = ""
     OLLAMA_BASE_URL: str = "http://localhost:11434"

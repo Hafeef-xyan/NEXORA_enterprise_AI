@@ -122,6 +122,9 @@ def create_checkpointer() -> tuple[ThreadedPostgresSaver, ConnectionPool[Connect
             "autocommit": True,
             "prepare_threshold": 0,
             "row_factory": dict_row,
+            # Named in pg_stat_activity. No statement timeout here:
+            # setup() may build indexes on a large checkpoint table.
+            "application_name": "nexora-checkpointer",
         },
         open=True,
     )

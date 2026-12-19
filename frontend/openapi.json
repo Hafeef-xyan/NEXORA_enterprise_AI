@@ -40,7 +40,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
       }
     },
     "/api/v1/auth/login": {
@@ -49,7 +54,7 @@
           "Auth"
         ],
         "summary": "Login",
-        "description": "Sign in with username (or email) and password.\n\nForm-encoded (OAuth2 password flow), so the /docs Authorize\nbutton works. Returns a short-lived bearer access token and a\nrefresh token (also set as an httpOnly cookie).",
+        "description": "Sign in with username (or email) and password.\n\nForm-encoded (OAuth2 password flow), so the /docs Authorize\nbutton works. Returns a short-lived bearer access token; the refresh\ntoken is set as an httpOnly cookie, and also returned in the body\nwhen the request has the header \"X-Token-Delivery: body\".",
         "operationId": "login_api_v1_auth_login_post",
         "requestBody": {
           "content": {
@@ -91,7 +96,7 @@
           "Auth"
         ],
         "summary": "Refresh",
-        "description": "Get a new access token (and a new refresh token).\n\nUses the refresh token from the body, or else the cookie. Each\nrefresh token works once; reusing one ends the whole session.",
+        "description": "Get a new access token (and a new refresh token).\n\nUses the refresh token from the body, or else the cookie. Each\nrefresh token works once; reusing one ends the whole session. The\nnew refresh token comes back the way the old one came: in the body\nfor a token sent in the body, only as the cookie for the cookie.",
         "operationId": "refresh_api_v1_auth_refresh_post",
         "requestBody": {
           "content": {
@@ -4228,7 +4233,14 @@
             "title": "Expires In"
           },
           "refresh_token": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Refresh Token"
           },
           "refresh_expires_in": {
@@ -4243,7 +4255,6 @@
         "required": [
           "access_token",
           "expires_in",
-          "refresh_token",
           "refresh_expires_in",
           "user"
         ],

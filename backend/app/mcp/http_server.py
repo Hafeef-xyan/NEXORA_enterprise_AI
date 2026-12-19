@@ -303,10 +303,14 @@ def create_http_app(verifier: NexoraTokenVerifier | None = None):
 def run() -> None:
     import uvicorn
 
+    from app.auth.security import check_auth_configuration
     from app.core.logging import setup_logging
+    from app.core.production import check_production_settings
     from app.database.migrations import check_schema_current
 
     setup_logging(settings.LOG_LEVEL, settings.LOG_JSON)
+    check_production_settings(settings)
+    check_auth_configuration()
     check_schema_current()
     uvicorn.run(
         create_http_app(),

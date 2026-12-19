@@ -11,6 +11,7 @@ from app.api.middleware import RequestContextMiddleware
 from app.api.routes import admin, auth, chat, data, documents, health, insights, rag, users
 from app.core.config import settings
 from app.core.logging import setup_logging
+from app.core.production import check_production_settings
 from app.core.tracing import configure_tracing
 
 logger = logging.getLogger(__name__)
@@ -46,6 +47,8 @@ async def runtime_lifespan(app: FastAPI) -> AsyncIterator[None]:
     from app.services.chat_service import ChatService
     from app.services.rag_service import RAGService
 
+    # In production, refuse development-only settings (all named at once).
+    check_production_settings(settings)
     # Refuse to start without a usable JWT secret.
     check_auth_configuration()
     configure_tracing()
@@ -98,11 +101,18 @@ async def runtime_lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 def create_app(lifespan: Lifespan = runtime_lifespan) -> FastAPI:
+    # The interactive docs and the schema describe every route: useful
+    # while developing, a map for attackers in production. The frontend
+    # gets its types from `python -m app.cli.export_openapi` instead.
+    docs = settings.ENVIRONMENT != "production"
     app = FastAPI(
         title=settings.APP_NAME,
         version=settings.APP_VERSION,
         debug=settings.DEBUG,
         lifespan=lifespan,
+        docs_url="/docs" if docs else None,
+        redoc_url="/redoc" if docs else None,
+        openapi_url="/openapi.json" if docs else None,
     )
 
     register_error_handlers(app)
@@ -142,7 +152,7 @@ def create_app(lifespan: Lifespan = runtime_lifespan) -> FastAPI:
             "message": "Welcome to NEXORA Enterprise AI Platform",
             "version": settings.APP_VERSION,
             "api": API_PREFIX,
-            "docs": "/docs",
+            **({"docs": "/docs"} if docs else {}),
         }
 
     return app

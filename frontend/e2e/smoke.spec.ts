@@ -9,13 +9,31 @@ import { ADMIN, fakeApi, PASSWORD, QUESTION, type FakeApi } from "./fake-api";
  * real colours, so axe checks colour contrast here too.
  */
 
-const test = base.extend<{ signedOut: boolean; api: FakeApi }>({
+const test = base.extend<{ signedOut: boolean; api: FakeApi; csp: void }>({
   signedOut: [false, { option: true }],
   api: [
     async ({ page, signedOut }, use) => {
       const api = await fakeApi(page, { signedIn: !signedOut });
       await use(api);
       expect(api.unexpected, "API calls the fake does not answer").toEqual([]);
+    },
+    { auto: true },
+  ],
+  // `vite preview` sends nginx's security headers (security-headers.conf):
+  // anything the Content-Security-Policy blocks fails the test.
+  csp: [
+    async ({ page }, use) => {
+      const violations: string[] = [];
+      await page.exposeFunction("__reportCspViolation", (text: string) => violations.push(text));
+      await page.addInitScript(() => {
+        document.addEventListener("securitypolicyviolation", (event) => {
+          const report = (window as unknown as { __reportCspViolation: (text: string) => void })
+            .__reportCspViolation;
+          report(`${event.effectiveDirective} blocked ${event.blockedURI || "inline"}`);
+        });
+      });
+      await use();
+      expect(violations, "Content-Security-Policy violations").toEqual([]);
     },
     { auto: true },
   ],

@@ -1,3 +1,6 @@
+// First: configures zod before any module parses with it.
+import "./lib/zod-config";
+
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
