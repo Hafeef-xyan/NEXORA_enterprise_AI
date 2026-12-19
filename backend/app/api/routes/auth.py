@@ -35,8 +35,17 @@ TOO_MANY_ATTEMPTS = "Too many failed sign-in attempts. Please try again later."
 REFRESH_COOKIE_PATH = "/api/v1/auth"
 INVALID_REFRESH = "Your session has ended. Please sign in again."
 
+# Clients that can't keep a cookie (scripts, CLIs, MCP clients) send
+# "X-Token-Delivery: body" when signing in to get the refresh token in
+# the response body too, then send it back in the body to /refresh.
+# Browsers rely on the httpOnly cookie alone, so a script injected into
+# the page can use the session but never read the token that renews it.
+TOKEN_DELIVERY_HEADER = "x-token-delivery"  # noqa: S105 (a header name)
 
-def _token_response(result: service.LoginResult, response: Response) -> TokenResponse:
+
+def _token_response(
+    result: service.LoginResult, response: Response, *, in_body: bool
+) -> TokenResponse:
     response.set_cookie(
         settings.REFRESH_COOKIE_NAME,
         result.refresh_token,
@@ -49,7 +58,7 @@ def _token_response(result: service.LoginResult, response: Response) -> TokenRes
     return TokenResponse(
         access_token=result.access_token,
         expires_in=result.expires_in,
-        refresh_token=result.refresh_token,
+        refresh_token=result.refresh_token if in_body else None,
         refresh_expires_in=result.refresh_expires_in,
         user=_profile(result.user),
     )
@@ -108,8 +117,9 @@ def login(
     """Sign in with username (or email) and password.
 
     Form-encoded (OAuth2 password flow), so the /docs Authorize
-    button works. Returns a short-lived bearer access token and a
-    refresh token (also set as an httpOnly cookie).
+    button works. Returns a short-lived bearer access token; the refresh
+    token is set as an httpOnly cookie, and also returned in the body
+    when the request has the header "X-Token-Delivery: body".
     """
 
     ip_address = client_ip(request)
@@ -152,7 +162,8 @@ def login(
             headers={"WWW-Authenticate": "Bearer"},
         ) from exc
 
-    return _token_response(result, response)
+    in_body = request.headers.get(TOKEN_DELIVERY_HEADER, "").strip().lower() == "body"
+    return _token_response(result, response, in_body=in_body)
 
 
 @router.post("/refresh", response_model=TokenResponse)
@@ -164,12 +175,13 @@ def refresh(
     """Get a new access token (and a new refresh token).
 
     Uses the refresh token from the body, or else the cookie. Each
-    refresh token works once; reusing one ends the whole session.
+    refresh token works once; reusing one ends the whole session. The
+    new refresh token comes back the way the old one came: in the body
+    for a token sent in the body, only as the cookie for the cookie.
     """
 
-    token = (body.refresh_token if body else None) or request.cookies.get(
-        settings.REFRESH_COOKIE_NAME
-    )
+    body_token = body.refresh_token if body else None
+    token = body_token or request.cookies.get(settings.REFRESH_COOKIE_NAME)
     if not token:
         raise HTTPException(status_code=401, detail=INVALID_REFRESH)
 
@@ -183,7 +195,7 @@ def refresh(
             headers={"set-cookie": response.headers.get("set-cookie", "")},
         ) from None
 
-    return _token_response(result, response)
+    return _token_response(result, response, in_body=body_token is not None)
 
 
 @router.post("/logout", status_code=204)

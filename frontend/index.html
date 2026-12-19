@@ -6,20 +6,7 @@
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>NEXORA</title>
-    <script>
-      // Apply the saved theme before the first paint, so dark-mode users
-      // never see a white flash. Mirrors resolveTheme() in src/ui/theme.
-      (function () {
-        var pref = "system";
-        try {
-          pref = localStorage.getItem("nexora.theme") || "system";
-        } catch (e) {}
-        var dark =
-          pref === "dark" ||
-          (pref !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
-        document.documentElement.dataset.theme = dark ? "dark" : "light";
-      })();
-    </script>
+    <script src="/theme-init.js"></script>
   </head>
   <body>
     <div id="root"></div>

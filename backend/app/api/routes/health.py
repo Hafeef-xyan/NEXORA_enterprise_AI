@@ -6,6 +6,9 @@ GET /api/v1/health/ready  readiness: checks every dependency the chat
 
 Readiness checks run concurrently, each with its own timeout, and
 report only status, latency and a short reason (no internal errors).
+Load balancers and probes get the overall status; the per-component
+details (model names, document counts, versions) are only for callers
+with audit:read, as on the admin System health screen.
 """
 
 import asyncio
@@ -14,10 +17,13 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 import httpx
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
+from app.api.deps import get_optional_user
+from app.auth.context import UserContext
+from app.auth.rbac import AUDIT_READ
 from app.core.config import settings
 from app.database.connection import engine
 from app.rag.vector_store import TABLE_NAME
@@ -115,7 +121,10 @@ def liveness():
 
 
 @router.get("/ready")
-async def readiness(request: Request):
+async def readiness(
+    request: Request,
+    user: UserContext | None = Depends(get_optional_user),
+):
     checks = {
         "database": lambda: asyncio.to_thread(_check_database),
         "pgvector": lambda: asyncio.to_thread(_check_pgvector),
@@ -129,7 +138,8 @@ async def readiness(request: Request):
     components = dict(zip(checks, results, strict=True))
     ready = all(component["status"] == "ok" for component in components.values())
 
-    return JSONResponse(
-        status_code=200 if ready else 503,
-        content={"status": "ok" if ready else "unavailable", "components": components},
-    )
+    body: dict[str, Any] = {"status": "ok" if ready else "unavailable"}
+    if user is not None and user.has(AUDIT_READ):
+        body["components"] = components
+
+    return JSONResponse(status_code=200 if ready else 503, content=body)

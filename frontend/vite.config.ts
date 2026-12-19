@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { fileURLToPath, URL } from "node:url";
 
 import tailwindcss from "@tailwindcss/vite";
@@ -9,6 +10,21 @@ import { configDefaults } from "vitest/config";
 // /api to it, so the browser sees one origin: the httpOnly refresh
 // cookie (path /api/v1/auth, SameSite=Strict) then just works.
 const API_TARGET = process.env.NEXORA_API_TARGET ?? "http://localhost:8000";
+
+/**
+ * The web container's security headers (security-headers.conf), for
+ * `vite preview`: the smoke tests then run the production build under
+ * the same Content-Security-Policy as nginx serves. Headers whose value
+ * is an nginx variable (HSTS, HTTPS only) are left out.
+ */
+function securityHeaders(): Record<string, string> {
+  const conf = readFileSync(new URL("./security-headers.conf", import.meta.url), "utf8");
+  const headers: Record<string, string> = {};
+  for (const match of conf.matchAll(/^add_header\s+([\w-]+)\s+"([^"]*)"\s+always;$/gm)) {
+    headers[match[1]] = match[2];
+  }
+  return headers;
+}
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
@@ -30,6 +46,9 @@ export default defineConfig({
         },
       },
     },
+  },
+  preview: {
+    headers: securityHeaders(),
   },
   server: {
     port: 5173,

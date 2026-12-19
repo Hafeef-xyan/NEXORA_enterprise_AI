@@ -3,7 +3,7 @@ import { createContext } from "react";
 export type ThemePreference = "system" | "light" | "dark";
 export type ResolvedTheme = "light" | "dark";
 
-// Also read by the inline script in index.html, before React loads.
+// Also read by public/theme-init.js, before React loads.
 export const THEME_STORAGE_KEY = "nexora.theme";
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 

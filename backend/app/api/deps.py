@@ -52,6 +52,23 @@ def get_current_user(
         raise _UNAUTHORIZED from None
 
 
+def get_optional_user(
+    token: str | None = Depends(oauth2_scheme),
+) -> UserContext | None:
+    """The caller if a valid token came with the request, else None.
+
+    For routes open to everyone that show more to some (readiness).
+    """
+
+    if not token:
+        return None
+
+    try:
+        return resolve_token(token)
+    except TokenError:
+        return None
+
+
 def require_permission(
     permission: str,
     *,

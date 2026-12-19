@@ -91,6 +91,16 @@ random secret on first start and keeps it.
 The stack serves plain HTTP for use on this machine. Before anyone else
 can reach it, put it behind HTTPS and change `POSTGRES_PASSWORD`.
 
+Set `ENVIRONMENT=production` there. The API then refuses to start while
+any development-only setting is left (a well-known database password,
+Mailpit, plain-HTTP links or CORS origins, `DEBUG`), and lists every one
+it found. It also hides the interactive API docs. The web container
+sends a strict Content-Security-Policy and the other security headers
+from `frontend/security-headers.conf`, and HSTS on HTTPS requests.
+`/api/v1/health/ready` gives load balancers only `ok` or `unavailable`.
+The details per component are for administrators, on the System health
+screen.
+
 ## Company documents
 
 Real company documents never go into git. Keep them in secure storage,

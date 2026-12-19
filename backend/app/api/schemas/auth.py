@@ -41,9 +41,10 @@ class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"  # noqa: S105 (the OAuth2 token type)
     expires_in: int
-    # Also set as an httpOnly cookie. Browser apps should rely on the
-    # cookie and ignore this field; other clients (CLI, MCP) use it.
-    refresh_token: str
+    # Always set as an httpOnly cookie. In the body only for clients
+    # that ask for it (see TOKEN_DELIVERY_HEADER in routes/auth.py):
+    # page scripts never see a browser's refresh token.
+    refresh_token: str | None = None
     refresh_expires_in: int
     user: UserProfile
 

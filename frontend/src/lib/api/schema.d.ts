@@ -52,8 +52,9 @@ export interface paths {
          * @description Sign in with username (or email) and password.
          *
          *     Form-encoded (OAuth2 password flow), so the /docs Authorize
-         *     button works. Returns a short-lived bearer access token and a
-         *     refresh token (also set as an httpOnly cookie).
+         *     button works. Returns a short-lived bearer access token; the refresh
+         *     token is set as an httpOnly cookie, and also returned in the body
+         *     when the request has the header "X-Token-Delivery: body".
          */
         post: operations["login_api_v1_auth_login_post"];
         delete?: never;
@@ -76,7 +77,9 @@ export interface paths {
          * @description Get a new access token (and a new refresh token).
          *
          *     Uses the refresh token from the body, or else the cookie. Each
-         *     refresh token works once; reusing one ends the whole session.
+         *     refresh token works once; reusing one ends the whole session. The
+         *     new refresh token comes back the way the old one came: in the body
+         *     for a token sent in the body, only as the cookie for the cookie.
          */
         post: operations["refresh_api_v1_auth_refresh_post"];
         delete?: never;
@@ -1574,7 +1577,7 @@ export interface components {
             /** Expires In */
             expires_in: number;
             /** Refresh Token */
-            refresh_token: string;
+            refresh_token?: string | null;
             /** Refresh Expires In */
             refresh_expires_in: number;
             user: components["schemas"]["UserProfile"];

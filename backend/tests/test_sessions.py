@@ -67,8 +67,13 @@ def client(monkeypatch):
         yield test_client
 
 
-def login(client):
-    response = client.post(f"{AUTH}/login", data={"username": USERNAME, "password": PASSWORD})
+def login(client, *, in_body=True):
+    # Most tests act as a non-browser client, which asks for the
+    # refresh token in the body; in_body=False is a browser.
+    headers = {"X-Token-Delivery": "body"} if in_body else {}
+    response = client.post(
+        f"{AUTH}/login", data={"username": USERNAME, "password": PASSWORD}, headers=headers
+    )
     assert response.status_code == 200
     return response.json()
 
@@ -106,6 +111,22 @@ def test_refresh_from_cookie(client, account):
 
     assert response.status_code == 200
     assert me(client, response.json()["access_token"]).status_code == 200
+
+
+def test_a_browser_never_sees_its_refresh_token(client, account):
+    # Without X-Token-Delivery the token is only in the httpOnly cookie,
+    # so a script injected into the page can't read it from a response.
+    tokens = login(client, in_body=False)
+    first_cookie = client.cookies.get(settings.REFRESH_COOKIE_NAME)
+    assert tokens["refresh_token"] is None
+    assert first_cookie
+
+    # Renewed from the cookie: the new token goes to the cookie only,
+    # even if the request asks for the body.
+    response = client.post(f"{AUTH}/refresh", headers={"X-Token-Delivery": "body"})
+    assert response.status_code == 200
+    assert response.json()["refresh_token"] is None
+    assert client.cookies.get(settings.REFRESH_COOKIE_NAME) not in (None, first_cookie)
 
 
 def test_reused_refresh_token_ends_the_session(client, account):

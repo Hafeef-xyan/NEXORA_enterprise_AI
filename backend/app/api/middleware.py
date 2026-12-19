@@ -18,6 +18,7 @@ from app.core.logging import request_id_var
 logger = logging.getLogger("nexora.access")
 
 REQUEST_ID_HEADER = b"x-request-id"
+CACHE_CONTROL = b"cache-control"
 # A client may send its own ID (to correlate with its logs) if it is
 # short and harmless; anything else is replaced.
 _VALID_ID = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
@@ -48,6 +49,11 @@ class RequestContextMiddleware:
                 status_code = message["status"]
                 headers = list(message.get("headers") or [])
                 headers.append((REQUEST_ID_HEADER, request_id.encode("latin-1")))
+                # API responses carry business and personal data: no
+                # browser or proxy may store them, unless a route says
+                # otherwise (the answer stream sets its own).
+                if not any(name.lower() == CACHE_CONTROL for name, _ in headers):
+                    headers.append((CACHE_CONTROL, b"no-store"))
                 message["headers"] = headers
             await send(message)
 
