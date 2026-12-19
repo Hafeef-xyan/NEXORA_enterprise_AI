@@ -1,0 +1,128 @@
+# Unit tests for rules/nexora.yml. Run:
+#   docker run --rm -v ./monitoring/prometheus:/etc/prometheus --entrypoint promtool \
+#     prom/prometheus test rules /etc/prometheus/tests/nexora_test.yml
+
+rule_files:
+  - ../rules/nexora.yml
+
+evaluation_interval: 1m
+
+tests:
+  # A core service that stops answering is critical; the GPU exporter,
+  # which only runs with --profile gpu, never raises an alert.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="api", instance="api:8000"}'
+        values: "1 1 0x10"
+      - series: 'up{job="gpu", instance="gpu-exporter:9835"}'
+        values: "0x12"
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: NexoraServiceDown
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: NexoraServiceDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: api
+              instance: api:8000
+            exp_annotations:
+              summary: api is down
+              description: "Prometheus has not reached api (api:8000) for 2 minutes."
+              runbook: monitoring/RUNBOOK.md#nexoraservicedown
+      - eval_time: 12m
+        alertname: NexoraMonitoringTargetDown
+        exp_alerts: []
+
+  # One request in six failing is an outage; the same share of a trickle
+  # of traffic is not.
+  - interval: 1m
+    input_series:
+      - series: 'nexora_http_requests_total{method="GET", route="/api/v1/health", status="200"}'
+        values: "0+60x20"
+      - series: 'nexora_http_requests_total{method="GET", route="/api/v1/health", status="500"}'
+        values: "0+12x20"
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: NexoraHighErrorRate
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: "16.67% of API requests fail"
+              description: "More than 5% of requests have answered with a server error for 5 minutes."
+              runbook: monitoring/RUNBOOK.md#nexorahigherrorrate
+
+  - interval: 1m
+    input_series:
+      - series: 'nexora_http_requests_total{method="GET", route="/api/v1/health", status="200"}'
+        values: "0+1x20"
+      - series: 'nexora_http_requests_total{method="GET", route="/api/v1/health", status="500"}'
+        values: "0+1x20"
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: NexoraHighErrorRate
+        exp_alerts: []
+
+  # Any use of the cloud fallback is worth knowing about.
+  - interval: 1m
+    input_series:
+      - series: 'nexora_llm_requests_total{role="sales", provider="ollama", model="qwen3:8b", outcome="ok"}'
+        values: "0+10x30"
+      - series: 'nexora_llm_requests_total{role="sales", provider="gemini", model="gemini-3.8-flash", outcome="ok"}'
+        values: "0+1x30"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: NexoraCloudFallbackInUse
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "15 model calls went to the Gemini cloud fallback in 15 minutes"
+              description: "The local model failed and data left the building."
+              runbook: monitoring/RUNBOOK.md#nexoracloudfallbackinuse
+      - eval_time: 20m
+        alertname: NexoraLocalModelErrors
+        exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: 'nexora_audit_events_total{action="login", status="failure"}'
+        values: "0+5x30"
+      - series: 'nexora_audit_events_total{action="login", status="success"}'
+        values: "0+50x30"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: NexoraFailedLoginSpike
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "50 failed sign-ins in 10 minutes"
+              description: "Possible password guessing. The audit log has each attempt with its IP address."
+              runbook: monitoring/RUNBOOK.md#nexorafailedloginspike
+
+  # A slow data route is an alert; a chat turn that waits for the model
+  # as long as it takes is not.
+  - interval: 1m
+    input_series:
+      - series: 'nexora_http_request_duration_seconds_bucket{method="GET", route="/api/v1/insights/sales", le="2.5"}'
+        values: "0x30"
+      - series: 'nexora_http_request_duration_seconds_bucket{method="GET", route="/api/v1/insights/sales", le="+Inf"}'
+        values: "0+10x30"
+      - series: 'nexora_http_request_duration_seconds_bucket{method="POST", route="/api/v1/chat", le="2.5"}'
+        values: "0x30"
+      - series: 'nexora_http_request_duration_seconds_bucket{method="POST", route="/api/v1/chat", le="+Inf"}'
+        values: "0+10x30"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: NexoraSlowApi
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              route: /api/v1/insights/sales
+            exp_annotations:
+              summary: "/api/v1/insights/sales is slow (p95 2.5s)"
+              description: "95% of requests to this route should finish within 2 seconds."
+              runbook: monitoring/RUNBOOK.md#nexoraslowapi

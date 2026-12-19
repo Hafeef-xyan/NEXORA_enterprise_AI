@@ -16,4 +16,5 @@ FROM nginxinc/nginx-unprivileged:1.30.6-alpine3.24@sha256:f5116ed4606f3eb015dd4a
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY security-headers.conf /etc/nginx/security-headers.conf
 COPY --from=build /app/dist /usr/share/nginx/html
-EXPOSE 8080
+# 8081: stub_status for the metrics exporter, internal only.
+EXPOSE 8080 8081

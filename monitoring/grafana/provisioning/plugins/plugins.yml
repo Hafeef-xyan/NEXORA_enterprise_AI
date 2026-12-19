@@ -1,0 +1,5 @@
+# No Grafana plugins are installed or configured: the dashboards use
+# only built-in panels and data sources. The file keeps the folder
+# Grafana reads.
+apiVersion: 1
+apps: []

@@ -30,11 +30,14 @@ COPY data_generation/requirements.txt /tmp/data-requirements.txt
 RUN --mount=type=cache,target=/root/.cache/pip \
     pip install -r /tmp/backend-requirements.txt -r /tmp/data-requirements.txt
 
-# A fixed, unprivileged user. The two directories are volume mount
-# points: a new volume copies their ownership.
+# A fixed, unprivileged user. These directories are volume mount
+# points (compose.yaml): a new volume copies their ownership, so the
+# user can write to it. Without them a fresh volume is root's.
 RUN useradd --system --uid 10001 --create-home nexora \
     && mkdir -p "$HF_HOME" "$NEXORA_STATE_DIR" \
-    && chown nexora:nexora "$HF_HOME" "$NEXORA_STATE_DIR"
+        /nexora/knowledge_base/raw /nexora/knowledge_base/uploads \
+    && chown nexora:nexora "$HF_HOME" "$NEXORA_STATE_DIR" \
+        /nexora/knowledge_base/raw /nexora/knowledge_base/uploads
 
 COPY data_generation/erp_schema.sql data_generation/generate_python_generator.py /nexora/data_generation/
 COPY backend/ /nexora/backend/

@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field, create_model, model_validator
 from app.auth.branch_access import BranchScope
 from app.auth.rbac import PII_READ, domain_permission
 from app.core.config import settings
+from app.core.metrics import TOOL_CALLS, TOOL_DURATION
 from app.mcp.client import MCPClient
 from app.mcp.policy import (
     ACCESS_DENIED_MESSAGE,
@@ -282,6 +283,7 @@ def _make_mcp_tool_coroutine(
             )
             value = _mcp_result_to_value(result)
         except Exception as exc:
+            _observe_tool(target_tool_name, "denied" if is_access_denial(exc) else "error", started)
             await audit_service.audit_event(
                 action="tool_call",
                 status=audit_service.DENIED if is_access_denial(exc) else audit_service.FAILURE,
@@ -295,6 +297,7 @@ def _make_mcp_tool_coroutine(
             )
             raise
 
+        _observe_tool(target_tool_name, "ok", started)
         if PII_READ not in permissions:
             value = _mask_pii(value)
 
@@ -313,6 +316,11 @@ def _make_mcp_tool_coroutine(
         return _limit_tool_output(value)
 
     return call_mcp_tool
+
+
+def _observe_tool(tool: str, outcome: str, started: float) -> None:
+    TOOL_CALLS.labels(tool, outcome).inc()
+    TOOL_DURATION.labels(tool).observe(time.perf_counter() - started)
 
 
 async def _build_domain_tools(

@@ -14,6 +14,7 @@ from sqlalchemy import func, select
 
 from app.auth.context import UserContext
 from app.core.logging import current_request_id
+from app.core.metrics import AUDIT_EVENTS
 from app.database.connection import SessionLocal
 from app.database.models import AuditLog
 
@@ -56,6 +57,8 @@ def record_event(
     username: str | None = None,
 ) -> None:
     """Insert one audit row. Blocking; use audit_event from async code."""
+
+    AUDIT_EVENTS.labels(action, status).inc()
 
     if isinstance(user, UserContext):
         user = user.to_claims()

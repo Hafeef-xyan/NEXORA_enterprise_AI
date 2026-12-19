@@ -1,0 +1,261 @@
+# NEXORA recording and alerting rules. Each alert names its runbook
+# section (monitoring/RUNBOOK.md); tests in ../tests, run by CI with
+# `promtool test rules`.
+#
+# Severity: critical = users are affected now (email at once, repeat
+# hourly); warning = look today (grouped, repeat every 12 hours).
+
+groups:
+  - name: nexora.recording
+    rules:
+      - record: nexora:http_requests:rate5m
+        expr: sum(rate(nexora_http_requests_total[5m]))
+
+      # "or ... * 0": no failures yet is 0%, not "no data". With no
+      # traffic at all the ratio stays empty, which is the truth.
+      - record: nexora:http_5xx:ratio_rate5m
+        expr: |
+          (sum(rate(nexora_http_requests_total{status=~"5.."}[5m])) or vector(0))
+            / sum(rate(nexora_http_requests_total[5m]))
+
+      # Routes that wait for a language model (chat, document answers)
+      # or index an upload take as long as that work: left out here.
+      # Chat turns and model calls have their own latency and alerts.
+      - record: route:nexora_http_request_duration_seconds:p95_5m
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le, route) (rate(nexora_http_request_duration_seconds_bucket{route!~"/api/v1/(chat|chat/stream|rag/query|admin/documents)"}[5m])))
+
+      - record: nexora:chat_turns_failed:ratio_rate15m
+        expr: |
+          (sum(rate(nexora_chat_turns_total{outcome=~"error|timeout"}[15m])) or vector(0))
+            / sum(rate(nexora_chat_turns_total[15m]))
+
+      - record: nexora:chat_turn_duration_seconds:p95_15m
+        expr: histogram_quantile(0.95, sum by (le) (rate(nexora_chat_turn_duration_seconds_bucket[15m])))
+
+      - record: provider:nexora_llm_errors:ratio_rate10m
+        expr: |
+          (
+            sum by (provider) (rate(nexora_llm_requests_total{outcome="error"}[10m]))
+              or 0 * sum by (provider) (rate(nexora_llm_requests_total[10m]))
+          )
+            / sum by (provider) (rate(nexora_llm_requests_total[10m]))
+
+      - record: role:nexora_llm_request_duration_seconds:p95_10m
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le, role) (rate(nexora_llm_request_duration_seconds_bucket[10m])))
+
+      - record: nexora:llm_time_to_first_token_seconds:p95_10m
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(nexora_llm_time_to_first_token_seconds_bucket[10m])))
+
+      - record: nexora:rag_retrieval_duration_seconds:p95_10m
+        expr: histogram_quantile(0.95, sum by (le) (rate(nexora_rag_retrieval_duration_seconds_bucket[10m])))
+
+  - name: nexora.availability
+    rules:
+      - alert: NexoraServiceDown
+        expr: up{job=~"api|postgres|redis|nginx"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.job }} is down"
+          description: "Prometheus has not reached {{ $labels.job }} ({{ $labels.instance }}) for 2 minutes."
+          runbook: monitoring/RUNBOOK.md#nexoraservicedown
+
+      - alert: NexoraPostgresDown
+        expr: pg_up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: The exporter cannot reach PostgreSQL
+          description: "Every sign-in, chat turn and ERP question needs the database."
+          runbook: monitoring/RUNBOOK.md#nexorapostgresdown
+
+      - alert: NexoraRedisDown
+        expr: redis_up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: The exporter cannot reach Redis
+          description: "Rate limits and sign-in throttling are shared through Redis."
+          runbook: monitoring/RUNBOOK.md#nexoraredisdown
+
+      # The GPU target only exists with `--profile gpu`, so it is left out.
+      - alert: NexoraMonitoringTargetDown
+        expr: up{job!~"api|postgres|redis|nginx|gpu"} == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Monitoring component {{ $labels.job }} is down"
+          description: "Part of the monitoring stack is not being scraped: dashboards or alerts may be incomplete."
+          runbook: monitoring/RUNBOOK.md#nexoramonitoringtargetdown
+
+  - name: nexora.api
+    rules:
+      - alert: NexoraHighErrorRate
+        expr: |
+          nexora:http_5xx:ratio_rate5m > 0.05
+            and nexora:http_requests:rate5m > 0.05
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of API requests fail"
+          description: "More than 5% of requests have answered with a server error for 5 minutes."
+          runbook: monitoring/RUNBOOK.md#nexorahigherrorrate
+
+      - alert: NexoraSlowApi
+        expr: route:nexora_http_request_duration_seconds:p95_5m > 2
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.route }} is slow (p95 {{ $value | humanizeDuration }})"
+          description: "95% of requests to this route should finish within 2 seconds."
+          runbook: monitoring/RUNBOOK.md#nexoraslowapi
+
+      - alert: NexoraDbPoolNearlyFull
+        expr: |
+          nexora_db_pool_checked_out_connections / nexora_db_pool_max_connections > 0.8
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The API is using {{ $value | humanizePercentage }} of its database connections"
+          description: "When the pool is full, requests wait DB_POOL_TIMEOUT_SECONDS and then fail."
+          runbook: monitoring/RUNBOOK.md#nexoradbpoolnearlyfull
+
+      - alert: NexoraPostgresConnectionsHigh
+        expr: |
+          sum(pg_stat_database_numbackends) / max(pg_settings_max_connections) > 0.8
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "PostgreSQL is at {{ $value | humanizePercentage }} of max_connections"
+          runbook: monitoring/RUNBOOK.md#nexorapostgresconnectionshigh
+
+  - name: nexora.assistant
+    rules:
+      - alert: NexoraChatTurnsFailing
+        expr: |
+          nexora:chat_turns_failed:ratio_rate15m > 0.2
+            and sum(increase(nexora_chat_turns_total[15m])) >= 5
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of chat turns fail or time out"
+          runbook: monitoring/RUNBOOK.md#nexorachatturnsfailing
+
+      - alert: NexoraSlowChatTurns
+        expr: nexora:chat_turn_duration_seconds:p95_15m > 120
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Chat answers are slow (p95 {{ $value | humanizeDuration }})"
+          runbook: monitoring/RUNBOOK.md#nexoraslowchatturns
+
+      - alert: NexoraLocalModelErrors
+        expr: |
+          provider:nexora_llm_errors:ratio_rate10m{provider="ollama"} > 0.1
+            and sum by (provider) (increase(nexora_llm_requests_total{provider="ollama"}[10m])) >= 5
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of local model calls fail"
+          description: "Ollama is down, overloaded, or missing a model."
+          runbook: monitoring/RUNBOOK.md#nexoralocalmodelerrors
+
+      # Every call to Gemini sends questions and ERP data to Google.
+      - alert: NexoraCloudFallbackInUse
+        expr: sum(increase(nexora_llm_requests_total{provider="gemini"}[15m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $value | humanize }} model calls went to the Gemini cloud fallback in 15 minutes"
+          description: "The local model failed and data left the building."
+          runbook: monitoring/RUNBOOK.md#nexoracloudfallbackinuse
+
+      - alert: NexoraSlowFirstToken
+        expr: nexora:llm_time_to_first_token_seconds:p95_10m > 20
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Models take {{ $value | humanizeDuration }} to start answering (p95)"
+          runbook: monitoring/RUNBOOK.md#nexoraslowfirsttoken
+
+      - alert: NexoraSlowDocumentSearch
+        expr: nexora:rag_retrieval_duration_seconds:p95_10m > 5
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Document search is slow (p95 {{ $value | humanizeDuration }})"
+          runbook: monitoring/RUNBOOK.md#nexoraslowdocumentsearch
+
+  - name: nexora.security
+    rules:
+      - alert: NexoraFailedLoginSpike
+        expr: sum(increase(nexora_audit_events_total{action="login",status="failure"}[10m])) > 30
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $value | humanize }} failed sign-ins in 10 minutes"
+          description: "Possible password guessing. The audit log has each attempt with its IP address."
+          runbook: monitoring/RUNBOOK.md#nexorafailedloginspike
+
+      - alert: NexoraAccessDeniedSpike
+        expr: sum(increase(nexora_audit_events_total{status="denied"}[15m])) > 50
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $value | humanize }} denied requests in 15 minutes"
+          description: "Someone is repeatedly asking for data outside their role or branch."
+          runbook: monitoring/RUNBOOK.md#nexoraaccessdeniedspike
+
+  - name: nexora.resources
+    rules:
+      # Fires once containers have memory limits (production compose).
+      - alert: NexoraContainerMemoryHigh
+        expr: |
+          max by (container_label_com_docker_compose_service) (
+            container_memory_working_set_bytes{container_label_com_docker_compose_service!=""}
+              / (container_spec_memory_limit_bytes > 0)
+          ) > 0.9
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.container_label_com_docker_compose_service }} uses {{ $value | humanizePercentage }} of its memory limit"
+          runbook: monitoring/RUNBOOK.md#nexoracontainermemoryhigh
+
+      - alert: NexoraGpuHot
+        expr: nvidia_smi_temperature_gpu > 85
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The GPU is at {{ $value }}°C"
+          runbook: monitoring/RUNBOOK.md#nexoragpuhot
+
+      - alert: NexoraGpuMemoryFull
+        expr: nvidia_smi_memory_used_bytes / nvidia_smi_memory_total_bytes > 0.95
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "GPU memory is {{ $value | humanizePercentage }} full"
+          description: "Models that don't fit spill to the CPU and answer far more slowly."
+          runbook: monitoring/RUNBOOK.md#nexoragpumemoryfull

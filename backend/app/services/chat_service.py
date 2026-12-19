@@ -22,6 +22,7 @@ from app.auth.context import UserContext
 from app.auth.rbac import PII_READ
 from app.core.config import settings
 from app.core.logging import current_request_id
+from app.core.metrics import AGENT_RUNS, CHAT_DURATION, CHAT_TURNS
 from app.database.connection import SessionLocal
 from app.database.models import AnswerDetails, AuditLog, ChatFeedback, Conversation
 from app.guardrails.grounding import check_figures
@@ -749,6 +750,13 @@ class ChatService:
             status = audit_service.DENIED
         else:
             status = audit_service.SUCCESS
+
+        strategy = str(plan.get("strategy") or "none")
+        outcome = "timeout" if error == "timeout" else "error" if error else status
+        CHAT_TURNS.labels("ok" if outcome == audit_service.SUCCESS else outcome).inc()
+        CHAT_DURATION.labels(strategy).observe(time.monotonic() - started)
+        for agent, agent_status in dict(state.get("agent_status") or {}).items():
+            AGENT_RUNS.labels(str(agent), str(agent_status)).inc()
 
         await audit_service.audit_event(
             action="chat",

@@ -1,0 +1,4 @@
+# Alerts are Prometheus rules (monitoring/prometheus/rules), sent by
+# Alertmanager. Grafana-managed alerting is not used, so nothing is
+# provisioned here; the file only keeps the folder Grafana reads.
+apiVersion: 1

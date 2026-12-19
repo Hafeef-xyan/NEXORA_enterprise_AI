@@ -21,6 +21,10 @@ class Settings(BaseSettings):
     # interactive API docs.
     ENVIRONMENT: Literal["development", "production"] = "development"
 
+    # Prometheus metrics at GET /metrics (not under /api: the web
+    # container never forwards it; scrape it on the internal network).
+    METRICS_ENABLED: bool = True
+
     # Logging: level and one-JSON-object-per-line output.
     LOG_LEVEL: str = "INFO"
     LOG_JSON: bool = False

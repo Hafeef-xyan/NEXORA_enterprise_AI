@@ -11,6 +11,7 @@ on:
       - frontend/**
       - data_generation/**
       - compose.yaml
+      - monitoring/compose.yaml
       - .github/workflows/docker-ci.yml
   push:
     branches: [main]
@@ -79,6 +80,10 @@ jobs:
           grep -q '<div id="root">' index.html
           # Client routes fall back to the app, not a 404.
           curl -fsS http://127.0.0.1:8080/admin/audit -o /dev/null
+          # The API's metrics are never served to the outside.
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/metrics)" = 404
+          # Connection counts for the metrics exporter, inside the network.
+          docker exec web wget -qO- http://127.0.0.1:8081/stub_status | grep -q "Active connections"
           echo "web serves the app OK"
 
       - name: Web container logs
