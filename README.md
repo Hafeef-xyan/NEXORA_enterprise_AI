@@ -165,7 +165,7 @@ without buffering.
 Day to day, run the two parts outside Docker, against a local
 PostgreSQL with the pgvector extension.
 
-**Backend** (Python 3.10), from `backend/`:
+**Backend** (Python 3.14, see `backend/.python-version`), from `backend/`:
 
 ```sh
 python -m venv ../env

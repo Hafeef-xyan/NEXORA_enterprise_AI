@@ -6,7 +6,7 @@ GET /admin/feedback?rating=down and add the good ones to the eval
 datasets (evaluation/datasets/).
 """
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import select
@@ -30,7 +30,7 @@ def save_feedback(
 ) -> None:
     """Insert, or replace the user's earlier rating of the same answer."""
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     values = {
         "user_id": user_id,
         "conversation_id": conversation_id,

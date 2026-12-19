@@ -9,7 +9,7 @@ out in app/auth/branch_access.py; this module only changes it.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import delete, text
@@ -145,7 +145,7 @@ def set_access(
             db.add(access)
         access.level = level
         access.region_id = region_id
-        access.updated_at = datetime.now(timezone.utc)
+        access.updated_at = datetime.now(UTC)
         access.updated_by = changed_by
 
         db.execute(delete(UserBranch).where(UserBranch.user_id == int(user.id)))

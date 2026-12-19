@@ -3,6 +3,8 @@
 #
 # Settings: an optional .env next to this file (copy .env.example).
 # Ollama runs on the host, with the models pulled (see README.md).
+#
+# Images are pinned by version and digest, the same ones CI uses.
 
 name: nexora
 
@@ -43,7 +45,7 @@ x-backend: &backend
 
 services:
   db:
-    image: pgvector/pgvector:pg18
+    image: pgvector/pgvector:0.8.7-pg18-trixie@sha256:ab49524d18df7200b74ac9a475e1db6297fc1eb57da4c214c63d10ecc4b754fa
     environment:
       POSTGRES_DB: nexora
       POSTGRES_USER: nexora
@@ -60,7 +62,7 @@ services:
     restart: unless-stopped
 
   redis:
-    image: redis:7-alpine
+    image: redis:7.4.12-alpine3.22@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -72,7 +74,7 @@ services:
   # Inbox: http://localhost:8025. Also usable from a backend run
   # outside Docker: SMTP_HOST=localhost, SMTP_PORT=1025.
   mailpit:
-    image: axllent/mailpit:v1.35
+    image: axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
     ports:
       - "127.0.0.1:${MAILPIT_PORT:-8025}:8025"
       - "127.0.0.1:${MAILPIT_SMTP_PORT:-1025}:1025"

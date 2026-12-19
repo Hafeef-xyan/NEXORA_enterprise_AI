@@ -41,8 +41,8 @@ class AnswerGenerator:
         config: RunnableConfig | None = None,
     ) -> str:
         """config: the caller's run config, so a chat stream receives the
-        answer word by word (passed explicitly: Python 3.10 async code
-        does not inherit it)."""
+        answer word by word (passed explicitly rather than relying on
+        context propagation)."""
 
         if not context.strip():
             return NO_CONTEXT_ANSWER

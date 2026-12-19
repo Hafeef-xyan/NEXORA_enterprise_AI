@@ -179,9 +179,9 @@ def build_domain_agent(domain: str, tools: Sequence[BaseTool]):
     # stored in state, so it never duplicates across tool-call loops.
     system_message = SystemMessage(content=build_domain_system_prompt(domain))
 
-    # Nodes take the run config and pass it to the model explicitly:
-    # on Python 3.10 async code does not inherit it, and without it
-    # LangGraph cannot stream the model's tokens to the client.
+    # Nodes take the run config and pass it to the model explicitly,
+    # rather than rely on context propagation: without it LangGraph
+    # cannot stream the model's tokens to the client.
     async def call_llm(state: AgentState, config: RunnableConfig) -> dict[str, Any]:
         response = await tool_llm.ainvoke(
             [system_message, *state["messages"]],

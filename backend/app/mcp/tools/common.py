@@ -1,12 +1,9 @@
 from collections.abc import Callable
 from datetime import date
 from functools import wraps
-from typing import Any, ParamSpec, Protocol, TypeVar
+from typing import Any, Protocol
 
 from mcp.server.mcpserver.exceptions import ToolError
-
-P = ParamSpec("P")
-R = TypeVar("R")
 
 
 class ToolRegistrar(Protocol):
@@ -33,7 +30,7 @@ def validate_date_range(start_date: date, end_date: date) -> None:
         raise ToolError("start_date cannot be after end_date")
 
 
-def handle_tool_validation(fn: Callable[P, R]) -> Callable[P, R]:
+def handle_tool_validation[**P, R](fn: Callable[P, R]) -> Callable[P, R]:
     """Convert ValueError from validation or services into MCP ToolError."""
 
     @wraps(fn)

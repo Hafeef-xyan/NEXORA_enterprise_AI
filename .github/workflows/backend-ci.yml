@@ -33,7 +33,7 @@ jobs:
 
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.10"
+          python-version-file: backend/.python-version
 
       - name: Install ruff (the version pinned in requirements-dev.txt)
         run: pip install "$(grep '^ruff==' requirements-dev.txt)"
@@ -50,7 +50,8 @@ jobs:
 
     services:
       postgres:
-        image: pgvector/pgvector:pg17
+        # The same database image as compose.yaml.
+        image: pgvector/pgvector:0.8.7-pg18-trixie@sha256:ab49524d18df7200b74ac9a475e1db6297fc1eb57da4c214c63d10ecc4b754fa
         env:
           POSTGRES_USER: nexora
           POSTGRES_PASSWORD: nexora-ci
@@ -63,7 +64,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
       redis:
-        image: redis:7-alpine
+        image: redis:7.4.12-alpine3.22@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
         ports:
           - 6379:6379
         options: >-
@@ -89,7 +90,7 @@ jobs:
 
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.10"
+          python-version-file: backend/.python-version
           cache: pip
           cache-dependency-path: |
             backend/requirements.txt

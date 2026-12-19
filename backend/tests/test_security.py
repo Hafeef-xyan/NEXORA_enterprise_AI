@@ -1,6 +1,6 @@
 """Authentication, RBAC and access-control rules (no database needed)."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import jwt
 import pytest
@@ -20,7 +20,7 @@ from app.core.config import settings
 from app.mcp.policy import PII_MASK
 from app.rag.access import access_for_category, retrieval_filter
 
-CHANGED_AT = datetime(2026, 1, 1, tzinfo=timezone.utc)
+CHANGED_AT = datetime(2026, 1, 1, tzinfo=UTC)
 
 
 # --- Passwords ---------------------------------------------------------------

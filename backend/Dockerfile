@@ -3,7 +3,10 @@
 # NEXORA backend: the API and the one-shot setup job share this image.
 # Build from the repository root (the setup job needs data_generation/):
 #   docker build -f backend/Dockerfile .
-FROM python:3.10-slim
+#
+# Base images are pinned by version and digest, so a rebuild gets the
+# same bytes; update them deliberately (tag and digest together).
+FROM python:3.14.11-slim-trixie@sha256:b58447f075a003c52493253cf319b4aec87abe91ac6903a524e761afa7466338
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \

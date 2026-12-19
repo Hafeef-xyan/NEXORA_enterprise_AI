@@ -85,7 +85,7 @@ def coerce_filter_value(column: Column, value: Any) -> Any:
             return float(value)
         if python_type is str:
             return str(value)
-    except (ValueError, TypeError, InvalidOperation):
+    except ValueError, TypeError, InvalidOperation:
         expected = _TYPE_NAMES.get(python_type, python_type.__name__)
         raise ValueError(f"Filter value for {column.name} must be {expected}") from None
 

@@ -100,7 +100,7 @@ async def _run(check: Callable[[], Awaitable[dict[str, Any]]]) -> dict[str, Any]
     try:
         info = await asyncio.wait_for(check(), timeout=CHECK_TIMEOUT_SECONDS)
         result = {"status": "ok", **info}
-    except asyncio.TimeoutError:
+    except TimeoutError:
         result = {"status": "error", "reason": "timed out"}
     except Exception as exc:
         reason = str(exc) if isinstance(exc, RuntimeError) else type(exc).__name__

@@ -22,7 +22,7 @@ import json
 import os
 import shutil
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 
 MANIFEST_NAME = "manifest.json"
@@ -241,7 +241,7 @@ def sync(source: Path, library: Path, *, replace: bool = False) -> SyncResult:
         json.dumps(
             {
                 "source": str(source),
-                "synced_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                "synced_at": datetime.now(UTC).isoformat(timespec="seconds"),
                 "documents": expected,
             },
             indent=2,

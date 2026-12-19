@@ -8,7 +8,7 @@ a thread pool.
 
 import logging
 from dataclasses import dataclass, replace
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import text, update
@@ -67,7 +67,7 @@ class LoginResult:
 
 
 def _utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def _to_context(db: Any, row: Any) -> UserContext:
