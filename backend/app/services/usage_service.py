@@ -196,11 +196,12 @@ def summary(start: date, end: date, tz_name: str) -> dict[str, Any]:
         ).scalar()
         slowest = db.get(AuditLog, slowest_id) if slowest_id is not None else None
 
-        events = dict(
-            db.execute(
+        events: dict[str, int] = {
+            row.action: int(row.events)
+            for row in db.execute(
                 text(
                     """
-                    SELECT action, count(*) FROM app_audit_log
+                    SELECT action, count(*) AS events FROM app_audit_log
                     WHERE action IN ('access_denied', 'prompt_injection_suspected')
                       AND created_at >= :since AND created_at < :until
                     GROUP BY action
@@ -208,7 +209,7 @@ def summary(start: date, end: date, tz_name: str) -> dict[str, Any]:
                 ),
                 params,
             ).all()
-        )
+        }
 
         # A rating counts in the range it was given or last changed in,
         # as the ratings list filters it.
@@ -252,4 +253,3 @@ def summary(start: date, end: date, tz_name: str) -> dict[str, Any]:
             "denials": events.get("access_denied", 0),
             "injections": events.get("prompt_injection_suspected", 0),
         }
-

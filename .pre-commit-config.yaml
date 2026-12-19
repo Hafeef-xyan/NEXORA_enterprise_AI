@@ -1,0 +1,50 @@
+# Checks that run before each commit (and mypy before each push).
+#
+#   pip install -r backend/requirements-dev.txt
+#   pre-commit install --hook-type pre-commit --hook-type pre-push
+#   pre-commit run --all-files          # everything, once
+#
+# CI runs the same tools (backend-ci.yml, frontend-ci.yml), so a skipped
+# hook still fails the pull request.
+
+default_install_hook_types: [pre-commit, pre-push]
+default_stages: [pre-commit]
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-merge-conflict
+      - id: check-yaml
+      - id: check-toml
+      - id: check-json
+      - id: check-added-large-files
+        args: ["--maxkb=1024"]
+      - id: detect-private-key
+      - id: end-of-file-fixer
+        exclude: \.pdf$
+      - id: trailing-whitespace
+        exclude: \.(pdf|md)$
+      - id: mixed-line-ending
+        args: ["--fix=lf"]
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.8
+    hooks:
+      - id: ruff-check
+        args: ["--fix"]
+        files: ^backend/
+      - id: ruff-format
+        files: ^backend/
+
+  # The backend's own virtual environment: mypy needs its packages to
+  # check how the app calls them. Activate it before pushing.
+  - repo: local
+    hooks:
+      - id: mypy
+        name: mypy (backend)
+        entry: python -m mypy --config-file backend/pyproject.toml backend/app
+        language: system
+        pass_filenames: false
+        files: ^backend/.*\.py$
+        stages: [pre-push]

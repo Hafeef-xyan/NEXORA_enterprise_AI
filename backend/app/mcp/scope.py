@@ -105,7 +105,9 @@ class ScopedRegistrar:
 
             # The tool's own parameters plus the hidden context, so the
             # argument schema stays exactly the tool's.
-            context_param = inspect.Parameter("ctx", inspect.Parameter.KEYWORD_ONLY, annotation=Context)
+            context_param = inspect.Parameter(
+                "ctx", inspect.Parameter.KEYWORD_ONLY, annotation=Context
+            )
             scoped.__signature__ = signature.replace(  # type: ignore[attr-defined]
                 parameters=[*signature.parameters.values(), context_param]
             )

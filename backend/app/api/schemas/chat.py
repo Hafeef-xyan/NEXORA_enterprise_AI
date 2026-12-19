@@ -154,4 +154,3 @@ class ConversationMessage(BaseModel):
     pending: Interrupt | None = None
     # The caller's own rating of this answer, if they gave one.
     feedback: OwnFeedback | None = None
-

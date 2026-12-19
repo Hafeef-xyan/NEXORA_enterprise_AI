@@ -22,7 +22,9 @@ def fake_db(monkeypatch):
     monkeypatch.setattr(dev_logins, "check_schema_current", lambda: None)
     monkeypatch.setattr(dev_logins, "_any_credentials", lambda: state["has_accounts"])
     monkeypatch.setattr(
-        dev_logins, "_first_users", lambda: [("admin", "nikhil.nair.7"), ("sales", "vikram.shetty.1")]
+        dev_logins,
+        "_first_users",
+        lambda: [("admin", "nikhil.nair.7"), ("sales", "vikram.shetty.1")],
     )
 
     def set_password(username, password):
@@ -87,7 +89,7 @@ def test_leaves_existing_accounts_alone(fake_db, tmp_path, capsys):
 
 
 def test_fails_without_erp_users(fake_db, monkeypatch, tmp_path):
-    monkeypatch.setattr(dev_logins, "_first_users", lambda: [])
+    monkeypatch.setattr(dev_logins, "_first_users", list)
     path = tmp_path / "dev-logins.txt"
     fake_db["out"]["path"] = path
 

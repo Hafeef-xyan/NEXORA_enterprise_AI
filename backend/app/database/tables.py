@@ -3,7 +3,6 @@ from sqlalchemy import MetaData
 
 from app.database.connection import engine
 
-
 metadata = MetaData()
 
 # Automatically inspect all existing database tables

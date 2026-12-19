@@ -11,7 +11,6 @@ from app.auth.service import resolve_token
 from app.services import audit_service
 from app.services.chat_service import ChatService
 
-
 # tokenUrl lets the "Authorize" button in /docs sign in.
 oauth2_scheme = OAuth2PasswordBearer(
     tokenUrl="/api/v1/auth/login",
@@ -50,7 +49,7 @@ def get_current_user(
     try:
         return resolve_token(token)
     except TokenError:
-        raise _UNAUTHORIZED
+        raise _UNAUTHORIZED from None
 
 
 def require_permission(

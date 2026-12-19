@@ -155,8 +155,13 @@ class RedisRateLimiter:
     def _acquire_sync(self, key: str) -> list[int]:
         return self._acquire(
             keys=self._keys(key),
-            args=[self.window_ms, self.per_minute, self.max_concurrent,
-                  self.running_ttl, uuid.uuid4().hex],
+            args=[
+                self.window_ms,
+                self.per_minute,
+                self.max_concurrent,
+                self.running_ttl,
+                uuid.uuid4().hex,
+            ],
         )
 
     async def acquire(self, key: str) -> None:

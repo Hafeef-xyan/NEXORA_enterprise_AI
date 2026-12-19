@@ -111,7 +111,7 @@ class StreamMasker:
             self._sent = ""
 
         if len(ready) > len(self._sent):
-            actions.append(("text", ready[len(self._sent):]))
+            actions.append(("text", ready[len(self._sent) :]))
             self._sent = ready
 
         return actions

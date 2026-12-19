@@ -36,15 +36,12 @@ _FIRST_USER_OF_ROLE = text(
 
 def _any_credentials() -> bool:
     with SessionLocal() as db:
-        return db.scalar(select(func.count()).select_from(UserCredential)) > 0
+        return (db.scalar(select(func.count()).select_from(UserCredential)) or 0) > 0
 
 
 def _first_users() -> list[tuple[str, str]]:
     with SessionLocal() as db:
-        found = [
-            (role, db.execute(_FIRST_USER_OF_ROLE, {"role": role}).scalar())
-            for role in ROLES
-        ]
+        found = [(role, db.execute(_FIRST_USER_OF_ROLE, {"role": role}).scalar()) for role in ROLES]
     return [(role, username) for role, username in found if username]
 
 
@@ -94,7 +91,9 @@ def main(argv: list[str] | None = None) -> int:
     for _role, username, password in logins:
         service.set_password(username, password)
 
-    print(f"Created sign-in accounts for {len(logins)} roles: " + ", ".join(r for r, _, _ in logins))
+    print(
+        f"Created sign-in accounts for {len(logins)} roles: " + ", ".join(r for r, _, _ in logins)
+    )
     print(f"Their passwords are in {args.out}.")
     return 0
 

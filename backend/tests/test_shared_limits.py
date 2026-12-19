@@ -83,7 +83,9 @@ def test_window_slides(client):
 
 
 def test_slot_of_a_crashed_process_expires(client):
-    limiter = RedisRateLimiter(client, "chat", per_minute=100, max_concurrent=1, running_ttl_seconds=1)
+    limiter = RedisRateLimiter(
+        client, "chat", per_minute=100, max_concurrent=1, running_ttl_seconds=1
+    )
 
     async def scenario():
         await limiter.acquire("u1")  # never released: the process "died"

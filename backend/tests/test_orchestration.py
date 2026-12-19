@@ -6,7 +6,9 @@ import json
 from langchain_core.runnables import RunnableLambda
 
 from app.agents import supervisor
+from app.agents.result_budget import TRUNCATION_MARKER, compact_agent_results
 from app.agents.supervisor import SequentialHandoffDecision
+from app.orchestration.supervisor_graph import build_agent_input
 
 
 def _handoff_state(**overrides):
@@ -101,20 +103,13 @@ def test_handoff_prompt_never_sees_raw_errors(monkeypatch):
 
     monkeypatch.setattr(supervisor, "sequential_handoff_chain", RunnableLambda(plan))
 
-    asyncio.run(
-        supervisor.plan_sequential_handoff(
-            _handoff_state(errors={"sales": RAW_ERROR})
-        )
-    )
+    asyncio.run(supervisor.plan_sequential_handoff(_handoff_state(errors={"sales": RAW_ERROR})))
 
     assert "10.0.0.5" not in seen["errors"]
     assert "password authentication" not in seen["errors"]
 
 
 # --- context budget for agent results -------------------------------------
-
-from app.agents.result_budget import TRUNCATION_MARKER, compact_agent_results
-from app.orchestration.supervisor_graph import build_agent_input
 
 
 def test_small_results_pass_through_with_only_the_answer():
@@ -140,8 +135,7 @@ def test_long_answer_is_cut_and_short_ones_are_kept_whole():
     assert compacted["finance"]["answer"] == "Cost 4"
     assert compacted["sales"]["answer"].endswith(TRUNCATION_MARKER)
     total = sum(
-        len(json.dumps(item["answer"], ensure_ascii=False)) - 2
-        for item in compacted.values()
+        len(json.dumps(item["answer"], ensure_ascii=False)) - 2 for item in compacted.values()
     )
     assert total <= 2000
     assert list(compacted) == ["sales", "finance"]
@@ -164,9 +158,7 @@ def test_next_agent_message_stays_within_budget():
 
 
 def test_budget_counts_text_as_it_appears_in_the_prompt():
-    compacted = compact_agent_results(
-        {"sales": {"answer": "₹ 1,200\n" * 2000}}, 1000
-    )
+    compacted = compact_agent_results({"sales": {"answer": "₹ 1,200\n" * 2000}}, 1000)
 
     encoded = json.dumps(compacted["sales"]["answer"], ensure_ascii=False)
     assert len(encoded) - 2 <= 1000

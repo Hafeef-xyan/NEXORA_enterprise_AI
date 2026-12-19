@@ -8,7 +8,7 @@ table records who owns it so users only see their own conversations.
 import asyncio
 import logging
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from datetime import datetime, timezone
 from typing import Any
 
@@ -18,22 +18,21 @@ from sqlalchemy import exists, or_, select
 
 from app.agents.errors import public_agent_error
 from app.agents.supervisor import SYNTHESIS_TAG
+from app.auth.context import UserContext
 from app.auth.rbac import PII_READ
+from app.core.config import settings
+from app.core.logging import current_request_id
+from app.database.connection import SessionLocal
+from app.database.models import AnswerDetails, AuditLog, ChatFeedback, Conversation
+from app.guardrails.grounding import check_figures
+from app.guardrails.injection import injection_signals
+from app.guardrails.output import StreamMasker, mask_sensitive
 from app.orchestration.supervisor_graph import (
     AGENT_TAG_PREFIX,
     CLARIFICATION,
     CONFIRM_SENSITIVE,
 )
-from app.auth.context import UserContext
-from app.core.config import settings
-from app.core.logging import current_request_id
-from app.guardrails.injection import injection_signals
-from app.guardrails.output import StreamMasker, mask_sensitive
-from app.database.connection import SessionLocal
-from app.guardrails.grounding import check_figures
-from app.database.models import AnswerDetails, AuditLog, ChatFeedback, Conversation
 from app.services import audit_service, feedback_service
-
 
 logger = logging.getLogger(__name__)
 
@@ -172,9 +171,7 @@ def _summarize_turn(
     return {
         "conversation_id": conversation_id,
         # The stored answer message: the target for feedback.
-        "message_id": (
-            last.id if isinstance(last, AIMessage) and not pending else None
-        ),
+        "message_id": (last.id if isinstance(last, AIMessage) and not pending else None),
         "answer": (
             pending.get("preview", pending.get("message", ""))
             if pending
@@ -191,9 +188,7 @@ def _summarize_turn(
         # What the paused conversation waits for: the next message on
         # this conversation answers it.
         "interrupt": (
-            {"type": pending["type"], "message": pending.get("message", "")}
-            if pending
-            else None
+            {"type": pending["type"], "message": pending.get("message", "")} if pending else None
         ),
         # Documents behind the knowledge agent's part of the answer.
         "sources": list(knowledge.get("sources") or []),
@@ -244,7 +239,6 @@ def _interrupt_of(snapshot: Any) -> dict[str, Any] | None:
 
 
 class ChatService:
-
     def __init__(self, graph: Any, checkpointer: Any):
         self.graph = graph
         self.checkpointer = checkpointer
@@ -314,17 +308,13 @@ class ChatService:
                 AuditLog.resource == Conversation.id,
                 AuditLog.detail["question"].astext.ilike(pattern, escape="\\"),
             )
-            statement = statement.where(
-                or_(Conversation.title.ilike(pattern, escape="\\"), asked)
-            )
+            statement = statement.where(or_(Conversation.title.ilike(pattern, escape="\\"), asked))
 
         with SessionLocal() as db:
             rows = db.scalars(statement).all()
             return [_summary(row) for row in rows]
 
-    def _rename_sync(
-        self, user: UserContext, conversation_id: str, title: str
-    ) -> dict[str, Any]:
+    def _rename_sync(self, user: UserContext, conversation_id: str, title: str) -> dict[str, Any]:
         with SessionLocal() as db:
             conversation = db.get(Conversation, conversation_id)
             if conversation is None or conversation.user_id != user.user_id:
@@ -370,9 +360,7 @@ class ChatService:
     def _details_sync(self, conversation_id: str) -> dict[str, dict[str, Any]]:
         with SessionLocal() as db:
             rows = db.scalars(
-                select(AnswerDetails).where(
-                    AnswerDetails.conversation_id == conversation_id
-                )
+                select(AnswerDetails).where(AnswerDetails.conversation_id == conversation_id)
             ).all()
 
             return {row.message_id: _detail_values(row) for row in rows}
@@ -409,9 +397,7 @@ class ChatService:
         try:
             await asyncio.to_thread(self._save_details_sync, summary)
         except Exception:
-            logger.exception(
-                "Could not save answer details for %s", summary["conversation_id"]
-            )
+            logger.exception("Could not save answer details for %s", summary["conversation_id"])
 
     async def _remember_pause(self, summary: dict[str, Any]) -> None:
         """Keep how long an answer took before it paused for a
@@ -424,18 +410,12 @@ class ChatService:
 
         interrupt = summary.get("interrupt") or {}
         paused_ms = (
-            summary.get("duration_ms")
-            if interrupt.get("type") == CONFIRM_SENSITIVE
-            else None
+            summary.get("duration_ms") if interrupt.get("type") == CONFIRM_SENSITIVE else None
         )
         try:
-            await asyncio.to_thread(
-                self._set_paused_ms_sync, summary["conversation_id"], paused_ms
-            )
+            await asyncio.to_thread(self._set_paused_ms_sync, summary["conversation_id"], paused_ms)
         except Exception:
-            logger.exception(
-                "Could not record the paused time for %s", summary["conversation_id"]
-            )
+            logger.exception("Could not record the paused time for %s", summary["conversation_id"])
 
     async def _finish_turn(
         self,
@@ -501,9 +481,7 @@ class ChatService:
     async def rename_conversation(
         self, user: UserContext, conversation_id: str, title: str
     ) -> dict[str, Any]:
-        summary = await asyncio.to_thread(
-            self._rename_sync, user, conversation_id, title
-        )
+        summary = await asyncio.to_thread(self._rename_sync, user, conversation_id, title)
         await audit_service.audit_event(
             action="conversation_rename",
             status=audit_service.SUCCESS,
@@ -524,9 +502,7 @@ class ChatService:
         values = snapshot.values or {}
         messages = values.get("messages", [])
         details = await asyncio.to_thread(self._details_sync, conversation_id)
-        feedback = await asyncio.to_thread(
-            self._own_feedback_sync, user, conversation_id
-        )
+        feedback = await asyncio.to_thread(self._own_feedback_sync, user, conversation_id)
         pending = _interrupt_of(snapshot)
 
         result = []
@@ -566,9 +542,7 @@ class ChatService:
                 conversation_id,
                 values,
                 pending,
-                duration_ms=await asyncio.to_thread(
-                    self._paused_ms_sync, conversation_id
-                ),
+                duration_ms=await asyncio.to_thread(self._paused_ms_sync, conversation_id),
             )
             result.append(
                 {
@@ -832,9 +806,7 @@ class ChatService:
                 timeout=settings.CHAT_REQUEST_TIMEOUT_SECONDS,
             )
         except asyncio.TimeoutError as exc:
-            await self._audit_turn(
-                user, conversation_id, message, started, error="timeout"
-            )
+            await self._audit_turn(user, conversation_id, message, started, error="timeout")
             raise ChatTimeoutError(
                 "The request did not finish within "
                 f"{settings.CHAT_REQUEST_TIMEOUT_SECONDS:.0f} seconds."
@@ -852,9 +824,7 @@ class ChatService:
             await asyncio.to_thread(self._touch_sync, conversation_id)
 
         await self._audit_turn(user, conversation_id, message, started, state)
-        return await self._finish_turn(
-            conversation_id, state, started, earlier_ms, contact_choice
-        )
+        return await self._finish_turn(conversation_id, state, started, earlier_ms, contact_choice)
 
     async def chat_stream(
         self,
@@ -862,7 +832,7 @@ class ChatService:
         message: str,
         conversation_id: str | None = None,
         approve: bool | None = None,
-    ) -> AsyncIterator[tuple[str, dict[str, Any]]]:
+    ) -> AsyncGenerator[tuple[str, dict[str, Any]], None]:
         """Run one chat turn and yield (event, data) progress events.
 
         Events, in order:
@@ -948,9 +918,7 @@ class ChatService:
                         yield event
 
             state = (await self.graph.aget_state(config)).values
-            await self._audit_turn(
-                user, conversation_id, message, started, state
-            )
+            await self._audit_turn(user, conversation_id, message, started, state)
             # Recorded before the answer event, so reopening the
             # conversation right away already shows the details.
             summary = await self._finish_turn(
@@ -959,15 +927,16 @@ class ChatService:
             yield "answer", summary
 
         except asyncio.TimeoutError:
-            await self._audit_turn(
-                user, conversation_id, message, started, error="timeout"
+            await self._audit_turn(user, conversation_id, message, started, error="timeout")
+            yield (
+                "error",
+                {
+                    "message": (
+                        "The request did not finish within "
+                        f"{settings.CHAT_REQUEST_TIMEOUT_SECONDS:.0f} seconds."
+                    ),
+                },
             )
-            yield "error", {
-                "message": (
-                    "The request did not finish within "
-                    f"{settings.CHAT_REQUEST_TIMEOUT_SECONDS:.0f} seconds."
-                ),
-            }
         except Exception as exc:
             logger.exception("Chat stream failed")
             await self._audit_turn(
@@ -991,11 +960,14 @@ class ChatService:
             agents = plan.get("agents") or []
 
             if agents:
-                yield "plan", {
-                    "strategy": plan.get("strategy"),
-                    "agents": agents,
-                    "execution_order": plan.get("execution_order") or [],
-                }
+                yield (
+                    "plan",
+                    {
+                        "strategy": plan.get("strategy"),
+                        "agents": agents,
+                        "execution_order": plan.get("execution_order") or [],
+                    },
+                )
 
         elif node in ("run_domain_agent", "run_sequential_agent"):
             errors = update.get("errors") or {}

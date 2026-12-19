@@ -5,7 +5,6 @@ from app.rag.generation.context_formatter import format_context
 
 
 class GenerationPipeline:
-
     def __init__(self, answer_generator: AnswerGenerator):
         self.answer_generator = answer_generator
 

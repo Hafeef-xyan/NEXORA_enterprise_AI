@@ -1,8 +1,8 @@
 name: Backend CI
 
-# Runs on every pull request and on pushes to main. Builds the database
-# from the repo (ERP schema + generator + Alembic) and runs the test
-# suite. Tests marked "slow" (they download ~2 GB of RAG models) and the
+# Runs on every pull request and on pushes to main. Checks code
+# standards (ruff lint + format, mypy), builds the database from the
+# repo (ERP schema + generator + Alembic) and runs the test suite. Tests marked "slow" (they download ~2 GB of RAG models) and the
 # LLM evals (they need Ollama or a Gemini key) are not run here; run
 # them locally before merging changes to RAG or the agents.
 
@@ -19,6 +19,31 @@ permissions:
   contents: read
 
 jobs:
+  # Fast feedback: ruff needs nothing but itself.
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Install ruff (the version pinned in requirements-dev.txt)
+        run: pip install "$(grep '^ruff==' requirements-dev.txt)"
+
+      - name: Lint
+        run: ruff check --output-format=github .
+
+      - name: Format
+        run: ruff format --check .
+
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -78,6 +103,10 @@ jobs:
           pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cpu
           pip install -r requirements-dev.txt -r ../data_generation/requirements.txt
           pip check
+
+      # Needs the installed packages: it checks how the app calls them.
+      - name: Type check
+        run: mypy
 
       - name: Build the database from the repo
         run: |

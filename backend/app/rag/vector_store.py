@@ -17,7 +17,7 @@ import sys
 from functools import lru_cache
 from threading import Thread
 
-from langchain_postgres import Column, PGEngine, PGVectorStore
+from langchain_postgres import Column, ColumnDict, PGEngine, PGVectorStore
 from langchain_postgres.v2.hybrid_search_config import (
     HybridSearchConfig,
     reciprocal_rank_fusion,
@@ -28,7 +28,6 @@ from sqlalchemy import text
 from app.core.config import settings
 from app.database.connection import engine as db_engine
 from app.rag.embeddings import get_embedding_model
-
 
 TABLE_NAME = "nexora_document_chunks"
 VECTOR_SIZE = 1024
@@ -95,9 +94,7 @@ def get_pg_engine() -> PGEngine:
     """Create and reuse the PostgreSQL vector engine."""
     _ensure_pg_engine_selector_loop()
 
-    return PGEngine.from_connection_string(
-        url=settings.DATABASE_URL
-    )
+    return PGEngine.from_connection_string(url=settings.DATABASE_URL)
 
 
 @lru_cache(maxsize=1)
@@ -157,11 +154,11 @@ def initialize_vector_store() -> PGVectorStore:
         get_pg_engine().init_vectorstore_table(
             table_name=TABLE_NAME,
             vector_size=VECTOR_SIZE,
-            metadata_columns=METADATA_COLUMNS,
+            metadata_columns=list[Column | ColumnDict](METADATA_COLUMNS),
             hybrid_search_config=get_hybrid_search_config(),
         )
     else:
-        missing = set(METADATA_COLUMN_NAMES + [TSV_COLUMN]) - columns
+        missing = {*METADATA_COLUMN_NAMES, TSV_COLUMN} - columns
 
         if missing:
             raise VectorStoreSchemaError(
@@ -176,9 +173,7 @@ def initialize_vector_store() -> PGVectorStore:
         vector_store.apply_hybrid_search_index()
 
     if not vector_store.is_valid_index(VECTOR_INDEX_NAME):
-        vector_store.apply_vector_index(
-            HNSWIndex(name=VECTOR_INDEX_NAME)
-        )
+        vector_store.apply_vector_index(HNSWIndex(name=VECTOR_INDEX_NAME))
 
     # Access filter and per-document re-ingestion.
     with db_engine.begin() as conn:

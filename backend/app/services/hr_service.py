@@ -84,8 +84,9 @@ def get_headcount_summary(
 
     with engine.connect() as connection:
         where, params, branch = _branch_filter(connection, scope, branch_name)
-        rows = connection.execute(
-            text(f"""
+        rows = (
+            connection.execute(
+                text(f"""
                 SELECT b.name AS branch_name, d.name AS department_name,
                        COUNT(*) AS employees,
                        AVG(e.salary) AS average_salary,
@@ -96,13 +97,22 @@ def get_headcount_summary(
                 GROUP BY b.name, d.name
                 ORDER BY b.name, d.name
             """),
-            params,
-        ).mappings().all()
-        totals = connection.execute(
-            text(f"SELECT COUNT(*) AS n, AVG(e.salary) AS avg, SUM(e.salary) AS total "
-                 f"{_EMPLOYEE_JOIN} WHERE {where}"),
-            params,
-        ).mappings().one()
+                params,
+            )
+            .mappings()
+            .all()
+        )
+        totals = (
+            connection.execute(
+                text(
+                    f"SELECT COUNT(*) AS n, AVG(e.salary) AS avg, SUM(e.salary) AS total "
+                    f"{_EMPLOYEE_JOIN} WHERE {where}"
+                ),
+                params,
+            )
+            .mappings()
+            .one()
+        )
         covered = coverage(connection, scope) if branch is None else [branch]
 
     by_branch: dict[str, int] = {}
@@ -140,8 +150,9 @@ def get_payroll_summary(
     with engine.connect() as connection:
         where, params, branch = _branch_filter(connection, scope, branch_name)
         params.update({"start": start_date, "end": end_date})
-        rows = connection.execute(
-            text(f"""
+        rows = (
+            connection.execute(
+                text(f"""
                 SELECT b.name AS branch_name,
                        COUNT(p.id) AS payslips,
                        COUNT(DISTINCT p.employee_id) AS employees_paid,
@@ -156,8 +167,11 @@ def get_payroll_summary(
                 GROUP BY b.name
                 ORDER BY b.name
             """),
-            params,
-        ).mappings().all()
+                params,
+            )
+            .mappings()
+            .all()
+        )
         covered = coverage(connection, scope) if branch is None else [branch]
 
     gross = sum(float(row["gross"] or 0) for row in rows)
@@ -199,8 +213,9 @@ def get_attendance_summary(
     with engine.connect() as connection:
         where, params, branch = _branch_filter(connection, scope, branch_name)
         params.update({"start": start_date, "end": end_date, "late": LATE_AFTER})
-        rows = connection.execute(
-            text(f"""
+        rows = (
+            connection.execute(
+                text(f"""
                 SELECT b.name AS branch_name,
                        COUNT(a.id) AS days_recorded,
                        COUNT(DISTINCT a.employee_id) AS employees,
@@ -216,8 +231,11 @@ def get_attendance_summary(
                 GROUP BY b.name
                 ORDER BY b.name
             """),
-            params,
-        ).mappings().all()
+                params,
+            )
+            .mappings()
+            .all()
+        )
         covered = coverage(connection, scope) if branch is None else [branch]
 
     days = sum(int(row["days_recorded"]) for row in rows)
@@ -259,8 +277,9 @@ def get_hiring_summary(
     with engine.connect() as connection:
         where, params, branch = _branch_filter(connection, scope, branch_name)
         params.update({"start": start_date, "end": end_date})
-        rows = connection.execute(
-            text(f"""
+        rows = (
+            connection.execute(
+                text(f"""
                 SELECT TO_CHAR(e.hire_date, 'YYYY-MM') AS month,
                        b.name AS branch_name, d.name AS department_name,
                        COUNT(*) AS hires
@@ -269,16 +288,19 @@ def get_hiring_summary(
                 GROUP BY 1, 2, 3
                 ORDER BY 1, 2, 3
             """),
-            params,
-        ).mappings().all()
+                params,
+            )
+            .mappings()
+            .all()
+        )
         covered = coverage(connection, scope) if branch is None else [branch]
 
     by_month: dict[str, int] = {}
     by_department: dict[str, int] = {}
     for row in rows:
         by_month[row["month"]] = by_month.get(row["month"], 0) + int(row["hires"])
-        by_department[row["department_name"]] = (
-            by_department.get(row["department_name"], 0) + int(row["hires"])
+        by_department[row["department_name"]] = by_department.get(row["department_name"], 0) + int(
+            row["hires"]
         )
     return {
         "start_date": start_date.isoformat(),
@@ -286,7 +308,9 @@ def get_hiring_summary(
         "branches_covered": covered,
         "total_hires": sum(by_month.values()),
         "by_month": [{"month": m, "hires": n} for m, n in by_month.items()],
-        "by_department": [{"department_name": k, "hires": n} for k, n in sorted(by_department.items())],
+        "by_department": [
+            {"department_name": k, "hires": n} for k, n in sorted(by_department.items())
+        ],
     }
 
 
@@ -306,8 +330,9 @@ def get_employee_details(
     with engine.connect() as connection:
         where, params, _ = _branch_filter(connection, scope, None)
         params["name"] = f"%{name.replace('%', '').replace('_', '')}%"
-        matches = connection.execute(
-            text(f"""
+        matches = (
+            connection.execute(
+                text(f"""
                 SELECT e.id, e.first_name, e.last_name, e.hire_date, e.salary,
                        d.name AS department_name, b.name AS branch_name
                 {_EMPLOYEE_JOIN}
@@ -316,8 +341,11 @@ def get_employee_details(
                 ORDER BY e.last_name, e.first_name
                 LIMIT 11
             """),
-            params,
-        ).mappings().all()
+                params,
+            )
+            .mappings()
+            .all()
+        )
 
         if not matches:
             where_text = "" if scope.all_branches else " in the branches you can access"
@@ -337,16 +365,21 @@ def get_employee_details(
             }
 
         employee = matches[0]
-        payslips = connection.execute(
-            text("""
+        payslips = (
+            connection.execute(
+                text("""
                 SELECT period_start, period_end, gross_salary, net_salary
                 FROM payrolls WHERE employee_id = :id
                 ORDER BY period_end DESC LIMIT 3
             """),
-            {"id": employee["id"]},
-        ).mappings().all()
-        attendance = connection.execute(
-            text("""
+                {"id": employee["id"]},
+            )
+            .mappings()
+            .all()
+        )
+        attendance = (
+            connection.execute(
+                text("""
                 SELECT MAX(work_date) AS last_day, COUNT(*) AS days,
                        AVG(EXTRACT(EPOCH FROM (check_out - check_in)) / 3600) AS avg_hours
                 FROM attendance
@@ -354,8 +387,11 @@ def get_employee_details(
                   AND work_date > (SELECT MAX(work_date) FROM attendance WHERE employee_id = :id)
                                   - INTERVAL '30 days'
             """),
-            {"id": employee["id"]},
-        ).mappings().one()
+                {"id": employee["id"]},
+            )
+            .mappings()
+            .one()
+        )
 
     return {
         "name": f"{employee['first_name']} {employee['last_name']}",

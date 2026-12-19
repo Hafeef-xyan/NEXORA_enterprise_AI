@@ -23,7 +23,6 @@ from app.agents.state import AgentState
 from app.services import audit_service
 from app.services.rag_service import RAGService
 
-
 KNOWLEDGE_DOMAIN = "knowledge"
 
 

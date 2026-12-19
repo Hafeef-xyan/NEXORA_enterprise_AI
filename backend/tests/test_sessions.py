@@ -68,17 +68,13 @@ def client(monkeypatch):
 
 
 def login(client):
-    response = client.post(
-        f"{AUTH}/login", data={"username": USERNAME, "password": PASSWORD}
-    )
+    response = client.post(f"{AUTH}/login", data={"username": USERNAME, "password": PASSWORD})
     assert response.status_code == 200
     return response.json()
 
 
 def me(client, access_token):
-    return client.get(
-        f"{AUTH}/me", headers={"Authorization": f"Bearer {access_token}"}
-    )
+    return client.get(f"{AUTH}/me", headers={"Authorization": f"Bearer {access_token}"})
 
 
 def test_login_returns_short_access_and_refresh_token(client, account):
@@ -114,9 +110,7 @@ def test_refresh_from_cookie(client, account):
 
 def test_reused_refresh_token_ends_the_session(client, account):
     first = login(client)
-    second = client.post(
-        f"{AUTH}/refresh", json={"refresh_token": first["refresh_token"]}
-    ).json()
+    second = client.post(f"{AUTH}/refresh", json={"refresh_token": first["refresh_token"]}).json()
 
     # The old token again: a copy is in someone else's hands.
     replay = client.post(f"{AUTH}/refresh", json={"refresh_token": first["refresh_token"]})
@@ -125,9 +119,7 @@ def test_reused_refresh_token_ends_the_session(client, account):
     # Both the attacker's and the real user's tokens are now dead.
     assert me(client, second["access_token"]).status_code == 401
     assert (
-        client.post(
-            f"{AUTH}/refresh", json={"refresh_token": second["refresh_token"]}
-        ).status_code
+        client.post(f"{AUTH}/refresh", json={"refresh_token": second["refresh_token"]}).status_code
         == 401
     )
 
@@ -140,9 +132,7 @@ def test_logout_ends_access_and_refresh_immediately(client, account):
 
     assert me(client, tokens["access_token"]).status_code == 401
     assert (
-        client.post(
-            f"{AUTH}/refresh", json={"refresh_token": tokens["refresh_token"]}
-        ).status_code
+        client.post(f"{AUTH}/refresh", json={"refresh_token": tokens["refresh_token"]}).status_code
         == 401
     )
 
@@ -172,9 +162,7 @@ def test_password_change_ends_sessions(client, account):
 
     assert response.status_code == 204
     assert (
-        client.post(
-            f"{AUTH}/refresh", json={"refresh_token": tokens["refresh_token"]}
-        ).status_code
+        client.post(f"{AUTH}/refresh", json={"refresh_token": tokens["refresh_token"]}).status_code
         == 401
     )
 

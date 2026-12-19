@@ -46,7 +46,6 @@ def _unique_sources(sources: list[dict]) -> list[dict]:
 
 
 class RAGService:
-
     def __init__(self, top_k: int = 5):
         self.retrieval_pipeline = RetrievalPipeline(top_k=top_k)
         self.generation_pipeline = GenerationPipeline(

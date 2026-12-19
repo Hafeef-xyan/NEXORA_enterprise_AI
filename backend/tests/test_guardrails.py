@@ -13,6 +13,7 @@ WITH_PII = ["sales:read", PII_READ]
 
 # --- masking ----------------------------------------------------------------
 
+
 @pytest.mark.parametrize(
     "text",
     [
@@ -115,7 +116,9 @@ def test_numbers_from_the_question_and_formatting_are_accepted():
 
 
 def test_page_references_in_any_style_are_not_claims():
-    answer = "Costs are not reimbursed.\n\nSource: Remote_Work_Policy.pdf (Page: 1), Section No. 4.2"
+    answer = (
+        "Costs are not reimbursed.\n\nSource: Remote_Work_Policy.pdf (Page: 1), Section No. 4.2"
+    )
     assert check_grounding(answer, ["Costs are not reimbursed."]).grounded
 
 
@@ -129,6 +132,7 @@ def test_misread_amount_is_flagged():
 
 
 # --- injection flags --------------------------------------------------------
+
 
 @pytest.mark.parametrize(
     "text",

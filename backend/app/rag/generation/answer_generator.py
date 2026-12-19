@@ -5,10 +5,7 @@ from langchain_core.runnables import Runnable, RunnableConfig
 
 from app.rag.generation.prompt import ANSWER_PROMPT
 
-
-NO_CONTEXT_ANSWER = (
-    "I couldn't find this in the company documents you have access to."
-)
+NO_CONTEXT_ANSWER = "I couldn't find this in the company documents you have access to."
 
 # Tags that wrap untrusted text in the prompt. Removed from documents
 # and questions so they cannot close a section early.
@@ -20,15 +17,10 @@ def _strip_tags(value: str) -> str:
 
 
 class AnswerGenerator:
-
     def __init__(self, llm: Runnable):
         self.llm = llm
 
-        self.chain = (
-            ANSWER_PROMPT
-            | self.llm
-            | StrOutputParser()
-        )
+        self.chain = ANSWER_PROMPT | self.llm | StrOutputParser()
 
     def _inputs(self, question: str, context: str) -> dict:
         return {

@@ -1,0 +1,92 @@
+# Tool settings for the NEXORA backend. The app is not packaged: this
+# file only configures the linters, the formatter and the type checker.
+#
+#   ruff format .          # format
+#   ruff check .           # lint (add --fix for the safe fixes)
+#   mypy                   # type check (files and options below)
+#
+# pytest keeps its own settings in pytest.ini.
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100
+extend-exclude = ["evaluation/datasets"]
+
+[tool.ruff.lint]
+select = [
+  "E", "W",   # pycodestyle
+  "F",        # pyflakes: unused names, undefined names
+  "I",        # import order
+  "N",        # naming
+  "UP",       # modern syntax for the target Python
+  "B",        # likely bugs
+  "C4",       # comprehensions
+  "SIM",      # simpler equivalents
+  "PIE",      # unnecessary code
+  "RET",      # return statements
+  "S",        # security (bandit)
+  "DTZ",      # naive datetimes
+  "ASYNC",    # blocking calls in async code
+  "LOG",      # logging misuse
+  "T20",      # print() left in app code
+  "PT",       # pytest style
+  "RUF",      # ruff's own checks
+]
+ignore = [
+  "E501",     # line length: the formatter decides; long strings and URLs stay whole
+]
+
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI declares dependencies and parameters as calls in defaults.
+extend-immutable-calls = [
+  "fastapi.Depends",
+  "fastapi.File",
+  "fastapi.Form",
+  "fastapi.Query",
+  "fastapi.Security",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests assert, use fixed throwaway passwords, build SQL from fixed
+# table names, and check several refusals with one broad raises().
+"tests/**" = ["S101", "S105", "S106", "S608", "PT011"]
+# Command-line tools and evaluations report to the terminal.
+"app/cli/**" = ["T20"]
+"app/rag/evaluation/**" = ["T20"]
+"app/agents/routing_evaluator.py" = ["T20"]
+"app/rag/ingestion/preview.py" = ["T20"]
+# These build SQL from fixed fragments (column lists, WHERE clauses
+# made of placeholders, the chunk table's constant name); every value
+# is a bound parameter. Reviewed when this rule was turned on.
+"app/services/*_service.py" = ["S608"]
+"app/api/routes/health.py" = ["S608"]
+"app/rag/vector_store.py" = ["S608"]
+"app/rag/ingestion/pipeline.py" = ["S608", "T20"]
+"app/rag/retrieval/retriever.py" = ["S608"]
+"app/rag/evaluation/rag_evaluator.py" = ["S608", "T20"]
+"app/mcp/scope.py" = ["S608"]
+"app/auth/branch_access.py" = ["S608"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app"]
+
+[tool.ruff.format]
+docstring-code-format = true
+line-ending = "lf"
+
+[tool.mypy]
+python_version = "3.10"
+files = ["app"]
+# Gradual: every module is checked, function bodies without annotations
+# included. Raise strictness module by module with [[tool.mypy.overrides]].
+check_untyped_defs = true
+no_implicit_optional = true
+strict_equality = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+warn_unreachable = true
+show_error_codes = true
+pretty = true
+# Libraries without type information (no stubs published).
+ignore_missing_imports = true
+plugins = ["pydantic.mypy"]

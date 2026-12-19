@@ -14,7 +14,6 @@ from app.agents.domain_agent import _tool_call_stop_reason
 from app.agents.mcp_tools import _make_args_schema, is_wildcard
 from app.core.config import settings
 
-
 SCHEMA = {
     "type": "object",
     "properties": {
@@ -37,20 +36,22 @@ def test_real_values_are_not_wildcards(value):
 
 
 def test_a_wildcard_in_an_optional_argument_means_no_filter():
-    Args = _make_args_schema("get_branch_revenue", SCHEMA)
+    args_model = _make_args_schema("get_branch_revenue", SCHEMA)
 
-    args = Args.model_validate({"start_date": "2017-01-01", "branch_name": "*", "limit": "all"})
+    args = args_model.model_validate(
+        {"start_date": "2017-01-01", "branch_name": "*", "limit": "all"}
+    )
 
     assert args.branch_name is None
     assert args.limit == 10
 
 
 def test_a_required_argument_keeps_its_value():
-    Args = _make_args_schema("get_branch_revenue", SCHEMA)
+    args_model = _make_args_schema("get_branch_revenue", SCHEMA)
 
-    assert Args.model_validate({"start_date": "*"}).start_date == "*"
+    assert args_model.model_validate({"start_date": "*"}).start_date == "*"
     with pytest.raises(ValidationError):
-        Args.model_validate({"branch_name": "Kochi"})
+        args_model.model_validate({"branch_name": "Kochi"})
 
 
 @pytest.mark.anyio
@@ -120,7 +121,10 @@ def test_a_tool_that_failed_twice_is_not_called_again_with_any_arguments():
         AIMessage(content="", tool_calls=[call("3", "get_branch_revenue", branch_name="C")]),
     ]
     reason = _tool_call_stop_reason(messages)
-    assert reason == f"get_branch_revenue already failed {settings.AGENT_MAX_FAILURES_PER_TOOL} times in this task"
+    assert (
+        reason
+        == f"get_branch_revenue already failed {settings.AGENT_MAX_FAILURES_PER_TOOL} times in this task"
+    )
 
 
 def test_other_tools_stay_available_after_one_fails_twice():

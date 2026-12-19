@@ -1518,5 +1518,3 @@ ALTER TABLE ONLY public.warehouses
 --
 -- PostgreSQL database dump complete
 --
-
-

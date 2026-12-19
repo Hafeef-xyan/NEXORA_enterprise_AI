@@ -19,7 +19,13 @@ from typing import Any
 from sqlalchemy import text, update
 
 from app.auth import links
-from app.auth.branch_access import LEVEL_LABELS, ACCESS_LEVELS, AccessProfile, branch_refs, resolve_access
+from app.auth.branch_access import (
+    ACCESS_LEVELS,
+    LEVEL_LABELS,
+    AccessProfile,
+    branch_refs,
+    resolve_access,
+)
 from app.auth.context import UserContext
 from app.database.connection import SessionLocal
 from app.database.models import AuthSession, UserAccess, UserCredential
@@ -138,7 +144,9 @@ def list_people(
 
     now = datetime.now(timezone.utc)
     with SessionLocal() as db:
-        rows = db.execute(text(_PEOPLE + " WHERE " + " AND ".join(where) + " ORDER BY u.username"), params).all()
+        rows = db.execute(
+            text(_PEOPLE + " WHERE " + " AND ".join(where) + " ORDER BY u.username"), params
+        ).all()
         people = [_person(db, row, now) for row in rows]
 
     if status:
@@ -161,7 +169,10 @@ def regions() -> tuple[list[dict[str, Any]], list[tuple[int, str]]]:
     """(regions with their branch ids, every branch), for the access editor."""
 
     with SessionLocal() as db:
-        branches = [(int(r.id), r.name) for r in db.execute(text("SELECT id, name FROM branches ORDER BY id"))]
+        branches = [
+            (int(r.id), r.name)
+            for r in db.execute(text("SELECT id, name FROM branches ORDER BY id"))
+        ]
         rows = db.execute(
             text(
                 "SELECT r.id, r.name, coalesce(array_agg(rb.branch_id ORDER BY rb.branch_id)"
@@ -170,7 +181,9 @@ def regions() -> tuple[list[dict[str, Any]], list[tuple[int, str]]]:
                 " GROUP BY r.id, r.name ORDER BY r.name"
             )
         ).all()
-    return [{"id": int(r.id), "name": r.name, "branch_ids": list(r.branch_ids)} for r in rows], branches
+    return [
+        {"id": int(r.id), "name": r.name, "branch_ids": list(r.branch_ids)} for r in rows
+    ], branches
 
 
 # --- Actions ----------------------------------------------------------------
@@ -178,10 +191,14 @@ def regions() -> tuple[list[dict[str, Any]], list[tuple[int, str]]]:
 
 def _not_self(user_id: int, actor: UserContext, what: str) -> None:
     if str(user_id) == str(actor.user_id):
-        raise links.AccountStateError(f"You can't {what} your own account. Ask another administrator.")
+        raise links.AccountStateError(
+            f"You can't {what} your own account. Ask another administrator."
+        )
 
 
-def _audit(action: str, actor: UserContext, person: Person, ip_address: str | None, **detail: Any) -> None:
+def _audit(
+    action: str, actor: UserContext, person: Person, ip_address: str | None, **detail: Any
+) -> None:
     audit_service.record_event(
         action=action,
         status=audit_service.SUCCESS,
@@ -208,7 +225,9 @@ def _credential(db: Any, user_id: int) -> UserCredential:
     return credential
 
 
-def set_active(user_id: int, active: bool, actor: UserContext, ip_address: str | None = None) -> Person:
+def set_active(
+    user_id: int, active: bool, actor: UserContext, ip_address: str | None = None
+) -> Person:
     """Disable (ends sessions, cancels open links) or enable sign-in."""
 
     if not active:
@@ -286,5 +305,7 @@ def reset_access(user_id: int, actor: UserContext) -> Person:
 
     _not_self(user_id, actor, "change the access of")
     person = get_person(user_id)
-    access_service.reset_access(person.username, changed_by=int(actor.user_id), source="admin", actor=actor)
+    access_service.reset_access(
+        person.username, changed_by=int(actor.user_id), source="admin", actor=actor
+    )
     return get_person(user_id)

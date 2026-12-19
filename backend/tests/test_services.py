@@ -8,32 +8,33 @@ to the stock summary).
 """
 
 from datetime import date
+from functools import partial
+from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import text
 
-from functools import partial
-from types import SimpleNamespace
-
 from app.auth.branch_access import BranchScope
 from app.database.connection import engine
-from app.services import (
-    finance_service as _finance,
-    inventory_service as _inventory,
-    operations_service as _operations,
-    sales_service as _sales,
-)
+from app.services import finance_service as _finance
+from app.services import inventory_service as _inventory
+from app.services import operations_service as _operations
+from app.services import sales_service as _sales
 
 
 def _unscoped(module):
     """The service with every branch in scope: these tests check the
     numbers themselves (branch scoping: test_branch_access.py)."""
 
-    return SimpleNamespace(**{
-        name: partial(fn, scope=BranchScope.all())
-        for name, fn in vars(module).items()
-        if callable(fn) and not name.startswith("_") and getattr(fn, "__module__", None) == module.__name__
-    })
+    return SimpleNamespace(
+        **{
+            name: partial(fn, scope=BranchScope.all())
+            for name, fn in vars(module).items()
+            if callable(fn)
+            and not name.startswith("_")
+            and getattr(fn, "__module__", None) == module.__name__
+        }
+    )
 
 
 finance_service = _unscoped(_finance)
@@ -58,6 +59,7 @@ def approx(value):
 
 
 # --- Sales -------------------------------------------------------------------
+
 
 def test_sales_summary_matches_sql():
     expected = scalar_row(
@@ -133,7 +135,9 @@ def test_order_details_include_items():
     "call",
     [
         lambda: sales_service.get_branch_revenue(JAN_END, JAN_START, branch_id=1),
-        lambda: sales_service.get_branch_revenue(JAN_START, JAN_END, branch_id=1, branch_name="Kochi"),
+        lambda: sales_service.get_branch_revenue(
+            JAN_START, JAN_END, branch_id=1, branch_name="Kochi"
+        ),
         lambda: sales_service.get_branch_revenue(JAN_START, JAN_END, branch_name="Atlantis"),
         lambda: sales_service.get_sales_summary(start_date=JAN_START),
     ],
@@ -144,6 +148,7 @@ def test_sales_input_validation(call):
 
 
 # --- Finance -----------------------------------------------------------------
+
 
 def test_invoice_summary_matches_sql():
     expected = scalar_row(
@@ -176,9 +181,7 @@ def test_bill_summary_matches_sql():
 
     assert summary["bill_count"] == expected["bills"]
     assert summary["total_billed"] == approx(expected["total"])
-    assert summary["outstanding_amount"] == approx(
-        summary["total_billed"] - summary["total_paid"]
-    )
+    assert summary["outstanding_amount"] == approx(summary["total_billed"] - summary["total_paid"])
 
 
 def test_payment_summary_is_consistent():
@@ -212,6 +215,7 @@ def test_finance_rejects_reversed_dates():
 
 
 # --- Inventory ---------------------------------------------------------------
+
 
 def test_warehouse_stock_adds_up_to_summary():
     summary = inventory_service.get_inventory_summary()
@@ -255,6 +259,7 @@ def test_movement_summary_matches_sql():
 
 
 # --- Operations --------------------------------------------------------------
+
 
 def test_procurement_summary_matches_sql():
     expected = scalar_row(

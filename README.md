@@ -170,7 +170,7 @@ PostgreSQL with the pgvector extension.
 ```sh
 python -m venv ../env
 ..\env\Scripts\Activate.ps1                         # macOS/Linux: source ../env/bin/activate
-pip install -r requirements.txt
+pip install -r requirements-dev.txt                 # the app, tests and code checks
 cp .env.example .env                               # then set DATABASE_URL
 alembic upgrade head
 uvicorn app.main:app --reload                      # http://localhost:8000/docs
@@ -200,6 +200,20 @@ use another Python. CI fails if the types fall behind.
 pytest                    # all tests; those marked db need the seeded database
 pytest -m "not slow"      # without the tests that load the search models
 ```
+
+**Code standards.** The backend is linted and formatted with ruff and
+type-checked with mypy (settings in `backend/pyproject.toml`); CI fails
+on any finding. From `backend/`, with `requirements-dev.txt` installed:
+
+```sh
+ruff check --fix .        # lint
+ruff format .             # format
+mypy                      # type check
+```
+
+Git hooks run the same checks for you: `pre-commit install` once, from
+the repository root. Ruff and file hygiene run on each commit, mypy on
+each push (with the backend's virtual environment active).
 
 **Frontend**, from `frontend/`:
 

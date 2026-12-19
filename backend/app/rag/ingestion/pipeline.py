@@ -39,7 +39,6 @@ from app.rag.vector_store import (
     initialize_vector_store,
 )
 
-
 logger = logging.getLogger(__name__)
 
 BATCH_SIZE = 16
@@ -89,10 +88,7 @@ def _delete_documents(source_paths: list[str]) -> None:
 
     with db_engine.begin() as conn:
         conn.execute(
-            text(
-                f'DELETE FROM "public"."{TABLE_NAME}" '
-                "WHERE source_path = ANY(:paths)"
-            ),
+            text(f'DELETE FROM "public"."{TABLE_NAME}" WHERE source_path = ANY(:paths)'),
             {"paths": source_paths},
         )
 
@@ -112,7 +108,7 @@ def _store_document(vector_store, pdf_path, document_hash: str) -> int:
     _delete_documents([source_path])
 
     for start in range(0, len(chunks), BATCH_SIZE):
-        batch = chunks[start:start + BATCH_SIZE]
+        batch = chunks[start : start + BATCH_SIZE]
         vector_store.add_documents(
             documents=batch,
             ids=[chunk.metadata["chunk_id"] for chunk in batch],
@@ -180,9 +176,7 @@ def run_ingestion_pipeline(rebuild: bool = False) -> IngestionResult:
             continue
 
         result.total_chunks_written += written
-        (result.updated if source_path in stored else result.added).append(
-            source_path
-        )
+        (result.updated if source_path in stored else result.added).append(source_path)
         print(f"Stored {source_path} ({written} chunks)", flush=True)
 
     current = {relative_source_path(path) for path in pdf_files}

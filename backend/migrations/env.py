@@ -14,10 +14,10 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import create_engine, pool
 
+import app.database.models  # noqa: F401  (registers the models on Base)
 from app.core.config import settings
 from app.database.connection import Base
 from app.database.migrations import include_object
-import app.database.models  # noqa: F401  (registers the models on Base)
 
 config = context.config
 

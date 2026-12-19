@@ -50,6 +50,7 @@ def latest_read() -> dict:
 
 # --- Every read is audited --------------------------------------------------
 
+
 @pytest.mark.db
 def test_successful_read_is_audited(admin_client, cleanup_test_rows):
     response = admin_client.get("/api/v1/data/sales_orders?limit=2&columns=id,status")
@@ -118,6 +119,7 @@ def test_long_table_name_is_audited_shortened(admin_client, cleanup_test_rows):
 
 # --- Internal tables stay hidden --------------------------------------------
 
+
 @pytest.mark.db
 def test_alembic_version_is_hidden(admin_client, cleanup_test_rows):
     assert "alembic_version" in tables
@@ -132,6 +134,7 @@ def test_alembic_version_is_hidden(admin_client, cleanup_test_rows):
 
 
 # --- The audit log's admin filters are indexed ------------------------------
+
 
 @pytest.mark.db
 @pytest.mark.parametrize(

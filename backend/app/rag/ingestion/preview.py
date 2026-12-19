@@ -1,6 +1,6 @@
 """Preview how one PDF is chunked, without touching the database.
 
-    python -m app.rag.ingestion.test nexora_internal/hr/Leave_Policy.pdf
+python -m app.rag.ingestion.preview nexora_internal/hr/Leave_Policy.pdf
 """
 
 import sys
@@ -15,7 +15,9 @@ def main() -> None:
 
     for chunk in chunk_document(pages, metadata):
         meta = chunk.metadata
-        print(f"--- chunk {meta['chunk_index']} | page {meta['page_number']} | {len(chunk.page_content)} chars")
+        print(
+            f"--- chunk {meta['chunk_index']} | page {meta['page_number']} | {len(chunk.page_content)} chars"
+        )
         print(chunk.page_content)
         print()
 

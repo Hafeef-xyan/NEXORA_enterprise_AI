@@ -3,7 +3,6 @@ the SSO seam. Real database, temporary ERP users; email is captured.
 """
 
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta, timezone
 from urllib.parse import urlsplit
 
 import pytest
@@ -34,7 +33,12 @@ async def no_runtime(app):
 
 
 def _cleanup(conn) -> None:
-    ids = [row.id for row in conn.execute(text("SELECT id FROM users WHERE username LIKE :p"), {"p": f"{PREFIX}%"})]
+    ids = [
+        row.id
+        for row in conn.execute(
+            text("SELECT id FROM users WHERE username LIKE :p"), {"p": f"{PREFIX}%"}
+        )
+    ]
     for table in (
         "app_auth_links",
         "app_user_identities",
@@ -45,7 +49,9 @@ def _cleanup(conn) -> None:
     ):
         conn.execute(text(f"DELETE FROM {table} WHERE user_id = ANY(:ids)"), {"ids": ids})
     conn.execute(
-        text("DELETE FROM app_audit_log WHERE username LIKE :p OR resource LIKE :r OR user_id = ANY(:ids)"),
+        text(
+            "DELETE FROM app_audit_log WHERE username LIKE :p OR resource LIKE :r OR user_id = ANY(:ids)"
+        ),
         {"p": f"{PREFIX}%", "r": f"user:{PREFIX}%", "ids": [str(i) for i in ids]},
     )
     conn.execute(text("DELETE FROM users WHERE id = ANY(:ids)"), {"ids": ids})
@@ -57,7 +63,9 @@ def people():
 
     with engine.begin() as conn:
         _cleanup(conn)
-        department = conn.execute(text("SELECT id FROM departments ORDER BY id LIMIT 1")).scalar_one()
+        department = conn.execute(
+            text("SELECT id FROM departments ORDER BY id LIMIT 1")
+        ).scalar_one()
         ids = {}
         for username, role in ((ADMIN, "admin"), (MEMBER, "sales"), (NEWCOMER, "fin")):
             ids[username] = conn.execute(
@@ -132,7 +140,8 @@ def test_reset_link_is_single_use_hashed_and_in_the_fragment(client, people, out
         stored = conn.execute(
             text("SELECT token_hash FROM app_auth_links WHERE user_id = :i"), {"i": people[MEMBER]}
         ).scalar_one()
-    assert stored == security.hash_refresh_token(token) and token not in stored
+    assert stored == security.hash_refresh_token(token)
+    assert token not in stored
 
     inspected = client.post(f"{AUTH}/password-link", json={"token": token})
     assert inspected.status_code == 200
@@ -140,13 +149,17 @@ def test_reset_link_is_single_use_hashed_and_in_the_fragment(client, people, out
     assert inspected.json()["username"] == MEMBER
 
     session = bearer(client, MEMBER)
-    used = client.post(f"{AUTH}/password-link/use", json={"token": token, "new_password": NEW_PASSWORD})
+    used = client.post(
+        f"{AUTH}/password-link/use", json={"token": token, "new_password": NEW_PASSWORD}
+    )
     assert used.status_code == 204
 
     assert client.get(f"{AUTH}/me", headers=session).status_code == 401  # sessions ended
     assert login(client, MEMBER).status_code == 401
     assert login(client, MEMBER, NEW_PASSWORD).status_code == 200
-    again = client.post(f"{AUTH}/password-link/use", json={"token": token, "new_password": PASSWORD + "x"})
+    again = client.post(
+        f"{AUTH}/password-link/use", json={"token": token, "new_password": PASSWORD + "x"}
+    )
     assert again.status_code == 410
     assert client.post(f"{AUTH}/password-link", json={"token": token}).status_code == 410
 
@@ -156,10 +169,14 @@ def test_reset_link_expires(client, people, outbox):
     token = token_from(outbox[0])
     with engine.begin() as conn:
         conn.execute(
-            text("UPDATE app_auth_links SET expires_at = now() - interval '1 second' WHERE user_id = :i"),
+            text(
+                "UPDATE app_auth_links SET expires_at = now() - interval '1 second' WHERE user_id = :i"
+            ),
             {"i": people[MEMBER]},
         )
-    response = client.post(f"{AUTH}/password-link/use", json={"token": token, "new_password": NEW_PASSWORD})
+    response = client.post(
+        f"{AUTH}/password-link/use", json={"token": token, "new_password": NEW_PASSWORD}
+    )
     assert response.status_code == 410
     assert response.json()["error"]["message"] == links.LINK_UNUSABLE
 
@@ -209,7 +226,9 @@ def test_a_disabled_account_cannot_use_an_earlier_link(client, people, outbox):
     token = token_from(outbox[0])
     service.set_active(MEMBER, False)
 
-    response = client.post(f"{AUTH}/password-link/use", json={"token": token, "new_password": NEW_PASSWORD})
+    response = client.post(
+        f"{AUTH}/password-link/use", json={"token": token, "new_password": NEW_PASSWORD}
+    )
     assert response.status_code == 410
 
 
@@ -229,13 +248,19 @@ def test_an_invitation_sets_up_the_account(client, people, outbox):
     sent = client.post(f"{USERS}/{newcomer}/invite", headers=admin)
     assert sent.status_code == 200, sent.text
     assert outbox[0].to == f"{NEWCOMER}@example.test"
-    assert ADMIN in outbox[0].text and NEWCOMER in outbox[0].text
+    assert ADMIN in outbox[0].text
+    assert NEWCOMER in outbox[0].text
     assert "/welcome#token=" in outbox[0].text
     assert client.get(f"{USERS}/{newcomer}", headers=admin).json()["status"] == "invited"
 
     token = token_from(outbox[0])
     assert client.post(f"{AUTH}/password-link", json={"token": token}).json()["purpose"] == "invite"
-    assert client.post(f"{AUTH}/password-link/use", json={"token": token, "new_password": NEW_PASSWORD}).status_code == 204
+    assert (
+        client.post(
+            f"{AUTH}/password-link/use", json={"token": token, "new_password": NEW_PASSWORD}
+        ).status_code
+        == 204
+    )
 
     assert login(client, NEWCOMER, NEW_PASSWORD).status_code == 200
     assert client.get(f"{USERS}/{newcomer}", headers=admin).json()["status"] == "active"
@@ -301,18 +326,23 @@ def test_disable_ends_sessions_and_sign_in(client, people):
     member_session = bearer(client, MEMBER)
 
     disabled = client.post(f"{USERS}/{people[MEMBER]}/disable", headers=admin)
-    assert disabled.status_code == 200 and disabled.json()["status"] == "disabled"
+    assert disabled.status_code == 200
+    assert disabled.json()["status"] == "disabled"
     assert client.get(f"{AUTH}/me", headers=member_session).status_code == 401
     assert login(client, MEMBER).status_code == 401
 
-    assert client.post(f"{USERS}/{people[MEMBER]}/enable", headers=admin).json()["status"] == "active"
+    assert (
+        client.post(f"{USERS}/{people[MEMBER]}/enable", headers=admin).json()["status"] == "active"
+    )
     assert login(client, MEMBER).status_code == 200
 
 
 def test_admins_cannot_disable_or_rescope_themselves(client, people):
     admin = bearer(client)
     assert client.post(f"{USERS}/{people[ADMIN]}/disable", headers=admin).status_code == 409
-    response = client.post(f"{USERS}/{people[ADMIN]}/access", json={"level": "employee"}, headers=admin)
+    response = client.post(
+        f"{USERS}/{people[ADMIN]}/access", json={"level": "employee"}, headers=admin
+    )
     assert response.status_code == 409
 
 
@@ -322,7 +352,9 @@ def test_unlock_clears_a_lock(client, people):
         login(client, MEMBER, "wrong-password-123")
     assert client.get(f"{USERS}/{people[MEMBER]}", headers=admin).json()["status"] == "locked"
 
-    assert client.post(f"{USERS}/{people[MEMBER]}/unlock", headers=admin).json()["status"] == "active"
+    assert (
+        client.post(f"{USERS}/{people[MEMBER]}/unlock", headers=admin).json()["status"] == "active"
+    )
     assert login(client, MEMBER).status_code == 200
 
 
@@ -351,7 +383,9 @@ def test_set_access_changes_what_the_person_sees(client, people):
     me = client.get(f"{AUTH}/me", headers=bearer(client, MEMBER)).json()
     assert me["access"]["region"] == "Kerala"
 
-    bad = client.post(f"{USERS}/{people[MEMBER]}/access", json={"level": "regional_manager"}, headers=admin)
+    bad = client.post(
+        f"{USERS}/{people[MEMBER]}/access", json={"level": "regional_manager"}, headers=admin
+    )
     assert bad.status_code == 400
     two = client.post(
         f"{USERS}/{people[MEMBER]}/access",
@@ -361,7 +395,8 @@ def test_set_access_changes_what_the_person_sees(client, people):
     assert two.status_code == 400
 
     reset = client.delete(f"{USERS}/{people[MEMBER]}/access", headers=admin).json()
-    assert reset["access"]["is_default"] is True and reset["access"]["level"] == "employee"
+    assert reset["access"]["is_default"] is True
+    assert reset["access"]["level"] == "employee"
 
 
 def test_admin_actions_are_audited_with_the_admin(client, people, outbox):
@@ -377,7 +412,10 @@ def test_admin_actions_are_audited_with_the_admin(client, people, outbox):
             ),
             {"r": f"user:{PREFIX}%"},
         ).all()
-    assert [(r.action, r.username) for r in rows] == [("invite_sent", ADMIN), ("account_disabled", ADMIN)]
+    assert [(r.action, r.username) for r in rows] == [
+        ("invite_sent", ADMIN),
+        ("account_disabled", ADMIN),
+    ]
 
 
 # --- Room for SSO --------------------------------------------------------------
@@ -385,14 +423,17 @@ def test_admin_actions_are_audited_with_the_admin(client, people, outbox):
 
 def test_an_unlinked_identity_cannot_sign_in(people):
     with pytest.raises(identity.IdentityNotLinked):
-        identity.sign_in(identity.ExternalIdentity("entra", f"{PREFIX}subject", f"{MEMBER}@example.test", True))
+        identity.sign_in(
+            identity.ExternalIdentity("entra", f"{PREFIX}subject", f"{MEMBER}@example.test", True)
+        )
 
 
 def test_a_linked_identity_signs_in_like_a_password(people):
     found = identity.ExternalIdentity("entra", f"{PREFIX}subject", f"{MEMBER}@example.test", True)
 
     result = identity.sign_in(found, auto_link=True)
-    assert result.user.username == MEMBER and result.access_token
+    assert result.user.username == MEMBER
+    assert result.access_token
     # Linked now: works without auto-linking.
     assert identity.sign_in(found).user.username == MEMBER
 
@@ -425,9 +466,15 @@ def test_an_account_without_a_password_refuses_password_sign_in(client, people):
 
 
 def test_the_email_reads_well():
-    message = email_service.invite_email("a@example.test", "asha.k.1", "http://x/welcome#token=t", 72, "nikhil.nair.7")
+    message = email_service.invite_email(
+        "a@example.test", "asha.k.1", "http://x/welcome#token=t", 72, "nikhil.nair.7"
+    )
     assert message.subject == "You're invited to NEXORA"
-    assert "nikhil.nair.7 invited you" in message.text and "asha.k.1" in message.text
+    assert "nikhil.nair.7 invited you" in message.text
+    assert "asha.k.1" in message.text
     assert "http://x/welcome#token=t" in message.html
-    reset = email_service.password_reset_email("a@example.test", "asha.k.1", "http://x/r#token=t", 30)
-    assert "30 minutes" in reset.text and "ignore this email" in reset.text
+    reset = email_service.password_reset_email(
+        "a@example.test", "asha.k.1", "http://x/r#token=t", 30
+    )
+    assert "30 minutes" in reset.text
+    assert "ignore this email" in reset.text

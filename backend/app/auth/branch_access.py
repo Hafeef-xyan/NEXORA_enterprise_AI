@@ -128,7 +128,9 @@ class BranchScope:
 
         raise ValueError("missing or malformed branch scope")
 
-    def sql_filter(self, column: str, param: str = "scope_branch_ids") -> tuple[str, dict[str, Any]]:
+    def sql_filter(
+        self, column: str, param: str = "scope_branch_ids"
+    ) -> tuple[str, dict[str, Any]]:
         """A SQL condition limiting `column` to this scope, with its params.
 
         Every branch: "TRUE". No branch: "FALSE", so nothing leaks.
@@ -166,13 +168,9 @@ _ACCESS_ROW = text(
     """
 )
 
-_ASSIGNED_BRANCHES = text(
-    "SELECT branch_id FROM app_user_branches WHERE user_id = :user_id"
-)
+_ASSIGNED_BRANCHES = text("SELECT branch_id FROM app_user_branches WHERE user_id = :user_id")
 
-_REGION_BRANCHES = text(
-    "SELECT branch_id FROM app_region_branches WHERE region_id = :region_id"
-)
+_REGION_BRANCHES = text("SELECT branch_id FROM app_region_branches WHERE region_id = :region_id")
 
 
 def resolve_access(
@@ -254,14 +252,18 @@ def coverage(db: Any, scope: BranchScope) -> str | list[str]:
     return "all branches" if scope.all_branches else branch_names(db, scope)
 
 
-def ensure_branch_allowed(db: Any, scope: BranchScope, branch_id: int, branch_name: str | None = None) -> None:
+def ensure_branch_allowed(
+    db: Any, scope: BranchScope, branch_id: int, branch_name: str | None = None
+) -> None:
     """Refuse a named branch outside the scope, saying what is allowed."""
 
     if scope.allows(branch_id):
         return
 
     allowed = branch_names(db, scope)
-    real_name = db.execute(text("SELECT name FROM branches WHERE id = :id"), {"id": branch_id}).scalar()
+    real_name = db.execute(
+        text("SELECT name FROM branches WHERE id = :id"), {"id": branch_id}
+    ).scalar()
     who = real_name or branch_name or f"branch {branch_id}"
     if not allowed:
         raise BranchAccessError(

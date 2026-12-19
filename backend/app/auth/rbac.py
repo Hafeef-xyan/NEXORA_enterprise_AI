@@ -63,17 +63,13 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
     # IT administrators run the platform.
     "admin": ALL_PERMISSIONS,
     # Sales: their own numbers, stock to answer customers, contacts.
-    "sales": frozenset(
-        {SALES_READ, INVENTORY_READ, KNOWLEDGE_READ, PII_READ}
-    ),
+    "sales": frozenset({SALES_READ, INVENTORY_READ, KNOWLEDGE_READ, PII_READ}),
     # Finance: the books, and sales figures for revenue.
     "fin": frozenset({FINANCE_READ, SALES_READ, KNOWLEDGE_READ}),
     # Warehouse operations: production, procurement and stock.
     "ops": frozenset({OPERATIONS_READ, INVENTORY_READ, KNOWLEDGE_READ}),
     # Procurement: purchase orders, vendor contacts and stock.
-    "buyer": frozenset(
-        {OPERATIONS_READ, INVENTORY_READ, KNOWLEDGE_READ, PII_READ}
-    ),
+    "buyer": frozenset({OPERATIONS_READ, INVENTORY_READ, KNOWLEDGE_READ, PII_READ}),
     # Customer service: order lookups and customer contacts.
     "cs": frozenset({SALES_READ, KNOWLEDGE_READ, PII_READ}),
     # HR: their people data (salaries included) and company documents.

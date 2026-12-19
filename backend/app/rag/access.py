@@ -32,7 +32,6 @@ from app.auth.rbac import (
     SALES_READ,
 )
 
-
 INTERNAL = "internal"
 DEPARTMENT = "department"
 RESTRICTED = "restricted"

@@ -25,7 +25,6 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
-
 MANIFEST_NAME = "manifest.json"
 STATE_NAME = ".nexora-library.json"
 MANIFEST_VERSION = 1
@@ -65,8 +64,10 @@ def _check_entry(name: str, digest: object) -> None:
         or pure.suffix.lower() != ".pdf"
     ):
         raise LibraryError(f"Manifest entry {name!r} must be a relative path to a .pdf file.")
-    if not isinstance(digest, str) or len(digest) != 64 or not all(
-        char in "0123456789abcdef" for char in digest
+    if (
+        not isinstance(digest, str)
+        or len(digest) != 64
+        or not all(char in "0123456789abcdef" for char in digest)
     ):
         raise LibraryError(f"Manifest entry {name!r} needs a lowercase SHA-256 hex digest.")
 
@@ -108,7 +109,7 @@ def read_manifest(folder: Path) -> dict[str, str]:
     except (OSError, ValueError) as error:
         raise LibraryError(f"{path} isn't valid JSON: {error}") from error
     if not isinstance(data, dict) or data.get("version") != MANIFEST_VERSION:
-        raise LibraryError(f"{path} must have \"version\": {MANIFEST_VERSION}.")
+        raise LibraryError(f'{path} must have "version": {MANIFEST_VERSION}.')
     documents = data.get("documents")
     if not isinstance(documents, dict) or not documents:
         raise LibraryError(f"{path} lists no documents.")
@@ -168,7 +169,9 @@ def read_state(library: Path) -> dict:
     try:
         state = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:
-        raise LibraryError(f"{path} is damaged ({error}). Sync with replace to rebuild it.") from error
+        raise LibraryError(
+            f"{path} is damaged ({error}). Sync with replace to rebuild it."
+        ) from error
     state.setdefault("documents", {})
     return state
 
@@ -191,7 +194,10 @@ def sync(source: Path, library: Path, *, replace: bool = False) -> SyncResult:
         problems = [f"missing: {name}" for name in check.missing] + [
             f"doesn't match its fingerprint: {name}" for name in check.mismatched
         ]
-        raise LibraryError("The source failed its manifest check, so nothing was copied:\n  " + "\n  ".join(problems))
+        raise LibraryError(
+            "The source failed its manifest check, so nothing was copied:\n  "
+            + "\n  ".join(problems)
+        )
 
     expected = read_manifest(source)
     library.mkdir(parents=True, exist_ok=True)

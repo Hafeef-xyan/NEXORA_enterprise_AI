@@ -37,12 +37,10 @@ class DocumentReranker:
         if not documents:
             return []
 
-        scores = self.model.predict(
-            [(query, document.page_content) for document in documents]
-        )
+        scores = self.model.predict([(query, document.page_content) for document in documents])
 
         ranked = sorted(
-            zip(documents, scores),
+            zip(documents, scores, strict=True),
             key=lambda item: float(item[1]),
             reverse=True,
         )

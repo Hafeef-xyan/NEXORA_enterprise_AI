@@ -32,15 +32,24 @@ pytestmark = [pytest.mark.db, pytest.mark.anyio]
 def anyio_backend():
     return "asyncio"
 
+
 TOKENS = {
     "admin-token": UserContext(
         "901", "admin", permissions_for_role("admin"), "mcp-admin", branch_scope=BranchScope.all()
     ),
-    "fin-token": UserContext("902", "fin", permissions_for_role("fin"), "mcp-fin", branch_scope=BranchScope.all()),
-    "hr-token": UserContext("903", "hr", permissions_for_role("hr"), "mcp-hr", branch_scope=BranchScope.all()),
+    "fin-token": UserContext(
+        "902", "fin", permissions_for_role("fin"), "mcp-fin", branch_scope=BranchScope.all()
+    ),
+    "hr-token": UserContext(
+        "903", "hr", permissions_for_role("hr"), "mcp-hr", branch_scope=BranchScope.all()
+    ),
     # A Kochi-only admin (branch 1), for the branch scope checks.
     "kochi-token": UserContext(
-        "904", "admin", permissions_for_role("admin"), "mcp-kochi", branch_scope=BranchScope.only([1])
+        "904",
+        "admin",
+        permissions_for_role("admin"),
+        "mcp-kochi",
+        branch_scope=BranchScope.only([1]),
     ),
 }
 
@@ -78,7 +87,13 @@ def audit(monkeypatch):
         audit_service,
         "record_event",
         lambda action, status, user=None, resource=None, detail=None, **_: events.append(
-            {"action": action, "status": status, "user": user, "resource": resource, "detail": detail}
+            {
+                "action": action,
+                "status": status,
+                "user": user,
+                "resource": resource,
+                "detail": detail,
+            }
         ),
     )
     return events
@@ -87,9 +102,11 @@ def audit(monkeypatch):
 @asynccontextmanager
 async def connect(server_url, token):
     headers = {"Authorization": f"Bearer {token}"} if token else {}
-    async with httpx2.AsyncClient(headers=headers, timeout=60) as http:
-        async with Client(streamable_http_client(f"{server_url}/mcp", http_client=http)) as client:
-            yield client
+    async with (
+        httpx2.AsyncClient(headers=headers, timeout=60) as http,
+        Client(streamable_http_client(f"{server_url}/mcp", http_client=http)) as client,
+    ):
+        yield client
 
 
 def first_order_id() -> int:
@@ -99,8 +116,10 @@ def first_order_id() -> int:
 
     with engine.connect() as conn:
         return conn.execute(
-            text("SELECT o.id FROM sales_orders o JOIN customers c ON c.id = o.customer_id "
-                 "WHERE c.email IS NOT NULL ORDER BY o.id LIMIT 1")
+            text(
+                "SELECT o.id FROM sales_orders o JOIN customers c ON c.id = o.customer_id "
+                "WHERE c.email IS NOT NULL ORDER BY o.id LIMIT 1"
+            )
         ).scalar_one()
 
 
@@ -181,14 +200,16 @@ async def test_hr_reads_payroll_in_its_branch_scope(server_url, audit):
         kochi = await client.call_tool(
             "get_payroll_summary", {"start_date": "2017-01-01", "end_date": "2017-01-31"}
         )
-        mumbai = await client.call_tool(
-            "get_headcount_summary", {"branch_name": "Mumbai"}
-        )
+        mumbai = await client.call_tool("get_headcount_summary", {"branch_name": "Mumbai"})
 
-    assert not everyone.is_error and not kochi.is_error
+    assert not everyone.is_error
+    assert not kochi.is_error
     assert kochi.structured_content["branches_covered"] == ["Kochi Main Branch"]
-    assert 0 < kochi.structured_content["payslip_count"] < everyone.structured_content["payslip_count"]
-    assert mumbai.is_error and "Mumbai Branch" in mumbai.content[0].text
+    assert (
+        0 < kochi.structured_content["payslip_count"] < everyone.structured_content["payslip_count"]
+    )
+    assert mumbai.is_error
+    assert "Mumbai Branch" in mumbai.content[0].text
 
 
 async def test_invalid_arguments_are_tool_errors(server_url, audit):
@@ -208,7 +229,8 @@ async def test_document_search_returns_passages_with_sources(server_url, audit):
 
     assert not result.is_error
     passages = result.structured_content["result"]
-    assert passages and all(p["document"] and p["text"] for p in passages)
+    assert passages
+    assert all(p["document"] and p["text"] for p in passages)
     assert audit[-1]["action"] == "document_search"
     assert audit[-1]["status"] == audit_service.SUCCESS
 
@@ -223,8 +245,12 @@ async def test_branch_scope_from_the_token_limits_tools(server_url, audit):
     from app.database.connection import engine
 
     with engine.connect() as conn:
-        mumbai_order = conn.execute(text("SELECT min(id) FROM sales_orders WHERE branch_id = 6")).scalar_one()
-        kochi_order = conn.execute(text("SELECT min(id) FROM sales_orders WHERE branch_id = 1")).scalar_one()
+        mumbai_order = conn.execute(
+            text("SELECT min(id) FROM sales_orders WHERE branch_id = 6")
+        ).scalar_one()
+        kochi_order = conn.execute(
+            text("SELECT min(id) FROM sales_orders WHERE branch_id = 1")
+        ).scalar_one()
 
     async with connect(server_url, "kochi-token") as client:
         denied = await client.call_tool("get_order_details", {"order_id": mumbai_order})

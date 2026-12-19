@@ -1,18 +1,17 @@
-
 import logging
 import os
 import sys
 from contextlib import AsyncExitStack
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from mcp import Client, StdioServerParameters
-
+from mcp_types import RequestParamsMeta
 
 logger = logging.getLogger(__name__)
 _BACKEND_ROOT = str(Path(__file__).resolve().parents[2])
 
-    
+
 class MCPClient:
     """
     Manages the connection between NEXORA backend
@@ -48,9 +47,7 @@ class MCPClient:
         self._exit_stack = AsyncExitStack()
 
         try:
-            self._client = await self._exit_stack.enter_async_context(
-                Client(self.server_params)
-            )
+            self._client = await self._exit_stack.enter_async_context(Client(self.server_params))
 
             logger.info("Connected to NEXORA MCP server")
 
@@ -83,10 +80,7 @@ class MCPClient:
         """
 
         if self._client is None:
-            raise RuntimeError(
-                "MCP client is not connected. "
-                "Call connect() first."
-            )
+            raise RuntimeError("MCP client is not connected. Call connect() first.")
 
         return self._client
 
@@ -121,7 +115,8 @@ class MCPClient:
         result = await client.call_tool(
             tool_name,
             arguments or {},
-            meta=meta,
+            # The SDK's type lists only its own keys; ours add the scope.
+            meta=cast(RequestParamsMeta | None, meta),
         )
 
         if result.is_error:
@@ -143,4 +138,3 @@ class MCPClient:
         traceback,
     ):
         await self.disconnect()
-

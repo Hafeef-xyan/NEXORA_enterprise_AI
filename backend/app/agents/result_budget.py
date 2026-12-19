@@ -9,7 +9,8 @@ agent results gets them through compact_agent_results first.
 """
 
 import json
-from typing import Any, Mapping
+from collections.abc import Mapping
+from typing import Any
 
 TRUNCATION_MARKER = "\n[... answer shortened to fit the context window]"
 

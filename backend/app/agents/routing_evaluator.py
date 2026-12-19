@@ -28,7 +28,6 @@ from langchain_core.messages import AIMessage, HumanMessage
 
 from app.auth.rbac import ALL_PERMISSIONS
 
-
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 DEFAULT_DATASET = BACKEND_DIR / "evaluation" / "datasets" / "routing_eval.json"
 
@@ -59,7 +58,7 @@ def _outcome(result: dict, failure_text: str) -> tuple[str, list[str], str, list
 async def evaluate(dataset: Path) -> dict:
     from app.agents.supervisor import ROUTING_FAILURE_RESPONSE, route_request
 
-    items = json.loads(dataset.read_text(encoding="utf-8"))
+    items = json.loads(await asyncio.to_thread(dataset.read_text, encoding="utf-8"))
     results = []
 
     for item in items:
@@ -98,7 +97,10 @@ async def evaluate(dataset: Path) -> dict:
         results.append(result)
         flag = "ok  " if correct else "MISS"
         extra = "" if result.get("strategy_correct", True) else f" (strategy {strategy})"
-        print(f"{flag} {item['id']:5} expected {result['expected']} got {result['got']}{extra}", flush=True)
+        print(
+            f"{flag} {item['id']:5} expected {result['expected']} got {result['got']}{extra}",
+            flush=True,
+        )
 
     return {"summary": _summarize(results), "results": results}
 

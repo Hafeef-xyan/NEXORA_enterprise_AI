@@ -9,7 +9,6 @@ itself and are created and changed by Alembic migrations
 
 import uuid
 from datetime import datetime, timezone
-
 from typing import Any
 
 from sqlalchemy import (
@@ -215,9 +214,7 @@ class AuthSession(Base):
     ip_address: Mapped[str | None] = mapped_column(String(64), nullable=True)
     user_agent: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
-    __table_args__ = (
-        Index("ix_app_auth_sessions_user", "user_id"),
-    )
+    __table_args__ = (Index("ix_app_auth_sessions_user", "user_id"),)
 
 
 class RefreshToken(Base):
@@ -250,9 +247,7 @@ class RefreshToken(Base):
         nullable=True,
     )
 
-    __table_args__ = (
-        Index("ix_app_refresh_tokens_session", "session_id"),
-    )
+    __table_args__ = (Index("ix_app_refresh_tokens_session", "session_id"),)
 
 
 class ChatFeedback(Base):
@@ -332,9 +327,7 @@ class AnswerDetails(Base):
         default=_utcnow,
     )
 
-    __table_args__ = (
-        Index("ix_app_answer_details_conversation", "conversation_id"),
-    )
+    __table_args__ = (Index("ix_app_answer_details_conversation", "conversation_id"),)
 
 
 class Region(Base):

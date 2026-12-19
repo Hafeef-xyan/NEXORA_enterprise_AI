@@ -32,13 +32,14 @@ def admin_client():
 
 # --- Filter values take the column's type ------------------------------------
 
+
 @pytest.mark.parametrize(
     ("column", "value", "expected"),
     [
         (Column("id", Integer), "5", 5),
         (Column("id", Integer), 5.0, 5),
         (Column("order_date", Date), "2016-08-25", date(2016, 8, 25)),
-        (Column("created_at", DateTime), "2016-08-25T10:30:00", datetime(2016, 8, 25, 10, 30)),
+        (Column("created_at", DateTime), "2016-08-25T10:30:00", datetime(2016, 8, 25, 10, 30)),  # noqa: DTZ001 (naive column)
         (Column("total_amount", Numeric), 11794, Decimal("11794")),
         (Column("active", Boolean), "true", True),
         (Column("status", String), 5, "5"),
@@ -96,6 +97,7 @@ def test_data_filters_match_dates_and_numbers_sent_as_text(admin_client, cleanup
 
 
 # --- A chat turn's audit trail ------------------------------------------------
+
 
 @pytest.mark.db
 def test_audit_filters_by_request_and_resource(admin_client, cleanup_test_rows):

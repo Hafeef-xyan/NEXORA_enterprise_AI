@@ -1,9 +1,12 @@
 from typing import Any
 
-from mcp.server.mcpserver import MCPServer
-
 from app.mcp.scope import current_scope
-from app.mcp.tools.common import handle_tool_validation, parse_date, validate_date_range
+from app.mcp.tools.common import (
+    ToolRegistrar,
+    handle_tool_validation,
+    parse_date,
+    validate_date_range,
+)
 from app.services import hr_service
 
 
@@ -13,7 +16,7 @@ def _branch(branch_name: str | None) -> str | None:
     return branch_name.strip() if branch_name else None
 
 
-def register_hr_tools(mcp: MCPServer) -> None:
+def register_hr_tools(mcp: ToolRegistrar) -> None:
 
     @mcp.tool()
     @handle_tool_validation

@@ -61,10 +61,7 @@ def _list_accounts() -> None:
         state = "active" if row.is_active else "disabled"
         if row.locked_until:
             state += f", locked until {row.locked_until:%Y-%m-%d %H:%M}"
-        print(
-            f"{row.username:28} {row.role:8} {state:30} "
-            f"last login: {row.last_login_at or '-'}"
-        )
+        print(f"{row.username:28} {row.role:8} {state:30} last login: {row.last_login_at or '-'}")
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -37,7 +37,7 @@ def get(user, params=Q1):
 
 
 @pytest.mark.parametrize(
-    "role, expected",
+    ("role", "expected"),
     [
         ("admin", {"sales", "finance", "operations", "inventory", "hr"}),
         ("sales", {"sales", "inventory"}),
@@ -65,7 +65,8 @@ def test_a_role_with_no_data_area_is_refused():
             .where(AuditLog.username == user.username, AuditLog.action == "access_denied")
             .order_by(AuditLog.id.desc())
         ).first()
-    assert row is not None and "insights" in row.resource
+    assert row is not None
+    assert "insights" in row.resource
 
 
 def test_figures_match_the_agents_tools_in_the_users_branches():
@@ -77,12 +78,17 @@ def test_figures_match_the_agents_tools_in_the_users_branches():
     assert body["sales"]["total_revenue"] == pytest.approx(sales["total_revenue"])
     assert body["sales"]["order_count"] == sales["order_count"]
     assert [b["branch_name"] for b in body["sales"]["by_branch"]] == ["Kochi Main Branch"]
-    assert sum(m["revenue"] for m in body["sales"]["by_month"]) == pytest.approx(sales["total_revenue"])
+    assert sum(m["revenue"] for m in body["sales"]["by_month"]) == pytest.approx(
+        sales["total_revenue"]
+    )
     assert [m["month"] for m in body["sales"]["by_month"]] == ["2017-01", "2017-02", "2017-03"]
 
     payroll = hr_service.get_payroll_summary(start, end, scope=KOCHI)
     assert body["hr"]["payroll_gross"] == pytest.approx(payroll["total_gross_salary"])
-    assert body["hr"]["employee_count"] == hr_service.get_headcount_summary(scope=KOCHI)["employee_count"]
+    assert (
+        body["hr"]["employee_count"]
+        == hr_service.get_headcount_summary(scope=KOCHI)["employee_count"]
+    )
 
 
 def test_a_smaller_scope_sees_smaller_totals():
@@ -90,7 +96,11 @@ def test_a_smaller_scope_sees_smaller_totals():
     kochi = get(make_user("admin", branch_scope=KOCHI)).json()
     nothing = get(make_user("admin", branch_scope=BranchScope.none())).json()
 
-    for section, key in [("sales", "total_revenue"), ("finance", "total_invoiced"), ("hr", "employee_count")]:
+    for section, key in [
+        ("sales", "total_revenue"),
+        ("finance", "total_invoiced"),
+        ("hr", "employee_count"),
+    ]:
         assert 0 < kochi[section][key] < everyone[section][key]
         assert nothing[section][key] == 0
     assert everyone["branches_covered"] == "all branches"
@@ -98,9 +108,12 @@ def test_a_smaller_scope_sees_smaller_totals():
 
 
 @pytest.mark.parametrize(
-    "params, message",
+    ("params", "message"),
     [
-        ({"start_date": "2017-03-01", "end_date": "2017-01-01"}, "start_date cannot be after end_date"),
+        (
+            {"start_date": "2017-03-01", "end_date": "2017-01-01"},
+            "start_date cannot be after end_date",
+        ),
         ({"start_date": "2016-01-01", "end_date": "2018-06-30"}, "at most 24 months"),
     ],
 )
@@ -117,7 +130,9 @@ def test_each_view_is_audited_with_its_sections_and_scope():
     with SessionLocal() as db:
         row = db.scalars(
             select(AuditLog)
-            .where(AuditLog.username == f"{TEST_USER_PREFIX}sales", AuditLog.action == "insights_view")
+            .where(
+                AuditLog.username == f"{TEST_USER_PREFIX}sales", AuditLog.action == "insights_view"
+            )
             .order_by(AuditLog.id.desc())
         ).first()
     assert row.detail["sections"] == ["sales", "inventory"]

@@ -6,23 +6,26 @@ Create Date: 2026-12-17
 
 Nullable: older answers, and answers nothing was checked for, have none.
 """
-from typing import Sequence, Union
 
-from alembic import op
+from collections.abc import Sequence
+
 import sqlalchemy as sa
+from alembic import op
 from sqlalchemy.dialects import postgresql
 
-
 # revision identifiers, used by Alembic.
-revision: str = '0010'
-down_revision: Union[str, Sequence[str], None] = '0009'
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+revision: str = "0010"
+down_revision: str | Sequence[str] | None = "0009"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    op.add_column('app_answer_details', sa.Column('grounding', postgresql.JSONB(astext_type=sa.Text()), nullable=True))
+    op.add_column(
+        "app_answer_details",
+        sa.Column("grounding", postgresql.JSONB(astext_type=sa.Text()), nullable=True),
+    )
 
 
 def downgrade() -> None:
-    op.drop_column('app_answer_details', 'grounding')
+    op.drop_column("app_answer_details", "grounding")

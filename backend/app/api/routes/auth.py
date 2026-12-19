@@ -9,22 +9,21 @@ from app.api.schemas.auth import (
     ChangePasswordRequest,
     ForgotPasswordRequest,
     ForgotPasswordResponse,
+    LogoutAllResponse,
     PasswordLink,
     PasswordLinkRequest,
-    UsePasswordLinkRequest,
-    LogoutAllResponse,
     RefreshRequest,
     TokenResponse,
+    UsePasswordLinkRequest,
     UserProfile,
 )
 from app.auth import links, service
 from app.auth.branch_access import LEVEL_LABELS, REGIONAL_MANAGER, branch_refs, region_name
 from app.auth.context import UserContext
+from app.auth.throttle import login_throttle, reset_account_throttle, reset_ip_throttle
 from app.core.config import settings
 from app.database.connection import SessionLocal
-from app.auth.throttle import login_throttle, reset_account_throttle, reset_ip_throttle
 from app.services import audit_service
-
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
 
@@ -70,7 +69,9 @@ def _profile(user: UserContext) -> UserProfile:
     scope = user.branch_scope
     with SessionLocal() as db:
         branches = branch_refs(db, scope)
-        region = region_name(db, int(user.user_id)) if user.access_level == REGIONAL_MANAGER else None
+        region = (
+            region_name(db, int(user.user_id)) if user.access_level == REGIONAL_MANAGER else None
+        )
         home = (
             db.execute(
                 text("SELECT id, name FROM branches WHERE id = :id"), {"id": user.branch_id}
@@ -144,12 +145,12 @@ def login(
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
                 detail=TOO_MANY_ATTEMPTS,
-            )
+            ) from exc
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=INVALID_LOGIN,
             headers={"WWW-Authenticate": "Bearer"},
-        )
+        ) from exc
 
     return _token_response(result, response)
 
@@ -180,7 +181,7 @@ def refresh(
             status_code=401,
             detail=INVALID_REFRESH,
             headers={"set-cookie": response.headers.get("set-cookie", "")},
-        )
+        ) from None
 
     return _token_response(result, response)
 
@@ -237,17 +238,17 @@ def change_password(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="The current password is incorrect.",
-        )
+        ) from None
     except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(exc),
-        )
+        ) from exc
 
     return Response(status_code=204)
 
 
-FORGOT_PASSWORD_REPLY = (
+RESET_REQUEST_REPLY = (
     "If that email belongs to a NEXORA account, a link to reset the password is on its way. "
     "It works once, for {minutes} minutes."
 )
@@ -267,7 +268,7 @@ def forgot_password(body: ForgotPasswordRequest, request: Request, background: B
     ip_address = client_ip(request)
     email = body.email.strip().lower()
     reply = ForgotPasswordResponse(
-        detail=FORGOT_PASSWORD_REPLY.format(minutes=settings.PASSWORD_RESET_EXPIRE_MINUTES)
+        detail=RESET_REQUEST_REPLY.format(minutes=settings.PASSWORD_RESET_EXPIRE_MINUTES)
     )
 
     if reset_ip_throttle.retry_after(ip_address) or reset_account_throttle.retry_after(email):
@@ -297,7 +298,7 @@ def inspect_password_link(body: PasswordLinkRequest):
     try:
         info = links.inspect(body.token)
     except links.LinkError as exc:
-        raise HTTPException(status_code=status.HTTP_410_GONE, detail=str(exc))
+        raise HTTPException(status_code=status.HTTP_410_GONE, detail=str(exc)) from exc
     return PasswordLink(
         purpose=info.purpose,
         username=info.username,
@@ -322,7 +323,7 @@ def use_password_link(body: UsePasswordLinkRequest, request: Request):
     try:
         links.use(body.token, body.new_password, ip_address=client_ip(request))
     except links.LinkError as exc:
-        raise HTTPException(status_code=status.HTTP_410_GONE, detail=str(exc))
+        raise HTTPException(status_code=status.HTTP_410_GONE, detail=str(exc)) from exc
     except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     return Response(status_code=204)

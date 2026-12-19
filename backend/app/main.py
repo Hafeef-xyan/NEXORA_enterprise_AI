@@ -13,7 +13,6 @@ from app.core.config import settings
 from app.core.logging import setup_logging
 from app.core.tracing import configure_tracing
 
-
 logger = logging.getLogger(__name__)
 
 API_PREFIX = "/api/v1"
@@ -124,7 +123,17 @@ def create_app(lifespan: Lifespan = runtime_lifespan) -> FastAPI:
         expose_headers=["X-Request-ID", "Retry-After"],
     )
 
-    for router in (health.router, auth.router, chat.router, rag.router, data.router, admin.router, users.router, documents.router, insights.router):
+    for router in (
+        health.router,
+        auth.router,
+        chat.router,
+        rag.router,
+        data.router,
+        admin.router,
+        users.router,
+        documents.router,
+        insights.router,
+    ):
         app.include_router(router, prefix=API_PREFIX)
 
     @app.get("/", include_in_schema=False)

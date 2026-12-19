@@ -1,6 +1,5 @@
 from langchain_core.prompts import ChatPromptTemplate
 
-
 # Rules only. The documents and the question go in the human message
 # as tagged data, so text inside a document cannot pose as a rule.
 SYSTEM_PROMPT = """

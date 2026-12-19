@@ -15,7 +15,6 @@ from fastapi.responses import JSONResponse
 from app.api.errors import error_body
 from app.core.logging import request_id_var
 
-
 logger = logging.getLogger("nexora.access")
 
 REQUEST_ID_HEADER = b"x-request-id"

@@ -9,7 +9,10 @@ from fastapi.testclient import TestClient
 from app.api.deps import get_current_user
 from app.api.rate_limit import RateLimiter, RateLimitExceeded
 from app.api.routes import health
+from app.auth import service as auth_service
+from app.auth.throttle import FailedLoginThrottle, login_throttle
 from app.main import API_PREFIX, create_app
+from app.services import audit_service
 from tests.conftest import make_user
 
 
@@ -114,7 +117,7 @@ def test_readiness_reports_each_component(client, monkeypatch):
     async def down():
         raise RuntimeError("models not installed: qwen3:8b")
 
-    monkeypatch.setattr(health, "_check_database", lambda: {})
+    monkeypatch.setattr(health, "_check_database", dict)
     monkeypatch.setattr(health, "_check_pgvector", lambda: {"chunks": 1})
     monkeypatch.setattr(health, "_check_ollama", down)
     monkeypatch.setattr(health, "_check_mcp", lambda request: ok())
@@ -154,6 +157,7 @@ def test_raw_data_requires_data_permission(client, cleanup_test_rows):
 
 # --- Rate limiter unit tests -------------------------------------------------
 
+
 def test_rate_limiter_window_and_concurrency():
     async def scenario():
         limiter = RateLimiter(per_minute=2, max_concurrent=1)
@@ -192,10 +196,6 @@ def test_rate_limiter_window_expires():
 
 
 # --- Failed-login throttle per IP ---------------------------------------------
-
-from app.auth import service as auth_service
-from app.auth.throttle import FailedLoginThrottle, login_throttle
-from app.services import audit_service
 
 
 def test_login_throttle_counts_failures_per_ip():

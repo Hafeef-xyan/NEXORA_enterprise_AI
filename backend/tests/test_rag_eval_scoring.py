@@ -32,5 +32,8 @@ def test_rupee_glyph_restored_before_amounts_only():
 
 def test_judge_reference_text():
     assert "not contain" in reference_for({"query": "q", "answerable": False})
-    assert reference_for({"query": "q", "must_include": [["18"], ["30"]]}) == "The answer must state: 18; 30"
+    assert (
+        reference_for({"query": "q", "must_include": [["18"], ["30"]]})
+        == "The answer must state: 18; 30"
+    )
     assert reference_for({"query": "q", "reference": "Exactly this."}) == "Exactly this."

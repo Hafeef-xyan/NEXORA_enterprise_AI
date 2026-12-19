@@ -1,4 +1,3 @@
-
 from datetime import date
 from typing import Any
 
@@ -74,16 +73,12 @@ def get_procurement_summary(
     with engine.connect() as connection:
         if branch_id is not None:
             ensure_branch_allowed(connection, scope, branch_id)
-        result = connection.execute(
-            query, params
-        ).mappings().one()
+        result = connection.execute(query, params).mappings().one()
         covered = coverage(connection, scope) if branch_id is None else None
 
     return {
         "purchase_order_count": int(result["purchase_order_count"]),
-        "total_procurement_value": float(
-            result["total_procurement_value"]
-        ),
+        "total_procurement_value": float(result["total_procurement_value"]),
         "average_order_value": float(result["average_order_value"]),
         "branch_id": branch_id,
         "branches_covered": covered,
@@ -136,20 +131,26 @@ def get_purchase_order_details(
     """)
 
     with engine.connect() as connection:
-        order = connection.execute(
-            order_query,
-            {"purchase_order_id": purchase_order_id},
-        ).mappings().one_or_none()
+        order = (
+            connection.execute(
+                order_query,
+                {"purchase_order_id": purchase_order_id},
+            )
+            .mappings()
+            .one_or_none()
+        )
 
         if order is None or not scope.allows(order["branch_id"]):
-            raise ValueError(
-                not_found_message("Purchase order", purchase_order_id, scope)
-            )
+            raise ValueError(not_found_message("Purchase order", purchase_order_id, scope))
 
-        item_rows = connection.execute(
-            items_query,
-            {"purchase_order_id": purchase_order_id},
-        ).mappings().all()
+        item_rows = (
+            connection.execute(
+                items_query,
+                {"purchase_order_id": purchase_order_id},
+            )
+            .mappings()
+            .all()
+        )
 
     items = [
         {
@@ -233,18 +234,14 @@ def get_vendor_procurement_summary(
     with engine.connect() as connection:
         if branch_id is not None:
             ensure_branch_allowed(connection, scope, branch_id)
-        rows = connection.execute(
-            query, params
-        ).mappings().all()
+        rows = connection.execute(query, params).mappings().all()
 
     return [
         {
             "vendor_id": row["vendor_id"],
             "vendor_name": row["vendor_name"],
             "purchase_order_count": int(row["purchase_order_count"]),
-            "total_procurement_value": float(
-                row["total_procurement_value"]
-            ),
+            "total_procurement_value": float(row["total_procurement_value"]),
             "average_order_value": float(row["average_order_value"]),
             "branch_count": int(row["branch_count"]),
         }
@@ -310,25 +307,15 @@ def get_production_summary(
     with engine.connect() as connection:
         if warehouse_id is not None:
             ensure_warehouse_allowed(connection, scope, warehouse_id)
-        summary = connection.execute(
-            query, params
-        ).mappings().one()
+        summary = connection.execute(query, params).mappings().one()
         covered = coverage(connection, scope) if warehouse_id is None else None
 
-        status_rows = connection.execute(
-            status_query, params
-        ).mappings().all()
+        status_rows = connection.execute(status_query, params).mappings().all()
 
     return {
-        "production_order_count": int(
-            summary["production_order_count"]
-        ),
-        "total_planned_quantity": float(
-            summary["total_planned_quantity"]
-        ),
-        "average_order_quantity": float(
-            summary["average_order_quantity"]
-        ),
+        "production_order_count": int(summary["production_order_count"]),
+        "total_planned_quantity": float(summary["total_planned_quantity"]),
+        "average_order_quantity": float(summary["average_order_quantity"]),
         "status_breakdown": [
             {
                 "status": row["status"],
@@ -393,20 +380,26 @@ def get_production_order_details(
     """)
 
     with engine.connect() as connection:
-        order = connection.execute(
-            order_query,
-            {"production_order_id": production_order_id},
-        ).mappings().one_or_none()
+        order = (
+            connection.execute(
+                order_query,
+                {"production_order_id": production_order_id},
+            )
+            .mappings()
+            .one_or_none()
+        )
 
         if order is None or not scope.allows(order["branch_id"]):
-            raise ValueError(
-                not_found_message("Production order", production_order_id, scope)
-            )
+            raise ValueError(not_found_message("Production order", production_order_id, scope))
 
-        routing_rows = connection.execute(
-            routing_query,
-            {"production_order_id": production_order_id},
-        ).mappings().all()
+        routing_rows = (
+            connection.execute(
+                routing_query,
+                {"production_order_id": production_order_id},
+            )
+            .mappings()
+            .all()
+        )
 
     routing = [
         {

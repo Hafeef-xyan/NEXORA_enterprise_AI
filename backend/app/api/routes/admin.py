@@ -11,7 +11,6 @@ from app.api.schemas.usage import UsageSummary
 from app.auth.rbac import AUDIT_READ
 from app.services import audit_service, feedback_service, usage_service
 
-
 router = APIRouter(prefix="/admin", tags=["Admin"])
 
 # The audit log and ratings hold every user's questions and answers,
@@ -84,9 +83,7 @@ def list_feedback(
     the eval datasets.
     """
 
-    return feedback_service.list_feedback(
-        rating=rating, since=since, limit=limit, offset=offset
-    )
+    return feedback_service.list_feedback(rating=rating, since=since, limit=limit, offset=offset)
 
 
 @router.get(

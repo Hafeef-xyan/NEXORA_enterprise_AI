@@ -40,16 +40,13 @@ from app.core.config import settings
 from app.guardrails.grounding import check_figures
 from app.llm.factory import get_llm
 
-
 STOP_INSTRUCTION = (
     "Tool use has stopped for this task ({reason}). Do not call any "
     "more tools. Answer now using only the tool results above. State "
     "clearly what could not be retrieved and why."
 )
 
-SKIPPED_TOOL_RESULT = (
-    "Not executed: {reason}. Do not call tools again for this task."
-)
+SKIPPED_TOOL_RESULT = "Not executed: {reason}. Do not call tools again for this task."
 
 
 def data_grounding(state: Mapping[str, Any], answer: str) -> dict[str, Any] | None:
@@ -81,14 +78,11 @@ def get_answer_text(messages: Sequence[Any]) -> str:
             if isinstance(content, str):
                 return content
 
-            if isinstance(content, list):
-                return "\n".join(
-                    item.get("text", "")
-                    for item in content
-                    if isinstance(item, dict) and item.get("type") == "text"
-                )
-
-            return str(content)
+            return "\n".join(
+                item.get("text", "")
+                for item in content
+                if isinstance(item, dict) and item.get("type") == "text"
+            )
 
     return ""
 
@@ -119,7 +113,7 @@ def _tool_call_stop_reason(messages: Sequence[Any]) -> str | None:
     for message in messages[:-1]:
         if isinstance(message, AIMessage):
             for call in message.tool_calls:
-                calls_by_id[call["id"]] = (
+                calls_by_id[call["id"] or ""] = (
                     call["name"],
                     _call_key(call["name"], call["args"]),
                 )
@@ -135,10 +129,7 @@ def _tool_call_stop_reason(messages: Sequence[Any]) -> str | None:
     pending = last.tool_calls
 
     if len(calls_by_id) + len(pending) > settings.AGENT_MAX_TOOL_CALLS:
-        return (
-            f"the limit of {settings.AGENT_MAX_TOOL_CALLS} tool calls "
-            "per task was reached"
-        )
+        return f"the limit of {settings.AGENT_MAX_TOOL_CALLS} tool calls per task was reached"
 
     for call in pending:
         if _call_key(call["name"], call["args"]) in failed_keys:
@@ -148,10 +139,7 @@ def _tool_call_stop_reason(messages: Sequence[Any]) -> str | None:
             )
         failures = failures_by_tool.get(call["name"], 0)
         if failures >= settings.AGENT_MAX_FAILURES_PER_TOOL:
-            return (
-                f"{call['name']} already failed {failures} times "
-                "in this task"
-            )
+            return f"{call['name']} already failed {failures} times in this task"
 
     return None
 
@@ -176,14 +164,11 @@ def build_domain_agent(domain: str, tools: Sequence[BaseTool]):
 
     if domain not in DOMAIN_NAMES:
         raise ValueError(
-            f"Unknown domain {domain!r}. "
-            f"Available domains: {', '.join(sorted(DOMAIN_NAMES))}"
+            f"Unknown domain {domain!r}. Available domains: {', '.join(sorted(DOMAIN_NAMES))}"
         )
 
     if not tools:
-        raise ValueError(
-            f"{domain} agent requires at least one MCP tool."
-        )
+        raise ValueError(f"{domain} agent requires at least one MCP tool.")
 
     tools = list(tools)
     tool_llm = get_llm(domain, tools=tools)
@@ -192,9 +177,7 @@ def build_domain_agent(domain: str, tools: Sequence[BaseTool]):
 
     # The system prompt is prepended on every call instead of being
     # stored in state, so it never duplicates across tool-call loops.
-    system_message = SystemMessage(
-        content=build_domain_system_prompt(domain)
-    )
+    system_message = SystemMessage(content=build_domain_system_prompt(domain))
 
     # Nodes take the run config and pass it to the model explicitly:
     # on Python 3.10 async code does not inherit it, and without it
@@ -222,7 +205,8 @@ def build_domain_agent(domain: str, tools: Sequence[BaseTool]):
 
         messages = state["messages"]
         reason = _tool_call_stop_reason(messages) or "a safety limit"
-        pending = messages[-1].tool_calls
+        last = messages[-1]
+        pending = last.tool_calls if isinstance(last, AIMessage) else []
 
         # Every tool call needs a matching ToolMessage, or the next
         # model call is rejected as an incomplete conversation.

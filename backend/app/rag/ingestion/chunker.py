@@ -27,7 +27,6 @@ from dataclasses import dataclass
 from langchain_core.documents import Document
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
-
 logger = logging.getLogger(__name__)
 
 # Part of every document's fingerprint: changing the chunking logic and
@@ -207,7 +206,7 @@ def chunk_document(
         carry: tuple[str, str, int] | None = None
 
         for index, (start, number, heading) in enumerate(sections):
-            raw = _tidy(text[start:bounds[index + 1]])
+            raw = _tidy(text[start : bounds[index + 1]])
             # Drop the heading line itself; it goes into the prefix.
             body = raw.split("\n", 1)[1].strip() if "\n" in raw else ""
             label = f"{number}. {heading}"

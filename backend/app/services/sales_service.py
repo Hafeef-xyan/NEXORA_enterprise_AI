@@ -1,4 +1,3 @@
-
 from datetime import date
 from typing import Any
 
@@ -39,13 +38,12 @@ def get_branch_revenue(
     if start_date > end_date:
         raise ValueError("start_date cannot be after end_date")
 
-    if (branch_id is None) == (branch_name is None):
-        raise ValueError(
-            "Provide exactly one of branch_id or branch_name"
-        )
-
     if branch_name is not None:
+        if branch_id is not None:
+            raise ValueError("Provide exactly one of branch_id or branch_name")
         branch_id = _resolve_branch_id(branch_name)
+    elif branch_id is None:
+        raise ValueError("Provide exactly one of branch_id or branch_name")
 
     query = text("""
         SELECT
@@ -61,21 +59,23 @@ def get_branch_revenue(
             AND so.status IN :statuses
         WHERE b.id = :branch_id
         GROUP BY b.id, b.name
-    """).bindparams(
-        bindparam("statuses", expanding=True)
-    )
+    """).bindparams(bindparam("statuses", expanding=True))
 
     with engine.connect() as connection:
         ensure_branch_allowed(connection, scope, branch_id, branch_name)
-        result = connection.execute(
-            query,
-            {
-                "branch_id": branch_id,
-                "start_date": start_date,
-                "end_date": end_date,
-                "statuses": SALES_STATUSES,
-            },
-        ).mappings().one_or_none()
+        result = (
+            connection.execute(
+                query,
+                {
+                    "branch_id": branch_id,
+                    "start_date": start_date,
+                    "end_date": end_date,
+                    "statuses": SALES_STATUSES,
+                },
+            )
+            .mappings()
+            .one_or_none()
+        )
 
     if result is None:
         raise ValueError(f"Branch with id {branch_id} not found")
@@ -89,7 +89,6 @@ def get_branch_revenue(
         "end_date": end_date.isoformat(),
         "included_statuses": list(SALES_STATUSES),
     }
-
 
 
 def get_sales_summary(
@@ -111,17 +110,13 @@ def get_sales_summary(
     """
 
     if (start_date is None) != (end_date is None):
-        raise ValueError(
-            "Provide both start_date and end_date, or neither"
-        )
+        raise ValueError("Provide both start_date and end_date, or neither")
 
     if start_date and end_date and start_date > end_date:
         raise ValueError("start_date cannot be after end_date")
 
     if branch_id is not None and branch_name is not None:
-        raise ValueError(
-            "Provide either branch_id or branch_name, not both"
-        )
+        raise ValueError("Provide either branch_id or branch_name, not both")
 
     if branch_name is not None:
         branch_id = _resolve_branch_id(branch_name)
@@ -161,38 +156,35 @@ def get_sales_summary(
             ) AS shipped_orders
         FROM sales_orders AS so
         WHERE {where_clause}
-    """).bindparams(
-        bindparam("statuses", expanding=True)
-    )
+    """).bindparams(bindparam("statuses", expanding=True))
 
     with engine.connect() as connection:
         if branch_id is not None:
             ensure_branch_allowed(connection, scope, branch_id, branch_name)
-        result = connection.execute(
-            query,
-            params,
-        ).mappings().one()
+        result = (
+            connection.execute(
+                query,
+                params,
+            )
+            .mappings()
+            .one()
+        )
         covered = coverage(connection, scope) if branch_id is None else None
 
     return {
         "order_count": int(result["order_count"]),
         "total_revenue": float(result["total_revenue"]),
-        "average_order_value": float(
-            result["average_order_value"]
-        ),
+        "average_order_value": float(result["average_order_value"]),
         "completed_orders": int(result["completed_orders"]),
         "shipped_orders": int(result["shipped_orders"]),
         "branch_id": branch_id,
         "branch_name": branch_name,
         "branches_covered": covered,
-        "start_date": (
-            start_date.isoformat() if start_date else None
-        ),
-        "end_date": (
-            end_date.isoformat() if end_date else None
-        ),
+        "start_date": (start_date.isoformat() if start_date else None),
+        "end_date": (end_date.isoformat() if end_date else None),
         "included_statuses": list(SALES_STATUSES),
     }
+
 
 def get_order_details(
     order_id: int,
@@ -241,19 +233,26 @@ def get_order_details(
     """)
 
     with engine.connect() as connection:
-
-        order = connection.execute(
-            order_query,
-            {"order_id": order_id},
-        ).mappings().one_or_none()
+        order = (
+            connection.execute(
+                order_query,
+                {"order_id": order_id},
+            )
+            .mappings()
+            .one_or_none()
+        )
 
         if order is None or not scope.allows(order["branch_id"]):
             raise ValueError(not_found_message("Order", order_id, scope))
 
-        items = connection.execute(
-            items_query,
-            {"order_id": order_id},
-        ).mappings().all()
+        items = (
+            connection.execute(
+                items_query,
+                {"order_id": order_id},
+            )
+            .mappings()
+            .all()
+        )
 
     return {
         "order_id": order["order_id"],
@@ -303,9 +302,7 @@ def get_top_selling_products(
     """
 
     if (start_date is None) != (end_date is None):
-        raise ValueError(
-            "Provide both start_date and end_date, or neither"
-        )
+        raise ValueError("Provide both start_date and end_date, or neither")
 
     if start_date and end_date and start_date > end_date:
         raise ValueError("start_date cannot be after end_date")
@@ -314,9 +311,7 @@ def get_top_selling_products(
         raise ValueError("limit must be between 1 and 100")
 
     if branch_id is not None and branch_name is not None:
-        raise ValueError(
-            "Provide either branch_id or branch_name, not both"
-        )
+        raise ValueError("Provide either branch_id or branch_name, not both")
 
     if branch_name is not None:
         branch_id = _resolve_branch_id(branch_name)
@@ -338,7 +333,7 @@ def get_top_selling_products(
         WHERE so.status IN :statuses
     """
 
-    params = {"statuses": SALES_STATUSES}
+    params: dict[str, Any] = {"statuses": SALES_STATUSES}
     filters = []
 
     if start_date is not None:
@@ -367,26 +362,18 @@ def get_top_selling_products(
     """
     params["limit"] = limit
 
-    query = text(sql).bindparams(
-        bindparam("statuses", expanding=True)
-    )
+    query = text(sql).bindparams(bindparam("statuses", expanding=True))
 
     with engine.connect() as connection:
         if branch_id is not None:
             ensure_branch_allowed(connection, scope, branch_id, branch_name)
-        results = connection.execute(
-            query, params
-        ).mappings().all()
+        results = connection.execute(query, params).mappings().all()
         covered = coverage(connection, scope) if branch_id is None else None
 
     return {
         "filters": {
-            "start_date": (
-                start_date.isoformat() if start_date else None
-            ),
-            "end_date": (
-                end_date.isoformat() if end_date else None
-            ),
+            "start_date": (start_date.isoformat() if start_date else None),
+            "end_date": (end_date.isoformat() if end_date else None),
             "branch_id": branch_id,
             "branch_name": branch_name,
         },
@@ -399,9 +386,7 @@ def get_top_selling_products(
                 "sku": row["sku"],
                 "category_name": row["category_name"],
                 "units_sold": float(row["units_sold"]),
-                "gross_sales_before_discount": float(
-                    row["gross_sales_before_discount"]
-                ),
+                "gross_sales_before_discount": float(row["gross_sales_before_discount"]),
                 "order_count": int(row["order_count"]),
             }
             for row in results
@@ -432,19 +417,12 @@ def compare_branch_sales(
 
     if branch_names is not None:
         if len(branch_names) < 2:
-            raise ValueError(
-                "Provide at least two branch names to compare"
-            )
+            raise ValueError("Provide at least two branch names to compare")
 
-        branch_ids = [
-            _resolve_branch_id(name)
-            for name in branch_names
-        ]
+        branch_ids = [_resolve_branch_id(name) for name in branch_names]
 
         if len(set(branch_ids)) != len(branch_ids):
-            raise ValueError(
-                "The branch names resolve to duplicate branches"
-            )
+            raise ValueError("The branch names resolve to duplicate branches")
 
     query_text = """
         SELECT
@@ -471,14 +449,10 @@ def compare_branch_sales(
         ORDER BY revenue DESC, b.id
     """
 
-    query = text(query_text).bindparams(
-        bindparam("statuses", expanding=True)
-    )
+    query = text(query_text).bindparams(bindparam("statuses", expanding=True))
 
     if branch_ids is not None:
-        query = query.bindparams(
-            bindparam("branch_ids", expanding=True)
-        )
+        query = query.bindparams(bindparam("branch_ids", expanding=True))
 
     params = {
         "start_date": start_date,
@@ -492,12 +466,16 @@ def compare_branch_sales(
         params["branch_ids"] = branch_ids
 
     with engine.connect() as connection:
-        for branch_id, name in zip(branch_ids or [], branch_names or []):
+        for branch_id, name in zip(branch_ids or [], branch_names or [], strict=True):
             ensure_branch_allowed(connection, scope, branch_id, name)
-        results = connection.execute(
-            query,
-            params,
-        ).mappings().all()
+        results = (
+            connection.execute(
+                query,
+                params,
+            )
+            .mappings()
+            .all()
+        )
         covered = coverage(connection, scope)
 
     branches = [
@@ -529,36 +507,23 @@ def _resolve_branch_id(branch_name: str) -> int:
         raise ValueError("branch_name cannot be empty")
 
     with engine.connect() as connection:
-        rows = connection.execute(
-            text("SELECT id, name FROM branches")
-        ).mappings().all()
+        rows = connection.execute(text("SELECT id, name FROM branches")).mappings().all()
 
     # Prefer an exact case-insensitive match.
-    exact_matches = [
-        row
-        for row in rows
-        if row["name"].strip().casefold() == name
-    ]
+    exact_matches = [row for row in rows if row["name"].strip().casefold() == name]
 
     if len(exact_matches) == 1:
         return int(exact_matches[0]["id"])
 
     # Otherwise allow a unique partial match, e.g. "Kochi".
-    partial_matches = [
-        row
-        for row in rows
-        if name in row["name"].strip().casefold()
-    ]
+    partial_matches = [row for row in rows if name in row["name"].strip().casefold()]
 
     if len(partial_matches) == 1:
         return int(partial_matches[0]["id"])
 
     if not partial_matches:
         available = ", ".join(row["name"] for row in rows)
-        raise ValueError(
-            f"No branch matched '{branch_name}'. "
-            f"Available branches: {available}"
-        )
+        raise ValueError(f"No branch matched '{branch_name}'. Available branches: {available}")
 
     matches = ", ".join(row["name"] for row in partial_matches)
     raise ValueError(

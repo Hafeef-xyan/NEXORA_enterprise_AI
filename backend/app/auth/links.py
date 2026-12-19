@@ -18,7 +18,7 @@ timing is the same too.
 import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from typing import Any
+from typing import Any, TypeGuard
 
 from sqlalchemy import text, update
 
@@ -31,7 +31,7 @@ from app.services import audit_service, email_service
 
 logger = logging.getLogger(__name__)
 
-PASSWORD_RESET = "password_reset"
+PASSWORD_RESET = "password_reset"  # noqa: S105 (a link purpose)
 INVITE = "invite"
 
 # One message for every unusable link: unknown, used, replaced or
@@ -115,7 +115,7 @@ def _new_link(db: Any, user_id: int, purpose: str, created_by: int | None) -> tu
     return token, expires_at
 
 
-def has_password(credential: UserCredential | None) -> bool:
+def has_password(credential: UserCredential | None) -> TypeGuard[UserCredential]:
     return credential is not None and credential.password_hash is not None
 
 
@@ -163,7 +163,9 @@ def request_password_reset(email: str, ip_address: str | None = None) -> None:
     audit_service.record_event(
         action="password_reset_requested",
         status=audit_service.SUCCESS if reason is None else audit_service.FAILURE,
-        user={"user_id": str(row.id), "username": row.username, "role": row.role} if row is not None else None,
+        user={"user_id": str(row.id), "username": row.username, "role": row.role}
+        if row is not None
+        else None,
         username=None if row is not None else email,
         detail={"emailed": reason is None, **({"reason": reason} if reason else {})},
         ip_address=ip_address,
@@ -173,9 +175,11 @@ def request_password_reset(email: str, ip_address: str | None = None) -> None:
 # --- Sent by an administrator ---------------------------------------------
 
 
-def _send_admin_link(user_id: int, purpose: str, actor: UserContext, ip_address: str | None) -> datetime:
+def _send_admin_link(
+    user_id: int, purpose: str, actor: UserContext, ip_address: str | None
+) -> datetime:
     if not email_service.is_configured():
-        raise email_service.EmailNotConfigured("Email is not set up, so no link can be sent.")
+        raise email_service.EmailNotConfiguredError("Email is not set up, so no link can be sent.")
 
     with SessionLocal() as db:
         row = _user_by_id(db, user_id)
@@ -184,9 +188,13 @@ def _send_admin_link(user_id: int, purpose: str, actor: UserContext, ip_address:
         credential = db.get(UserCredential, user_id, with_for_update=True)
 
         if purpose == INVITE and has_password(credential):
-            raise AccountStateError(f"{row.username} already has a password. Send a reset link instead.")
+            raise AccountStateError(
+                f"{row.username} already has a password. Send a reset link instead."
+            )
         if purpose == PASSWORD_RESET and not has_password(credential):
-            raise AccountStateError(f"{row.username} has no password yet. Send an invitation instead.")
+            raise AccountStateError(
+                f"{row.username} has no password yet. Send an invitation instead."
+            )
         if credential is not None and not credential.is_active:
             raise AccountStateError(f"{row.username}'s account is disabled. Enable it first.")
 
@@ -283,10 +291,12 @@ def use(token: str, new_password: str, ip_address: str | None = None) -> LinkInf
             (link.purpose == INVITE and (credential is None or credential.is_active))
             or (link.purpose == PASSWORD_RESET and credential is not None and credential.is_active)
         )
-        if not usable:
+        if row is None or not usable:
             raise LinkError(LINK_UNUSABLE)
 
-        if credential is not None and security.verify_password(new_password, credential.password_hash):
+        if credential is not None and security.verify_password(
+            new_password, credential.password_hash
+        ):
             raise ValueError("The new password must differ from the current one.")
 
         now = _now()

@@ -1,18 +1,17 @@
 from datetime import date
 from typing import Any
 
-from mcp.server.mcpserver import MCPServer
-
+from app.mcp.scope import current_scope
 from app.mcp.tools.common import (
+    ToolRegistrar,
     handle_tool_validation,
     parse_date,
     validate_date_range,
 )
-from app.mcp.scope import current_scope
 from app.services import inventory_service
 
 
-def register_inventory_tools(mcp: MCPServer) -> None:
+def register_inventory_tools(mcp: ToolRegistrar) -> None:
 
     @mcp.tool()
     @handle_tool_validation
@@ -30,8 +29,7 @@ def register_inventory_tools(mcp: MCPServer) -> None:
             raise ValueError("branch_name cannot be empty")
 
         return inventory_service.get_inventory_summary(
-            scope=current_scope(),
-            branch_name=branch_name.strip() if branch_name else None
+            scope=current_scope(), branch_name=branch_name.strip() if branch_name else None
         )
 
     @mcp.tool()
@@ -50,9 +48,7 @@ def register_inventory_tools(mcp: MCPServer) -> None:
             raise ValueError("product_name cannot be empty")
 
         if len(product_name.strip()) < 3:
-            raise ValueError(
-                "Provide at least 3 characters of the product name"
-            )
+            raise ValueError("Provide at least 3 characters of the product name")
 
         return inventory_service.get_product_stock(
             scope=current_scope(),
@@ -106,9 +102,7 @@ def register_inventory_tools(mcp: MCPServer) -> None:
         validate_date_range(start_date, end_date)
 
         if not product_name or len(product_name.strip()) < 3:
-            raise ValueError(
-                "Provide at least 3 characters of the product name"
-            )
+            raise ValueError("Provide at least 3 characters of the product name")
 
         if not warehouse_name or not warehouse_name.strip():
             raise ValueError("warehouse_name cannot be empty")
@@ -125,9 +119,7 @@ def register_inventory_tools(mcp: MCPServer) -> None:
             end_date=end_date,
             product_name=product_name.strip(),
             warehouse_name=warehouse_name.strip(),
-            transaction_type=transaction_type.strip()
-            if transaction_type
-            else None,
+            transaction_type=transaction_type.strip() if transaction_type else None,
             limit=limit,
         )
 
