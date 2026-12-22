@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 
 from app.auth.rbac import ALL_PERMISSIONS
+from app.llm.versions import current_versions
 from app.rag.retrieval.pipeline import RetrievalPipeline
 
 BACKEND_DIR = Path(__file__).resolve().parents[3]
@@ -72,28 +73,73 @@ def evaluate_query(
     }
 
 
-def run_evaluation(
+def indexed_document_names() -> set[str]:
+    """Normalized file names of the documents in the index."""
+
+    from sqlalchemy import text
+
+    from app.database.connection import engine
+    from app.rag.vector_store import TABLE_NAME
+
+    with engine.connect() as conn:
+        rows = conn.execute(
+            text(f'SELECT DISTINCT document_name, source_path FROM "public"."{TABLE_NAME}"')
+        ).all()
+    return {normalize_source(name or path) for name, path in rows}
+
+
+def evaluate(
     dataset_path: Path = DEFAULT_DATASET,
     k: int = 5,
-) -> None:
+    indexed_only: bool = False,
+    pipeline: RetrievalPipeline | None = None,
+) -> dict:
+    """Run the retrieval eval; returns {"summary": ..., "results": [...]}.
+
+    indexed_only: skip questions whose expected documents are not in
+    the index (the stack indexes the fictional samples, the dataset is
+    written for the company library), and report how many were skipped.
+    """
+
     with dataset_path.open("r", encoding="utf-8") as file:
         dataset = json.load(file)
 
     if not dataset:
         raise ValueError("Evaluation dataset is empty.")
 
-    pipeline = RetrievalPipeline(top_k=k)
+    skipped = 0
+    if indexed_only:
+        indexed = indexed_document_names()
+        kept = [
+            item
+            for item in dataset
+            if {normalize_source(source) for source in item["expected_sources"]} <= indexed
+        ]
+        skipped = len(dataset) - len(kept)
+        dataset = kept
 
-    results = [evaluate_query(pipeline, item, k) for item in dataset]
+    results = []
+    if dataset:
+        pipeline = pipeline or RetrievalPipeline(top_k=k)
+        results = [evaluate_query(pipeline, item, k) for item in dataset]
 
-    precision_key = f"precision@{k}"
-    recall_key = f"source_recall@{k}"
+    n = len(results) or 1
+    summary = {
+        "questions": len(results),
+        "skipped": skipped,
+        f"precision@{k}": round(sum(r[f"precision@{k}"] for r in results) / n, 3),
+        f"source_recall@{k}": round(sum(r[f"source_recall@{k}"] for r in results) / n, 3),
+        "mrr": round(sum(r["mrr"] for r in results) / n, 3),
+    }
+    return {"summary": summary, "results": results}
 
-    average_precision = sum(result[precision_key] for result in results) / len(results)
 
-    average_source_recall = sum(result[recall_key] for result in results) / len(results)
-
-    mean_reciprocal_rank = sum(result["mrr"] for result in results) / len(results)
+def run_evaluation(
+    dataset_path: Path = DEFAULT_DATASET,
+    k: int = 5,
+) -> dict:
+    report = evaluate(dataset_path, k)
+    results = report["results"]
 
     print("\n" + "=" * 60)
     print("NEXORA RETRIEVAL EVALUATION")
@@ -103,43 +149,42 @@ def run_evaluation(
         print(f"\n{result['id']}: {result['query']}")
         print(f"Expected:  {result['expected_sources']}")
         print(f"Retrieved: {result['retrieved_sources']}")
-
-        print(f"Chunk Precision@{k}: {result[precision_key]:.3f}")
-
-        print(f"Source Recall@{k}: {result[recall_key]:.3f}")
-
+        print(f"Chunk Precision@{k}: {result[f'precision@{k}']:.3f}")
+        print(f"Source Recall@{k}: {result[f'source_recall@{k}']:.3f}")
         print(f"Chunk MRR: {result['mrr']:.3f}")
 
     print("\n" + "-" * 60)
     print("AGGREGATE RESULTS")
     print("-" * 60)
-    print(f"Evaluation queries: {len(results)}")
-    print(f"Average Chunk Precision@{k}: {average_precision:.3f}")
-    print(f"Average Source Recall@{k}:   {average_source_recall:.3f}")
-    print(f"Mean Chunk Reciprocal Rank:  {mean_reciprocal_rank:.3f}")
+    print(json.dumps(report["summary"], indent=2))
     print("=" * 60)
+    return report
 
 
-if __name__ == "__main__":
+def main() -> None:
     parser = argparse.ArgumentParser(description="Evaluate NEXORA RAG retrieval quality")
-
     parser.add_argument(
         "--dataset",
         type=Path,
         default=DEFAULT_DATASET,
         help="Path to retrieval evaluation JSON dataset",
     )
-
     parser.add_argument(
         "--k",
         type=int,
         default=5,
         help="Number of top retrieved chunks to evaluate",
     )
-
+    parser.add_argument("--out", type=Path, help="write the report (JSON) here")
     args = parser.parse_args()
 
-    run_evaluation(
-        dataset_path=args.dataset,
-        k=args.k,
-    )
+    report = run_evaluation(dataset_path=args.dataset, k=args.k)
+    # The prompts and models measured, as in the other eval reports.
+    report["versions"] = current_versions()
+
+    if args.out:
+        args.out.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()

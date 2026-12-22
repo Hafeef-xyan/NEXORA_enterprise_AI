@@ -22,12 +22,22 @@ from app.auth.context import UserContext
 from app.auth.rbac import PII_READ
 from app.core.config import settings
 from app.core.logging import current_request_id
-from app.core.metrics import AGENT_RUNS, CHAT_DURATION, CHAT_TURNS
+from app.core.metrics import (
+    AGENT_RUNS,
+    ANSWER_FEEDBACK,
+    ANSWER_GROUNDING,
+    CHAT_CLARIFICATIONS,
+    CHAT_DURATION,
+    CHAT_TURNS,
+    GUARDRAIL_TRIGGERS,
+)
+from app.core.tracing import callbacks_for, score_trace, trace_id_for
 from app.database.connection import SessionLocal
 from app.database.models import AnswerDetails, AuditLog, ChatFeedback, Conversation
 from app.guardrails.grounding import check_figures
 from app.guardrails.injection import injection_signals
 from app.guardrails.output import StreamMasker, mask_sensitive
+from app.llm.versions import answer_versions, trace_versions
 from app.orchestration.supervisor_graph import (
     AGENT_TAG_PREFIX,
     CLARIFICATION,
@@ -228,6 +238,21 @@ def _detail_values(row: AnswerDetails) -> dict[str, Any]:
     return values
 
 
+def _turn_trace_id() -> str | None:
+    """The Langfuse trace of this request's chat turn: derived from the
+    request ID, so the run config and the stored answer agree on it.
+    None when tracing is off or outside a request."""
+
+    request_id = current_request_id()
+    return trace_id_for(request_id) if request_id else None
+
+
+def _grounding_result(grounding: dict[str, Any] | None) -> str:
+    if grounding is None:
+        return "unchecked"
+    return "grounded" if grounding.get("grounded") else "flagged"
+
+
 def _elapsed_ms(started: float) -> int:
     return round((time.monotonic() - started) * 1000)
 
@@ -353,6 +378,8 @@ class ChatService:
                 AnswerDetails(
                     message_id=summary["message_id"],
                     conversation_id=summary["conversation_id"],
+                    trace_id=_turn_trace_id(),
+                    versions=answer_versions(),
                     **{field: summary[field] for field in DETAIL_FIELDS},
                 )
             )
@@ -395,6 +422,18 @@ class ChatService:
 
         if not summary.get("message_id"):
             return
+        if summary.get("strategy") != CLARIFICATION_STRATEGY:
+            grounding = summary.get("grounding")
+            ANSWER_GROUNDING.labels(result=_grounding_result(grounding)).inc()
+            trace_id = _turn_trace_id()
+            if trace_id and grounding is not None:
+                # 1 when every figure and citation is backed, else 0.
+                score_trace(
+                    trace_id,
+                    "grounded",
+                    1.0 if grounding.get("grounded") else 0.0,
+                    score_id=f"grounding-{summary['message_id']}",
+                )
         try:
             await asyncio.to_thread(self._save_details_sync, summary)
         except Exception:
@@ -440,6 +479,7 @@ class ChatService:
         await self._remember_pause(summary)
         await self._save_details(summary)
         if pending is not None and pending["type"] == CLARIFICATION:
+            CHAT_CLARIFICATIONS.inc()
             await self._mark_clarification(conversation_id, state, summary)
         return summary
 
@@ -596,6 +636,19 @@ class ChatService:
             question=question,
             answer=message["content"],
         )
+        ANSWER_FEEDBACK.labels(rating=rating).inc()
+        # The rating also scores the answer's trace (1 helpful, 0 not),
+        # so Langfuse can compare prompt and model versions by it.
+        trace_id = await asyncio.to_thread(feedback_service.answer_trace_id, message_id)
+        if trace_id:
+            score_trace(
+                trace_id,
+                "user_feedback",
+                1.0 if rating == "up" else 0.0,
+                comment,
+                # One score per user and answer: rating again replaces it.
+                score_id=f"feedback-{message_id}-{user.user_id}",
+            )
         await audit_service.audit_event(
             action="feedback",
             status=audit_service.SUCCESS,
@@ -632,17 +685,26 @@ class ChatService:
         }
 
         if user is not None:
-            # Shown on the trace when tracing is on (app.core.tracing),
-            # so one turn can be found by user, conversation or the
-            # request ID from the logs.
+            # Shown on the Langfuse trace when tracing is on
+            # (app.core.tracing), so one turn can be found by user,
+            # conversation (the Langfuse session) or the request ID from
+            # the logs, and compared across prompt and model versions.
+            tags = ["chat", f"role:{user.role}"]
             config["run_name"] = "nexora_chat_turn"
-            config["tags"] = ["chat", f"role:{user.role}"]
+            config["tags"] = tags
             config["metadata"] = {
                 "conversation_id": conversation_id,
                 "user_id": str(user.user_id),
                 "role": user.role,
                 "request_id": current_request_id(),
+                **trace_versions(),
+                "langfuse_session_id": conversation_id,
+                "langfuse_user_id": str(user.user_id),
+                "langfuse_tags": tags,
             }
+            callbacks = callbacks_for(_turn_trace_id())
+            if callbacks:
+                config["callbacks"] = callbacks
 
         return config
 
@@ -720,6 +782,7 @@ class ChatService:
 
         signals = injection_signals(message)
         if signals:
+            GUARDRAIL_TRIGGERS.labels(guardrail="prompt_injection").inc()
             logger.warning("Possible prompt injection in %s", conversation_id)
             await audit_service.audit_event(
                 action="prompt_injection_suspected",

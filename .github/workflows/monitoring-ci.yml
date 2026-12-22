@@ -9,6 +9,7 @@ on:
   pull_request:
     paths:
       - monitoring/**
+      - llmops/**
       - compose.yaml
       - .github/workflows/monitoring-ci.yml
   push:
@@ -43,7 +44,7 @@ jobs:
           done
 
       - name: Compose file is valid with every profile
-        run: docker compose --profile monitoring --profile gpu config --quiet
+        run: docker compose --profile monitoring --profile gpu --profile llmops config --quiet
 
       - name: Prometheus config and rules
         run: |
@@ -72,6 +73,13 @@ jobs:
 
       - name: Grafana dashboards
         run: python3 monitoring/check_dashboards.py
+
+      - name: Dashboards match their generator
+        run: |
+          out=$(mktemp -d)
+          python3 monitoring/grafana/build_dashboards.py "$out" > /dev/null
+          diff -r "$out" monitoring/grafana/dashboards \
+            || { echo "::error::Run python monitoring/grafana/build_dashboards.py and commit the result"; exit 1; }
 
       - name: Every alert has a runbook section
         run: |

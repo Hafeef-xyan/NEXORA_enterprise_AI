@@ -23,6 +23,7 @@ from app.agents.supervisor import (
 )
 from app.auth.rbac import domain_permission
 from app.core.config import settings
+from app.core.metrics import GUARDRAIL_TRIGGERS
 from app.guardrails.output import mask_sensitive
 
 # Interrupt types: what the paused graph is waiting for.
@@ -317,6 +318,7 @@ async def finalize_turn(state: AgentState, config: RunnableConfig) -> dict[str, 
     # Last check before the answer is stored and returned: personal
     # data the user may not see (see app/guardrails/output.py).
     permissions = state.get("permissions") or []
+    unmasked = response
     allowed = mask_sensitive(response, permissions)
     without_contacts = mask_sensitive(response, [])
 
@@ -334,8 +336,16 @@ async def finalize_turn(state: AgentState, config: RunnableConfig) -> dict[str, 
             config,
         )
         response = allowed if approved is True else without_contacts
+        GUARDRAIL_TRIGGERS.labels(guardrail="contact_confirmation").inc()
     else:
         response = allowed
+
+    # Counted here, after any pause: LangGraph runs this node again when
+    # the user answers the confirmation, and only that run gets here.
+    if response != unmasked:
+        GUARDRAIL_TRIGGERS.labels(guardrail="answer_masked").inc()
+    if denied and strategy != "none":
+        GUARDRAIL_TRIGGERS.labels(guardrail="domain_denied").inc()
 
     return {
         "final_response": response,

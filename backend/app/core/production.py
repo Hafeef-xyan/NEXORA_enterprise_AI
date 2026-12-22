@@ -6,7 +6,7 @@ API refuses to start while any of them is still in place, and names
 every problem at once, so one restart fixes them all.
 
 Some settings are a policy choice rather than a mistake (sending data
-to a cloud model, tracing to LangSmith's cloud). Those are logged as
+to a cloud model, tracing to Langfuse's cloud). Those are logged as
 warnings, not refused.
 """
 
@@ -26,6 +26,12 @@ WELL_KNOWN_DB_PASSWORDS = frozenset(
 
 # Mail hosts that only catch mail locally.
 LOCAL_MAIL_CATCHERS = frozenset({"mailpit", "mailhog", "maildev"})
+
+# The Langfuse project keys of the local stack (llmops/compose.yaml).
+LOCAL_LANGFUSE_KEYS = frozenset({"pk-lf-nexora-local", "sk-lf-nexora-local"})
+
+# Langfuse's hosted service: traces would leave your infrastructure.
+LANGFUSE_CLOUD_SUFFIX = "cloud.langfuse.com"
 
 
 class UnsafeProductionSettingsError(RuntimeError):
@@ -78,6 +84,14 @@ def production_problems(settings: Settings) -> list[str]:
             "would reach anyone. Set a real mail server."
         )
 
+    if settings.LANGFUSE_ENABLED and (
+        {settings.LANGFUSE_PUBLIC_KEY, settings.LANGFUSE_SECRET_KEY} & LOCAL_LANGFUSE_KEYS
+    ):
+        problems.append(
+            "LANGFUSE_PUBLIC_KEY / LANGFUSE_SECRET_KEY are the local stack's keys: "
+            "anyone who reads the repository could write to or read your traces."
+        )
+
     return problems
 
 
@@ -92,10 +106,17 @@ def production_warnings(settings: Settings) -> list[str]:
             "and personal details are sent to Google's Gemini API."
         )
 
-    if settings.TRACING_ENABLED and not settings.LANGSMITH_ENDPOINT.strip():
+    langfuse_host = (urlsplit(settings.LANGFUSE_HOST).hostname or "").lower()
+    if settings.LANGFUSE_ENABLED and langfuse_host.endswith(LANGFUSE_CLOUD_SUFFIX):
         warnings.append(
-            "Tracing is on without LANGSMITH_ENDPOINT: prompts and business data "
-            "are sent to the LangSmith cloud."
+            "LANGFUSE_HOST is Langfuse's cloud: questions, ERP data and answers "
+            "are sent there. Use the self-hosted Langfuse (llmops/compose.yaml)."
+        )
+
+    if settings.LANGFUSE_ENABLED and not settings.LANGFUSE_MASK_CONTACT_DETAILS:
+        warnings.append(
+            "LANGFUSE_MASK_CONTACT_DETAILS is off: customer email addresses and "
+            "phone numbers are stored in traces."
         )
 
     if settings.SMTP_HOST.strip() and not settings.SMTP_STARTTLS:

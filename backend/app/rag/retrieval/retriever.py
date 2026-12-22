@@ -20,11 +20,13 @@ may not read are never fetched.
 """
 
 from collections.abc import Iterable
+from typing import Any
 
 from langchain_core.documents import Document
 from sqlalchemy import text
 
 from app.core.metrics import RAG_DURATION
+from app.core.tracing import observe
 from app.database.connection import engine as db_engine
 from app.rag.access import retrieval_filter
 from app.rag.retrieval.reranker import DocumentReranker
@@ -93,6 +95,20 @@ def reciprocal_rank_fusion(*rankings: list[Document], k: int = RRF_K) -> list[Do
 
     order = sorted(scores, key=lambda key: scores[key], reverse=True)
     return [documents[key] for key in order]
+
+
+def _describe(documents: list[Document]) -> list[dict[str, Any]]:
+    """Where each chunk comes from, for the trace (not its text)."""
+
+    return [
+        {
+            "source": document.metadata.get("document_name")
+            or document.metadata.get("source_path"),
+            "page": document.metadata.get("page_number"),
+            "score": document.metadata.get("relevance_score"),
+        }
+        for document in documents
+    ]
 
 
 class DocumentRetriever:
@@ -172,12 +188,27 @@ class DocumentRetriever:
         if not query.strip():
             raise ValueError("Query cannot be empty")
 
-        with RAG_DURATION.time():
+        # Both stages are steps of the chat turn's Langfuse trace: which
+        # chunks were found and how the reranker scored them.
+        with (
+            RAG_DURATION.time(),
+            observe("document_search", "retriever", {"query": query}) as found,
+        ):
             candidates = self.candidates(query, permissions)[: self.rerank_k]
 
-            scored = self.reranker.rerank_with_scores(query=query, documents=candidates)
+            with observe("rerank", "span", {"candidates": _describe(candidates)}) as ranked:
+                scored = self.reranker.rerank_with_scores(query=query, documents=candidates)
+                ranked(
+                    [
+                        {**_describe([document])[0], "score": round(score, 4)}
+                        for document, score in scored
+                    ]
+                )
 
-        for document, score in scored:
-            document.metadata["relevance_score"] = round(score, 4)
+            for document, score in scored:
+                document.metadata["relevance_score"] = round(score, 4)
 
-        return self.select(scored)
+            selected = self.select(scored)
+            found(_describe(selected))
+
+        return selected

@@ -16,7 +16,6 @@ import time
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-import httpx
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
@@ -26,6 +25,7 @@ from app.auth.context import UserContext
 from app.auth.rbac import AUDIT_READ
 from app.core.config import settings
 from app.database.connection import engine
+from app.llm.versions import digest_mismatches, installed_model_digests, serving_models
 from app.rag.vector_store import TABLE_NAME
 
 router = APIRouter(prefix="/health", tags=["Health"])
@@ -34,14 +34,7 @@ CHECK_TIMEOUT_SECONDS = 5.0
 
 
 def _required_ollama_models() -> set[str]:
-    return {
-        settings.SUPERVISOR_PRIMARY_MODEL,
-        settings.SALES_PRIMARY_MODEL,
-        settings.FINANCE_PRIMARY_MODEL,
-        settings.OPERATIONS_PRIMARY_MODEL,
-        settings.INVENTORY_PRIMARY_MODEL,
-        settings.RAG_GENERATION_LLM,
-    }
+    return set(serving_models().values())
 
 
 def _check_database() -> dict[str, Any]:
@@ -66,14 +59,14 @@ def _check_pgvector() -> dict[str, Any]:
 
 
 async def _check_ollama() -> dict[str, Any]:
-    async with httpx.AsyncClient(timeout=CHECK_TIMEOUT_SECONDS) as client:
-        response = await client.get(f"{settings.OLLAMA_BASE_URL}/api/tags")
-        response.raise_for_status()
-
-    installed = {model["name"] for model in response.json().get("models", [])}
+    installed = await installed_model_digests()
     missing = sorted(name for name in _required_ollama_models() if name not in installed)
     if missing:
         raise RuntimeError(f"models not installed: {', '.join(missing)}")
+    # A pinned model re-pulled under the same name answers differently.
+    changed = digest_mismatches(installed)
+    if changed:
+        raise RuntimeError("; ".join(changed))
     return {"models": sorted(_required_ollama_models())}
 
 

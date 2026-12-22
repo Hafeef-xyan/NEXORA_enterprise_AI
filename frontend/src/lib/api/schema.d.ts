@@ -886,6 +886,18 @@ export interface components {
             unknown_citations: number[];
         };
         /**
+         * AnswerVersions
+         * @description Which prompts and models produced an answer (app.llm.versions).
+         */
+        AnswerVersions: {
+            /** Prompts */
+            prompts: string;
+            /** Models */
+            models: {
+                [key: string]: string;
+            };
+        };
+        /**
          * AuditActor
          * @description Someone who appears in the audit log.
          */
@@ -1180,6 +1192,9 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            versions?: components["schemas"]["AnswerVersions"] | null;
+            /** Trace Url */
+            trace_url?: string | null;
         };
         /** FeedbackRequest */
         FeedbackRequest: {

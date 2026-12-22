@@ -321,6 +321,12 @@ class AnswerDetails(Base):
     # The grounding check of the answer's figures and citations
     # (AnswerGrounding). None when nothing was checked.
     grounding: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    # The answer's Langfuse trace (app.core.tracing). None when tracing
+    # was off.
+    trace_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    # The prompt set and models that wrote it (app.llm.versions). None
+    # on answers stored before 0012.
+    versions: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
@@ -492,3 +498,32 @@ class DocumentUpload(Base):
         nullable=False,
         default=_utcnow,
     )
+
+
+class DocumentIndexRun(Base):
+    """One run of the document indexer (app.rag.ingestion.pipeline).
+
+    Written by whatever ran it (the setup job, `documents sync`, the
+    pipeline command), so the API can report the latest run as metrics
+    even though it didn't run it. `retrieval` is the retrieval eval run
+    right after, over the questions whose documents are indexed.
+    """
+
+    __tablename__ = "app_document_index_runs"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    finished_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    # "ok", or "failed" when any document could not be indexed.
+    outcome: Mapped[str] = mapped_column(String(10), nullable=False)
+    # What the chunks were made with: a change re-embeds every document.
+    embedding_model: Mapped[str] = mapped_column(String(200), nullable=False)
+    chunker_version: Mapped[str] = mapped_column(String(100), nullable=False)
+    # Documents by what happened to them: added, updated, unchanged,
+    # removed, failed. Counts only; names are in the run's log.
+    documents: Mapped[dict[str, int]] = mapped_column(JSONB, nullable=False)
+    chunks_written: Mapped[int] = mapped_column(Integer, nullable=False)
+    # The retrieval eval's summary, or None when it could not run.
+    retrieval: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+
+    __table_args__ = (Index("ix_app_document_index_runs_finished", "finished_at"),)

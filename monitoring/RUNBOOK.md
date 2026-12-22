@@ -24,6 +24,10 @@ Useful everywhere:
 - **Container state:** `docker compose ps` and `docker compose logs --tail 100 <service>`.
 - **Readiness:** sign in as an administrator and open **System health**,
   which shows each dependency's status and latency.
+- **Traces** (with `--profile llmops`) in Langfuse at http://localhost:3100:
+  every chat turn step by step, filterable by user, conversation and the
+  prompt and model versions in its metadata. An answer's trace ID is
+  `app_answer_details.trace_id`.
 
 ## NexoraServiceDown
 
@@ -167,6 +171,92 @@ Document search (hybrid search plus rerank) has been over 5 seconds
 2. A very large document library makes the vector search slower. Check
    **Database size** and run `ANALYZE` on the chunk table.
 
+## NexoraAnswersRatedDown
+
+More than 30% of today's answer ratings (at least 10) are thumbs down.
+
+1. Did the prompts or models change? _Models (LLMOps)_ → **Running
+   versions** shows the current prompt set and model digests. Compare
+   with the last release gate run.
+2. In Langfuse, filter traces by the `user_feedback` score (0 = thumbs
+   down) and read a few: wrong agent, wrong tool arguments, or a wrong
+   reading of correct data.
+3. Turn them into eval cases:
+   `python -m app.cli.llmops export-feedback --since <date>`, write the
+   expected answers, add them to the datasets and re-run the evals.
+4. If a change caused it, roll back the prompt or model and re-run the
+   release gate.
+
+## NexoraUngroundedAnswers
+
+For 30 minutes, more than 20% of the answers the grounding check read
+have figures or citations that the data or documents do not back.
+
+1. Open a few flagged answers' traces in Langfuse and compare the figure
+   with the tool results in the trace.
+2. A model change makes this likely: check **Running versions** and
+   whether an Ollama model was re-pulled (the readiness check fails if a
+   model pinned in `OLLAMA_MODEL_DIGESTS` changed).
+3. Very long tool results that Ollama truncates also cause it: check
+   `AGENT_NUM_CTX` against the prompt sizes in the trace.
+
+## NexoraManyClarifications
+
+For 30 minutes, more than 30% of chat turns (at least 20 an hour) were a
+clarifying question instead of an answer.
+
+1. In Langfuse, filter traces by the `clarification` tag and read the
+   questions. Are they really unclear?
+2. If not, the Supervisor's routing changed: check **Running versions**
+   for a new prompt set or model, and run the routing eval
+   (`python -m app.cli.llmops evals`).
+3. Roll back the prompt or model if a change caused it.
+
+## NexoraToolLoopsStopped
+
+An agent's tool loop was cut off 5 or more times in an hour: it called
+too many tools, or kept calling one that failed.
+
+1. _Models (LLMOps)_ → **Tool loops stopped by agent** shows which
+   agent; _Overview_ → **Tool calls** shows which tool is failing.
+2. A failing tool: open the turn's trace in Langfuse and read the tool's
+   error. Fix the tool or the data it reads.
+3. No failures, just many calls: the model is misusing the tools. Check
+   for a model or prompt change in **Running versions**.
+
+## NexoraDocumentIndexFailed
+
+The latest reindex could not index at least one document.
+
+1. The indexer's output (the setup job's log in Loki, or the terminal
+   that ran `python -m app.cli.documents sync`) names each failed file
+   and why.
+2. Usually a PDF without extractable text (scanned) or a damaged file:
+   replace it and run the sync again. The other documents are indexed
+   and searchable meanwhile.
+
+## NexoraStaleEmbeddings
+
+Some document chunks were embedded by a different model from the one
+search uses, so search can't match them.
+
+1. _Models (LLMOps)_ → **Chunks by embedding model** shows how many.
+2. Run `python -m app.cli.documents sync`: the indexer re-embeds every
+   document whose chunks have another model. `unknown` means chunks
+   indexed before the model was recorded; they are re-embedded too.
+
+## NexoraRetrievalDropped
+
+The retrieval eval run right after the latest reindex found the expected
+document in the top 5 for fewer than 80% of its questions.
+
+1. _Models (LLMOps)_ → **Latest reindex: documents** shows what changed:
+   removed or replaced documents are the usual cause.
+2. Run the full retrieval eval to see which questions now miss:
+   `python -m app.rag.evaluation.retrieval_evaluator`.
+3. If the chunker or embedding model changed, roll it back or update
+   the eval's expected sources.
+
 ## NexoraFailedLoginSpike
 
 More than 30 failed sign-ins in 10 minutes. Someone may be guessing
@@ -178,6 +268,17 @@ passwords.
    If it's one source, block it at the firewall or proxy.
 3. If one account is targeted, tell its owner and consider resetting its
    password.
+
+## NexoraPromptInjectionSpike
+
+5 or more questions in an hour matched the prompt-injection signals.
+They are answered (with the user's own permissions only), and each is
+in the audit log.
+
+1. Open the **Audit log**, filtered to `prompt_injection_suspected`, to
+   see who asked what.
+2. One user testing the assistant is likely harmless; many users or an
+   automated pattern is not. Disable the account if needed.
 
 ## NexoraAccessDeniedSpike
 

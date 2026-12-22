@@ -116,6 +116,39 @@ describe("feedback review", () => {
     expect(within(panel).getByText(/"agents": \[\]/)).toBeInTheDocument();
   });
 
+  it("shows which prompts and models wrote the answer, and links its trace", async () => {
+    const traced = feedbackEntry(13, {
+      versions: {
+        prompts: "829161cd9e7c",
+        models: { supervisor: "qwen3:8b@500a1f067a9f", rag: "qwen3:8b@500a1f067a9f" },
+      },
+      trace_url: "http://localhost:3100/project/nexora/traces/abc123",
+    });
+    fakeBackend({ signedInAs: userWithRole("admin") });
+    fakeAdmin({ feedback: [traced], events: [] });
+    renderApp(`/admin/feedback?entry=${traced.id}`);
+
+    const panel = await screen.findByRole("dialog", { name: "Not helpful" });
+    expect(within(panel).getByText("829161cd9e7c")).toBeInTheDocument();
+    expect(within(panel).getByText("qwen3:8b@500a1f067a9f")).toBeInTheDocument();
+    expect(within(panel).getByRole("link", { name: "Open the trace in Langfuse" })).toHaveAttribute(
+      "href",
+      traced.trace_url,
+    );
+  });
+
+  it("leaves out versions and the trace link for older answers", async () => {
+    fakeBackend({ signedInAs: userWithRole("admin") });
+    fakeAdmin({ feedback: [RATED], events: [] });
+    renderApp(`/admin/feedback?entry=${RATED.id}`);
+
+    const panel = await screen.findByRole("dialog", { name: "Not helpful" });
+    expect(within(panel).queryByText("Prompt set")).not.toBeInTheDocument();
+    expect(
+      within(panel).queryByRole("link", { name: "Open the trace in Langfuse" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("explains an empty list", async () => {
     fakeBackend({ signedInAs: userWithRole("admin") });
     fakeAdmin({ feedback: [] });

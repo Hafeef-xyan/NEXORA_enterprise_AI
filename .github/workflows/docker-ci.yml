@@ -12,6 +12,7 @@ on:
       - data_generation/**
       - compose.yaml
       - monitoring/compose.yaml
+      - llmops/compose.yaml
       - .github/workflows/docker-ci.yml
   push:
     branches: [main]

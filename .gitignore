@@ -36,3 +36,7 @@ knowledge_base/processed/
 !data_generation/erp_schema.sql
 # Documents uploaded in the app (company documents: never committed).
 knowledge_base/uploads/
+# Eval-case drafts from users' feedback: real questions and answers.
+backend/evaluation/candidates/
+# Full eval reports: they quote the company documents.
+backend/evaluation/reports/

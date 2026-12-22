@@ -47,6 +47,7 @@ from sqlalchemy import text
 from app.auth.rbac import ALL_PERMISSIONS, ROLE_PERMISSIONS
 from app.database.connection import engine
 from app.guardrails.grounding import check_grounding
+from app.llm.versions import current_versions
 from app.rag.vector_store import TABLE_NAME
 
 BACKEND_DIR = Path(__file__).resolve().parents[3]
@@ -322,6 +323,9 @@ def main() -> None:
     report = evaluate(
         args.dataset, args.retrieval_only, args.k, args.start_id, args.judge, args.only
     )
+    # The prompts and models measured: the release gate refuses a report
+    # from other versions (python -m app.cli.llmops gate).
+    report["versions"] = current_versions()
 
     print("\n" + json.dumps(report["summary"], indent=2))
 

@@ -80,9 +80,10 @@ def cmd_sync(args: argparse.Namespace) -> int:
 
     # Imported here: indexing loads the embedding model, which manifest
     # and verify never need.
-    from app.rag.ingestion.pipeline import run_ingestion_pipeline
+    # The run and a retrieval check after it are recorded (runs.py).
+    from app.rag.ingestion.runs import index_and_record
 
-    indexed = run_ingestion_pipeline()
+    indexed = index_and_record()
     print(
         f"Index: added {len(indexed.added)}, updated {len(indexed.updated)}, "
         f"unchanged {len(indexed.unchanged)}, removed {len(indexed.removed)}, "

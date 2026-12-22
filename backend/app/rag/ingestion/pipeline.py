@@ -11,9 +11,10 @@ Run from the backend folder:
     python -m app.rag.ingestion.pipeline            # update
     python -m app.rag.ingestion.pipeline --rebuild  # drop and rebuild
 
-Changing the chunking logic (with a new CHUNKER_VERSION) re-ingests
-every document automatically. Use --rebuild after changing the table
-layout or the embedding model.
+Changing the chunking logic (with a new CHUNKER_VERSION) or the
+embedding model re-ingests every document automatically: each chunk
+records the model that embedded it. Use --rebuild after changing the
+table layout.
 """
 
 import argparse
@@ -25,6 +26,7 @@ from sqlalchemy import text
 
 from app.database.connection import engine as db_engine
 from app.rag.access import access_for_category
+from app.rag.embeddings import MODEL_NAME as EMBEDDING_MODEL
 from app.rag.ingestion.chunker import chunk_document
 from app.rag.ingestion.loader import (
     category_for,
@@ -56,12 +58,13 @@ class IngestionResult:
 
 
 def _stored_fingerprints() -> dict[str, tuple]:
-    """source_path -> (document_hash, required_permission, access_level, department)."""
+    """source_path -> (document_hash, required_permission, access_level,
+    department, embedding_model)."""
 
     query = text(
         f"""
         SELECT DISTINCT source_path, document_hash, required_permission,
-               access_level, department
+               access_level, department, embedding_model
         FROM "public"."{TABLE_NAME}"
         """
     )
@@ -103,6 +106,8 @@ def _store_document(vector_store, pdf_path, document_hash: str) -> int:
 
     if not chunks:
         raise ValueError("no text extracted")
+    for chunk in chunks:
+        chunk.metadata["embedding_model"] = EMBEDDING_MODEL
 
     # Replace the document: delete every old chunk first.
     _delete_documents([source_path])
@@ -162,6 +167,7 @@ def run_ingestion_pipeline(rebuild: bool = False) -> IngestionResult:
             access.required_permission,
             access.access_level,
             access.department,
+            EMBEDDING_MODEL,
         )
 
         if stored.get(source_path) == fingerprint:
@@ -207,7 +213,11 @@ def main() -> int:
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.INFO)
-    result = run_ingestion_pipeline(rebuild=args.rebuild)
+    # Imported here: runs imports this module. Records the run and a
+    # retrieval check after it.
+    from app.rag.ingestion.runs import index_and_record
+
+    result = index_and_record(rebuild=args.rebuild)
 
     print(
         f"Files: {result.total_files} | added {len(result.added)}, "

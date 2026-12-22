@@ -78,7 +78,7 @@ jobs:
       DATABASE_URL: postgresql+psycopg://nexora:nexora-ci@localhost:5432/nexora_ci
       JWT_SECRET_KEY: ci-only-secret-key-not-used-anywhere-else-0123456789
       DEBUG: "false"
-      TRACING_ENABLED: "false"
+      LANGFUSE_ENABLED: "false"
       PGPASSWORD: nexora-ci
 
     defaults:

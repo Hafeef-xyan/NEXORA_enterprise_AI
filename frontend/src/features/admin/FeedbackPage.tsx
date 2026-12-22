@@ -369,7 +369,22 @@ function FeedbackDetail({ entry }: { entry: FeedbackEntry }) {
           <dd className="font-mono text-caption break-all">{entry.message_id}</dd>
           <dt className="text-ink-3">Rating</dt>
           <dd className="font-mono text-caption">{entry.id}</dd>
+          {entry.versions && (
+            <>
+              <dt className="text-ink-3">Prompt set</dt>
+              <dd className="font-mono text-caption">{entry.versions.prompts}</dd>
+              <dt className="text-ink-3">Models</dt>
+              <dd className="font-mono text-caption break-all">
+                {[...new Set(Object.values(entry.versions.models))].join(", ")}
+              </dd>
+            </>
+          )}
         </dl>
+        {entry.trace_url && (
+          <a href={entry.trace_url} target="_blank" rel="noreferrer" className={linkClass}>
+            Open the trace in Langfuse
+          </a>
+        )}
       </Section>
     </div>
   );

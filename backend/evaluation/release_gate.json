@@ -1,0 +1,19 @@
+{
+  "routing": {
+    "outcome_accuracy": {"min": 0.96},
+    "strategy_accuracy": {"min": 0.95}
+  },
+  "retrieval": {
+    "source_recall@5": {"min": 0.94},
+    "mrr": {"min": 0.9},
+    "precision@5": {"min": 0.85}
+  },
+  "rag": {
+    "hit@5": {"min": 0.95},
+    "mrr": {"min": 0.9},
+    "access_leaks": {"max": 0},
+    "generation_errors": {"max": 0},
+    "answer_fact_accuracy": {"min": 0.98},
+    "unanswerable_refused": {"min": 0.9}
+  }
+}

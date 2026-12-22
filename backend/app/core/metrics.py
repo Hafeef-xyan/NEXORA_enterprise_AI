@@ -97,6 +97,43 @@ RAG_DURATION = Histogram(
     "Time to search the company documents (hybrid search and rerank).",
     buckets=(0.05, 0.1, 0.25, 0.5, 1, 2, 4, 8, 15, 30),
 )
+
+# --- Answer quality (online LLMOps signals) ---------------------------------
+ANSWER_FEEDBACK = Counter(
+    "nexora_answer_feedback_total",
+    "Ratings users gave answers: up (helpful) or down. Re-rating counts again.",
+    ["rating"],
+)
+ANSWER_GROUNDING = Counter(
+    "nexora_answer_grounding_total",
+    "Finished answers by grounding check: grounded, flagged (a figure or "
+    "citation the data or documents do not back), unchecked (no data read).",
+    ["result"],
+)
+GUARDRAIL_TRIGGERS = Counter(
+    "nexora_guardrail_triggers_total",
+    "Guardrails that acted: prompt_injection (flagged question), "
+    "answer_masked (personal data removed from an answer), "
+    "tool_result_masked (contact details hidden from an agent), "
+    "contact_confirmation (answer paused to confirm showing contacts), "
+    "domain_denied (part of a question needed data the user may not read).",
+    ["guardrail"],
+)
+CHAT_CLARIFICATIONS = Counter(
+    "nexora_chat_clarifications_total",
+    "Chat turns answered with a clarifying question instead of an answer.",
+)
+TOOL_LOOP_STOPS = Counter(
+    "nexora_tool_loop_stops_total",
+    "Agent tool loops stopped by the safety limits (too many calls, or a "
+    "tool that keeps failing), by agent.",
+    ["agent"],
+)
+LLM_VERSIONS = Info(
+    "nexora_llm_versions",
+    "The prompt set and serving models of the running API (app.llm.versions).",
+)
+
 AUDIT_EVENTS = Counter(
     "nexora_audit_events_total",
     "Audit log events (sign-ins, denials, changes), by action and status.",
@@ -120,3 +157,99 @@ def track_db_pool(pool: Any) -> None:
     checked_out: Callable[[], float] = pool.checkedout
     DB_POOL_CHECKED_OUT.set_function(checked_out)
     DB_POOL_SIZE.set(settings.DB_POOL_SIZE + settings.DB_MAX_OVERFLOW)
+
+
+# --- Document index (latest reindex, read from the database) ----------------
+
+
+class DocumentIndexCollector:
+    """Reports the latest document reindex and the chunks in the index.
+
+    Reindexing runs outside the API (the setup job, the documents CLI),
+    which records each run in app_document_index_runs
+    (app.rag.ingestion.runs); this reads it at every scrape. Two small
+    queries; a database error leaves these metrics out of that scrape.
+    """
+
+    def collect(self) -> Any:
+        from prometheus_client.core import GaugeMetricFamily
+        from sqlalchemy import select
+
+        from app.database.connection import SessionLocal
+        from app.database.models import DocumentIndexRun
+        from app.rag.embeddings import MODEL_NAME
+        from app.rag.vector_store import chunks_by_embedding_model
+
+        try:
+            with SessionLocal() as db:
+                run = db.scalar(
+                    select(DocumentIndexRun).order_by(DocumentIndexRun.finished_at.desc()).limit(1)
+                )
+            chunks = chunks_by_embedding_model()
+        except Exception:
+            return
+
+        by_model = GaugeMetricFamily(
+            "nexora_document_index_chunks",
+            "Chunks in the document index, by the embedding model that wrote them "
+            '(current="false": search can\'t match them; reindex).',
+            labels=["embedding_model", "current"],
+        )
+        for model, count in chunks.items():
+            by_model.add_metric([model, str(model == MODEL_NAME).lower()], count)
+        yield by_model
+
+        if run is None:
+            return
+
+        yield GaugeMetricFamily(
+            "nexora_document_index_last_run_timestamp_seconds",
+            "When the latest reindex finished.",
+            value=run.finished_at.timestamp(),
+        )
+        yield GaugeMetricFamily(
+            "nexora_document_index_last_run_success",
+            "1 when the latest reindex indexed every document, 0 when any failed.",
+            value=1.0 if run.outcome == "ok" else 0.0,
+        )
+        documents = GaugeMetricFamily(
+            "nexora_document_index_last_run_documents",
+            "Documents in the latest reindex, by what happened to them.",
+            labels=["change"],
+        )
+        for change, count in sorted(run.documents.items()):
+            documents.add_metric([change], count)
+        yield documents
+
+        retrieval = run.retrieval or {}
+        if retrieval.get("questions"):
+            for name, key in (("source_recall", "source_recall@5"), ("mrr", "mrr")):
+                yield GaugeMetricFamily(
+                    f"nexora_document_index_retrieval_{name}",
+                    f"Retrieval eval {key} right after the latest reindex.",
+                    value=float(retrieval[key]),
+                )
+            yield GaugeMetricFamily(
+                "nexora_document_index_retrieval_questions",
+                "Eval questions the retrieval check could ask (their documents are indexed).",
+                value=float(retrieval["questions"]),
+            )
+
+
+_document_index_collector: DocumentIndexCollector | None = None
+
+
+def track_document_index() -> None:
+    """Report the document index at every scrape (see DocumentIndexCollector).
+
+    Registered once per process, however many apps are created.
+    """
+
+    global _document_index_collector
+    if _document_index_collector is not None:
+        return
+
+    from prometheus_client import REGISTRY
+
+    _document_index_collector = DocumentIndexCollector()
+    REGISTRY.register(_document_index_collector)

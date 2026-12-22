@@ -13,9 +13,9 @@ from app.api.middleware import RequestContextMiddleware, compile_route_templates
 from app.api.routes import admin, auth, chat, data, documents, health, insights, rag, users
 from app.core.config import settings
 from app.core.logging import setup_logging
-from app.core.metrics import track_db_pool
+from app.core.metrics import track_db_pool, track_document_index
 from app.core.production import check_production_settings
-from app.core.tracing import configure_tracing
+from app.core.tracing import configure_tracing, flush_tracing
 
 logger = logging.getLogger(__name__)
 
@@ -41,8 +41,10 @@ async def runtime_lifespan(app: FastAPI) -> AsyncIterator[None]:
     from app.agents.knowledge_agent import KNOWLEDGE_DOMAIN, build_knowledge_agent
     from app.agents.mcp_tools import build_all_domain_tools
     from app.auth.security import check_auth_configuration
+    from app.core.metrics import LLM_VERSIONS
     from app.core.shared_store import check_shared_store
     from app.database.migrations import check_schema_current
+    from app.llm.versions import load_model_digests, model_versions, prompt_versions
     from app.mcp.client import MCPClient
     from app.orchestration.checkpointer import create_checkpointer
     from app.orchestration.supervisor_graph import build_supervisor_graph
@@ -55,6 +57,9 @@ async def runtime_lifespan(app: FastAPI) -> AsyncIterator[None]:
     # Refuse to start without a usable JWT secret.
     check_auth_configuration()
     configure_tracing()
+    # The model digests every answer records (app.llm.versions).
+    await load_model_digests()
+    LLM_VERSIONS.info({"prompts": prompt_versions()["set"], **model_versions()})
     # With REDIS_URL set, refuse to start without Redis (see shared_store).
     check_shared_store()
 
@@ -100,6 +105,7 @@ async def runtime_lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.chat_service = None
         app.state.rag_service = None
         app.state.mcp_client = None
+        flush_tracing()
         logger.info("NEXORA agent runtime stopping")
 
 
@@ -163,6 +169,7 @@ def create_app(lifespan: Lifespan = runtime_lifespan) -> FastAPI:
         from app.database.connection import engine
 
         track_db_pool(engine.pool)
+        track_document_index()
 
         # Outside /api: the web container forwards only /api, so this is
         # reachable on the internal network (Prometheus) and nowhere else.

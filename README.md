@@ -135,6 +135,62 @@ CI. Metrics are kept 15 days and logs 14 days.
 The GPU profile needs an NVIDIA GPU and the NVIDIA Container Toolkit (on
 Windows, Docker Desktop with WSL 2).
 
+### LLMOps (Langfuse)
+
+A self-hosted [Langfuse](https://langfuse.com) traces every chat turn:
+the supervisor's routing, each agent, every tool and model call, with
+tokens and timings. It runs with the stack when asked for:
+
+```sh
+LANGFUSE_ENABLED=true docker compose --profile llmops up -d --wait
+```
+
+Open http://localhost:3100 and sign in with `LANGFUSE_ADMIN_EMAIL` and
+`LANGFUSE_ADMIN_PASSWORD` (defaults in `.env.example`). It needs about
+4 GB of memory for its own PostgreSQL, ClickHouse, Redis and object
+storage.
+
+- **Traces stay here.** They hold questions, ERP figures and answers, so
+  they go only to this Langfuse. Email addresses and phone numbers are
+  replaced with `[contact]` before they leave the API.
+- **Versions.** Every answer records the prompt set (a hash of every
+  prompt's text) and each role's model with its Ollama digest. They are
+  stored with the answer (`app_answer_details.versions`), and kept on its
+  trace and in Grafana (**Running versions**). To pin the models, put the
+  output of `python -m app.cli.llmops versions` ("pin") in
+  `OLLAMA_MODEL_DIGESTS`. The readiness check then fails if a model is
+  re-pulled and changes.
+- **Feedback.** A thumbs up or down scores the answer's trace
+  (`user_feedback`), and Grafana charts the share of thumbs down and of
+  answers with figures the data does not back. Both have alerts.
+  `python -m app.cli.llmops export-feedback` turns thumbs-down answers
+  into eval-case drafts in `backend/evaluation/candidates/`. That folder
+  is git-ignored, because the drafts are real questions. `--push` also
+  adds them to the Langfuse dataset `nexora-feedback`.
+- **Retrieval.** Each document search is a `retriever` step in the
+  trace, with the reranking under it: which documents and pages, and
+  their scores (never the text).
+- **Quality metrics.** Prometheus counts the grounding check's results
+  (also a `grounded` score on each trace), guardrails that acted
+  (flagged prompt injection, personal data masked, contacts confirmed,
+  data the user may not read), clarifying questions and agent tool loops
+  stopped by the safety limits. _Models (LLMOps)_ in Grafana charts them,
+  with alerts when they drift.
+- **Document index.** Every chunk records the embedding model that wrote
+  it, so a model change re-embeds every document. Every reindex
+  (`documents sync`, the setup job) is recorded with its outcome and is
+  followed by the retrieval eval over the indexed documents; Grafana
+  shows the latest run and alerts when it failed or retrieval dropped.
+- **Review.** The admin **Feedback** screen shows which prompt set and
+  models wrote a rated answer and links its Langfuse trace
+  (`LANGFUSE_UI_URL`).
+- **Release gate.** The evals must pass before a release. See
+  [Test](#test).
+
+Change every `LANGFUSE_*` secret in `.env` before anyone else can reach
+the stack. In production, the API refuses to start with the local
+Langfuse keys.
+
 ## Company documents
 
 Real company documents never go into git. Keep them in secure storage,
@@ -275,6 +331,27 @@ API, so they need no backend. They check that every screen opens and
 passes WCAG 2.2 AA checks in both themes, that answers stream, and that
 phones and the keyboard work. Before the first run,
 `npx playwright install chromium` downloads the browser.
+
+**LLM evals and the release gate.** The evals run the real models, so
+they need Ollama, the seeded database and the indexed documents. From
+`backend/`:
+
+```sh
+python -m app.cli.llmops evals            # routing, retrieval, document answers; ~30 min
+python -m app.cli.llmops evals --push     # and record the run in Langfuse
+```
+
+It runs the routing (36 questions), retrieval (17) and document-answer
+(88) evals, writes each report to `backend/evaluation/reports/`
+(git-ignored: the reports quote the documents), then checks them against
+[backend/evaluation/release_gate.json](backend/evaluation/release_gate.json).
+The gate fails when a metric misses its threshold, when any search
+returns a document the role may not read, or when a report measured
+other prompts or models than the code about to ship. `--push` records
+every metric as a score on one Langfuse trace, so runs can be compared
+across prompt and model versions. On GitHub, the **LLM evals** workflow
+runs the same command by hand on a self-hosted runner labelled `gpu`.
+Only the metrics leave that machine, never the answers.
 
 The performance budget limits what the first page downloads: 180 KB
 of JavaScript and 14 KB of CSS, gzipped, and 55 KB for any screen

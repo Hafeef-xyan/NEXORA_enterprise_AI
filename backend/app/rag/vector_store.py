@@ -4,7 +4,8 @@ Table nexora_document_chunks:
 - content, embedding (HNSW index), content_tsv (GIN full-text index)
 - real metadata columns, used for access filtering and re-ingestion:
   source_path, document_name, category, department, access_level,
-  required_permission, page_number, chunk_index, document_hash
+  required_permission, page_number, chunk_index, document_hash,
+  embedding_model (the model that embedded the chunk)
 - langchain_metadata (JSON) for the remaining, informational metadata
 
 Access filtering only works on real columns, so the table must have
@@ -48,8 +49,14 @@ METADATA_COLUMNS = [
     Column("chunk_index", "INTEGER"),
     # sha256 of the source file, to skip unchanged documents.
     Column("document_hash", "TEXT", nullable=False),
+    # The embedding model that wrote the vector. Vectors of different
+    # models can't be compared, so a model change re-embeds every
+    # document. NULL on chunks indexed before this column existed.
+    Column("embedding_model", "TEXT"),
 ]
 METADATA_COLUMN_NAMES = [column.name for column in METADATA_COLUMNS]
+# Added after the first release: added in place to an older table.
+ADDED_COLUMNS = {"embedding_model": "TEXT"}
 
 
 class VectorStoreSchemaError(RuntimeError):
@@ -99,6 +106,10 @@ def get_pg_engine() -> PGEngine:
 
 @lru_cache(maxsize=1)
 def get_vector_store() -> PGVectorStore:
+    # Whatever opens the store first (the API, an eval, the indexer)
+    # brings an older table up to date: the store refuses to open
+    # without every metadata column.
+    _add_new_columns(_existing_columns())
     return PGVectorStore.create_sync(
         engine=get_pg_engine(),
         embedding_service=get_embedding_model(),
@@ -132,6 +143,25 @@ def _existing_columns() -> set[str] | None:
         }
 
 
+def _add_new_columns(columns: set[str] | None) -> set[str] | None:
+    """Add the columns introduced after the first release to an existing
+    table (NULL on old chunks). Returns the table's columns now."""
+
+    if columns is None:
+        return None
+    new = {name: sql_type for name, sql_type in ADDED_COLUMNS.items() if name not in columns}
+    if new:
+        with db_engine.begin() as conn:
+            for name, sql_type in new.items():
+                conn.execute(
+                    text(
+                        f'ALTER TABLE "public"."{TABLE_NAME}" '
+                        f'ADD COLUMN IF NOT EXISTS "{name}" {sql_type}'
+                    )
+                )
+    return columns | set(new)
+
+
 def drop_vector_table() -> None:
     """Delete the chunk table. Its data is rebuilt from the documents."""
 
@@ -158,6 +188,7 @@ def initialize_vector_store() -> PGVectorStore:
             hybrid_search_config=get_hybrid_search_config(),
         )
     else:
+        columns = _add_new_columns(columns) or columns
         missing = {*METADATA_COLUMN_NAMES, TSV_COLUMN} - columns
 
         if missing:
@@ -186,3 +217,19 @@ def initialize_vector_store() -> PGVectorStore:
             )
 
     return vector_store
+
+
+def chunks_by_embedding_model() -> dict[str, int]:
+    """How many chunks each embedding model wrote ("unknown": before the
+    column existed). Empty when the table doesn't exist yet."""
+
+    if _existing_columns() is None:
+        return {}
+    with db_engine.connect() as conn:
+        rows = conn.execute(
+            text(
+                f"SELECT COALESCE(embedding_model, 'unknown'), count(*) "
+                f'FROM "public"."{TABLE_NAME}" GROUP BY 1'
+            )
+        ).all()
+    return {str(model): int(count) for model, count in rows}

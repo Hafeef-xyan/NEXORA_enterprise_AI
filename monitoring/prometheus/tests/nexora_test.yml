@@ -126,3 +126,174 @@ tests:
               summary: "/api/v1/insights/sales is slow (p95 2.5s)"
               description: "95% of requests to this route should finish within 2 seconds."
               runbook: monitoring/RUNBOOK.md#nexoraslowapi
+
+  # Many thumbs-down ratings raise an alert; one unhappy rating does not.
+  - interval: 10m
+    input_series:
+      - series: 'nexora_answer_feedback_total{rating="down"}'
+        values: "0+2x20"
+      - series: 'nexora_answer_feedback_total{rating="up"}'
+        values: "0+3x20"
+    alert_rule_test:
+      - eval_time: 2h
+        alertname: NexoraAnswersRatedDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "40% of answer ratings today are thumbs down"
+              runbook: monitoring/RUNBOOK.md#nexoraanswersrateddown
+
+  - interval: 10m
+    input_series:
+      - series: 'nexora_answer_feedback_total{rating="down"}'
+        values: "0 1x20"
+    alert_rule_test:
+      - eval_time: 2h
+        alertname: NexoraAnswersRatedDown
+        exp_alerts: []
+
+  # Ungrounded answers are counted among checked answers only: answers
+  # that read no data (unchecked) neither raise nor dilute the share.
+  - interval: 1m
+    input_series:
+      - series: 'nexora_answer_grounding_total{result="flagged"}'
+        values: "0+1x120"
+      - series: 'nexora_answer_grounding_total{result="grounded"}'
+        values: "0+2x120"
+      - series: 'nexora_answer_grounding_total{result="unchecked"}'
+        values: "0+50x120"
+    alert_rule_test:
+      - eval_time: 100m
+        alertname: NexoraUngroundedAnswers
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "33.33% of checked answers have figures the data does not back"
+              runbook: monitoring/RUNBOOK.md#nexoraungroundedanswers
+
+  - interval: 1m
+    input_series:
+      - series: 'nexora_answer_grounding_total{result="grounded"}'
+        values: "0+3x120"
+      - series: 'nexora_answer_grounding_total{result="unchecked"}'
+        values: "0+50x120"
+    alert_rule_test:
+      - eval_time: 100m
+        alertname: NexoraUngroundedAnswers
+        exp_alerts: []
+
+  # Clarifying questions: 40% of 30 turns an hour.
+  - interval: 1m
+    input_series:
+      - series: 'nexora_chat_turns_total{outcome="ok"}'
+        values: "0+0.5x120"
+      - series: "nexora_chat_clarifications_total"
+        values: "0+0.2x120"
+    alert_rule_test:
+      - eval_time: 100m
+        alertname: NexoraManyClarifications
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "40% of chat turns in the last hour were clarifying questions"
+              runbook: monitoring/RUNBOOK.md#nexoramanyclarifications
+
+  # Too few turns to judge: no alert.
+  - interval: 1m
+    input_series:
+      - series: 'nexora_chat_turns_total{outcome="ok"}'
+        values: "0+0.1x120"
+      - series: "nexora_chat_clarifications_total"
+        values: "0+0.1x120"
+    alert_rule_test:
+      - eval_time: 100m
+        alertname: NexoraManyClarifications
+        exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: 'nexora_tool_loop_stops_total{agent="finance"}'
+        values: "0+0.1x120"
+      - series: 'nexora_tool_loop_stops_total{agent="sales"}'
+        values: "0+0x120"
+    alert_rule_test:
+      - eval_time: 100m
+        alertname: NexoraToolLoopsStopped
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              agent: finance
+            exp_annotations:
+              summary: "The finance agent's tool loop was stopped 6 times in an hour"
+              runbook: monitoring/RUNBOOK.md#nexoratoolloopsstopped
+
+  - interval: 1m
+    input_series:
+      - series: "nexora_document_index_last_run_success"
+        values: "0x10"
+      - series: 'nexora_document_index_chunks{embedding_model="old-model",current="false"}'
+        values: "12x30"
+      - series: "nexora_document_index_retrieval_source_recall"
+        values: "0.6x10"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: NexoraDocumentIndexFailed
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "The latest document reindex could not index every document"
+              runbook: monitoring/RUNBOOK.md#nexoradocumentindexfailed
+      - eval_time: 20m
+        alertname: NexoraStaleEmbeddings
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "12 document chunks were embedded by another model"
+              runbook: monitoring/RUNBOOK.md#nexorastaleembeddings
+      - eval_time: 5m
+        alertname: NexoraRetrievalDropped
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "Retrieval recall after the latest reindex is 60%"
+              runbook: monitoring/RUNBOOK.md#nexoraretrievaldropped
+
+  # A healthy index: nothing fires.
+  - interval: 1m
+    input_series:
+      - series: "nexora_document_index_last_run_success"
+        values: "1x30"
+      - series: 'nexora_document_index_chunks{embedding_model="Qwen/Qwen3-Embedding-0.6B",current="true"}'
+        values: "296x30"
+      - series: "nexora_document_index_retrieval_source_recall"
+        values: "0.95x30"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: NexoraDocumentIndexFailed
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: NexoraStaleEmbeddings
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: NexoraRetrievalDropped
+        exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: 'nexora_guardrail_triggers_total{guardrail="prompt_injection"}'
+        values: "0+0.1x120"
+    alert_rule_test:
+      - eval_time: 100m
+        alertname: NexoraPromptInjectionSpike
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "6 questions in an hour looked like prompt injection"
+              runbook: monitoring/RUNBOOK.md#nexorapromptinjectionspike
