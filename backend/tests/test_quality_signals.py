@@ -102,6 +102,15 @@ def test_a_trace_step_inside_another_nests_under_it(traced):
     assert client.log[0][1]["trace_context"] is None
 
 
+def test_a_trace_step_under_another_tools_span_still_joins_the_request_trace(traced):
+    # FastAPI opens an OpenTelemetry span per request, in a trace that
+    # Langfuse never receives.
+    client = traced(FakeClient(current_trace="fastapi-request-span-trace"))
+    with tracing.observe("document_search"):
+        pass
+    assert client.log[0][1]["trace_context"] == {"trace_id": "trace-req-observe"}
+
+
 @pytest.mark.parametrize("fault", ["fail_start", "fail_update"])
 def test_a_langfuse_error_never_fails_the_step(traced, fault):
     traced(FakeClient(**{fault: True}))

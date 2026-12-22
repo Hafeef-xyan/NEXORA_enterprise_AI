@@ -154,8 +154,13 @@ def observe(
             name=name,
             as_type=as_type,
             input=input,
-            # Inside a running step, nest under it; else join the trace.
-            trace_context=None if client.get_current_trace_id() else {"trace_id": trace_id},
+            # Inside a step of this trace, nest under it; else join the
+            # trace. Other OpenTelemetry spans (FastAPI opens one per
+            # request) belong to traces Langfuse never sees, so a step
+            # nested under one of them would be lost.
+            trace_context=(
+                None if client.get_current_trace_id() == trace_id else {"trace_id": trace_id}
+            ),
         )
         span = manager.__enter__()
     except Exception:

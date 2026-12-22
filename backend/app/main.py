@@ -13,7 +13,7 @@ from app.api.middleware import RequestContextMiddleware, compile_route_templates
 from app.api.routes import admin, auth, chat, data, documents, health, insights, rag, users
 from app.core.config import settings
 from app.core.logging import setup_logging
-from app.core.metrics import track_db_pool, track_document_index
+from app.core.metrics import init_label_sets, track_db_pool, track_document_index
 from app.core.production import check_production_settings
 from app.core.tracing import configure_tracing, flush_tracing
 
@@ -170,6 +170,7 @@ def create_app(lifespan: Lifespan = runtime_lifespan) -> FastAPI:
 
         track_db_pool(engine.pool)
         track_document_index()
+        init_label_sets()
 
         # Outside /api: the web container forwards only /api, so this is
         # reachable on the internal network (Prometheus) and nowhere else.
