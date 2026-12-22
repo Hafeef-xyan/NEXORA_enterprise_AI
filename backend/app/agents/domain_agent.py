@@ -37,6 +37,7 @@ from app.agents.mcp_tools import CONVERSATION_CONFIG_KEY, USER_CONFIG_KEY
 from app.agents.prompts import DOMAIN_NAMES, build_domain_system_prompt
 from app.agents.state import AgentState
 from app.core.config import settings
+from app.core.metrics import TOOL_LOOP_STOPS
 from app.guardrails.grounding import check_figures
 from app.llm.factory import get_llm
 
@@ -205,6 +206,7 @@ def build_domain_agent(domain: str, tools: Sequence[BaseTool]):
 
         messages = state["messages"]
         reason = _tool_call_stop_reason(messages) or "a safety limit"
+        TOOL_LOOP_STOPS.labels(agent=domain).inc()
         last = messages[-1]
         pending = last.tool_calls if isinstance(last, AIMessage) else []
 

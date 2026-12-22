@@ -38,6 +38,8 @@ langgraph-checkpoint-postgres==3.2.1
 langchain-ollama==1.1.0
 langchain-google-genai==4.4.3
 mcp==2.3.0
+# LLMOps: traces, scores and datasets in the self-hosted Langfuse.
+langfuse==5.3.0
 
 # --- RAG ---
 langchain-postgres==0.0.19

@@ -13,7 +13,7 @@ import os
 
 # Before the app is imported: no SQL echo, no tracing from tests.
 os.environ["DEBUG"] = "false"
-os.environ["TRACING_ENABLED"] = "false"
+os.environ["LANGFUSE_ENABLED"] = "false"
 
 import pytest
 from sqlalchemy import text

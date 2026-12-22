@@ -1,0 +1,70 @@
+name: LLM evals (release gate)
+
+# The routing, retrieval and document-answer evals, checked against the
+# release gate (backend/evaluation/release_gate.json). They need the local
+# models, the seeded ERP database and the indexed company documents, so
+# they run on a self-hosted runner on the GPU machine, never on GitHub's
+# runners, and only when started by hand: Actions > LLM evals > Run.
+#
+# Runner setup (once): register a self-hosted runner with the label
+# "gpu" on the machine that runs Ollama and the stack, and give it a
+# backend/.env pointing at that database and Ollama. The gate fails if
+# the reports measured other prompts or models than this commit ships.
+
+on:
+  workflow_dispatch:
+    inputs:
+      push_to_langfuse:
+        description: Record the result in Langfuse (needs LANGFUSE_* in backend/.env)
+        type: boolean
+        default: false
+
+concurrency:
+  group: llm-evals
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  evals:
+    runs-on: [self-hosted, gpu]
+    timeout-minutes: 180
+
+    defaults:
+      run:
+        working-directory: backend
+
+    env:
+      # Measure the local models only: no cloud fallback, no tracing.
+      GEMINI_API_KEY: ""
+      LANGFUSE_ENABLED: "false"
+      PYTHONIOENCODING: utf-8
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: backend/.python-version
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Evals and release gate
+        env:
+          LANGFUSE_ENABLED: ${{ inputs.push_to_langfuse && 'true' || 'false' }}
+        run: >-
+          python -m app.cli.llmops evals --out-dir eval-reports
+          ${{ inputs.push_to_langfuse && '--push' || '' }}
+
+      # Only the metrics and versions leave the machine: the full
+      # reports quote the company documents, which stay off GitHub.
+      - name: Keep the summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: llm-eval-summary
+          path: backend/eval-reports/summary.json
+          if-no-files-found: ignore
+          retention-days: 90

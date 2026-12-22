@@ -111,6 +111,20 @@ class FeedbackEntry(BaseModel):
     message_id: str
     created_at: datetime
     updated_at: datetime
+    # The prompt set and models that wrote the answer; None for answers
+    # stored before versions were recorded.
+    versions: AnswerVersions | None = None
+    # The answer's trace in Langfuse; None when it was not traced.
+    trace_url: str | None = None
+
+
+class AnswerVersions(BaseModel):
+    """Which prompts and models produced an answer (app.llm.versions)."""
+
+    # Hash of the whole prompt set.
+    prompts: str
+    # Each role's model, as name@digest when the digest is known.
+    models: dict[str, str]
 
 
 class AnswerDetails(BaseModel):

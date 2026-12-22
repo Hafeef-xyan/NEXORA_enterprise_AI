@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field, create_model, model_validator
 from app.auth.branch_access import BranchScope
 from app.auth.rbac import PII_READ, domain_permission
 from app.core.config import settings
-from app.core.metrics import TOOL_CALLS, TOOL_DURATION
+from app.core.metrics import GUARDRAIL_TRIGGERS, TOOL_CALLS, TOOL_DURATION
 from app.mcp.client import MCPClient
 from app.mcp.policy import (
     ACCESS_DENIED_MESSAGE,
@@ -299,7 +299,10 @@ def _make_mcp_tool_coroutine(
 
         _observe_tool(target_tool_name, "ok", started)
         if PII_READ not in permissions:
-            value = _mask_pii(value)
+            masked = _mask_pii(value)
+            if masked != value:
+                GUARDRAIL_TRIGGERS.labels(guardrail="tool_result_masked").inc()
+            value = masked
 
         await audit_service.audit_event(
             action="tool_call",

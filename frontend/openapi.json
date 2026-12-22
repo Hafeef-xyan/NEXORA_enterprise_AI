@@ -2300,6 +2300,28 @@
         "title": "AnswerGrounding",
         "description": "Whether the answer's figures (and, for documents, its \"Source N\"\ncitations) were found in what it was written from."
       },
+      "AnswerVersions": {
+        "properties": {
+          "prompts": {
+            "type": "string",
+            "title": "Prompts"
+          },
+          "models": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Models"
+          }
+        },
+        "type": "object",
+        "required": [
+          "prompts",
+          "models"
+        ],
+        "title": "AnswerVersions",
+        "description": "Which prompts and models produced an answer (app.llm.versions)."
+      },
       "AuditActor": {
         "properties": {
           "user_id": {
@@ -3096,6 +3118,27 @@
             "type": "string",
             "format": "date-time",
             "title": "Updated At"
+          },
+          "versions": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnswerVersions"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "trace_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trace Url"
           }
         },
         "type": "object",

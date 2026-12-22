@@ -55,6 +55,24 @@ groups:
       - record: nexora:rag_retrieval_duration_seconds:p95_10m
         expr: histogram_quantile(0.95, sum by (le) (rate(nexora_rag_retrieval_duration_seconds_bucket[10m])))
 
+      # Answer quality (LLMOps): the share of ratings that were thumbs
+      # down, and of checked answers the grounding check flagged.
+      - record: nexora:answer_feedback_down:ratio_1d
+        expr: |
+          (sum(increase(nexora_answer_feedback_total{rating="down"}[1d])) or vector(0))
+            / sum(increase(nexora_answer_feedback_total[1d]))
+
+      - record: nexora:answer_grounding_flagged:ratio_1h
+        expr: |
+          (sum(increase(nexora_answer_grounding_total{result="flagged"}[1h])) or vector(0))
+            / sum(increase(nexora_answer_grounding_total{result=~"grounded|flagged"}[1h]))
+
+      # Turns answered with a clarifying question instead of an answer.
+      - record: nexora:chat_clarifications:ratio_1h
+        expr: |
+          (sum(increase(nexora_chat_clarifications_total[1h])) or vector(0))
+            / sum(increase(nexora_chat_turns_total[1h]))
+
   - name: nexora.availability
     rules:
       - alert: NexoraServiceDown
@@ -205,6 +223,82 @@ groups:
           summary: "Document search is slow (p95 {{ $value | humanizeDuration }})"
           runbook: monitoring/RUNBOOK.md#nexoraslowdocumentsearch
 
+  - name: nexora.quality
+    rules:
+      # Users say the answers are wrong: a prompt or model change, or
+      # data the agents misread. Compare versions in Langfuse.
+      - alert: NexoraAnswersRatedDown
+        expr: |
+          nexora:answer_feedback_down:ratio_1d > 0.3
+            and sum(increase(nexora_answer_feedback_total[1d])) >= 10
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of answer ratings today are thumbs down"
+          runbook: monitoring/RUNBOOK.md#nexoraanswersrateddown
+
+      - alert: NexoraUngroundedAnswers
+        expr: |
+          nexora:answer_grounding_flagged:ratio_1h > 0.2
+            and sum(increase(nexora_answer_grounding_total{result=~"grounded|flagged"}[1h])) >= 10
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of checked answers have figures the data does not back"
+          runbook: monitoring/RUNBOOK.md#nexoraungroundedanswers
+
+      # The Supervisor can't tell what is being asked: often a routing
+      # prompt or model change. Compare versions in Langfuse.
+      - alert: NexoraManyClarifications
+        expr: |
+          nexora:chat_clarifications:ratio_1h > 0.3
+            and sum(increase(nexora_chat_turns_total[1h])) >= 20
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of chat turns in the last hour were clarifying questions"
+          runbook: monitoring/RUNBOOK.md#nexoramanyclarifications
+
+      # Agents keep calling tools that fail, or call too many: a broken
+      # tool, or a model that misuses one.
+      - alert: NexoraToolLoopsStopped
+        expr: sum by (agent) (increase(nexora_tool_loop_stops_total[1h])) >= 5
+        labels:
+          severity: warning
+        annotations:
+          summary: "The {{ $labels.agent }} agent's tool loop was stopped {{ $value | humanize }} times in an hour"
+          runbook: monitoring/RUNBOOK.md#nexoratoolloopsstopped
+
+      - alert: NexoraDocumentIndexFailed
+        expr: nexora_document_index_last_run_success == 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "The latest document reindex could not index every document"
+          runbook: monitoring/RUNBOOK.md#nexoradocumentindexfailed
+
+      # Chunks embedded by another model than the one search uses can't
+      # be matched: those documents are invisible to document search.
+      - alert: NexoraStaleEmbeddings
+        expr: sum(nexora_document_index_chunks{current="false"}) > 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $value | humanize }} document chunks were embedded by another model"
+          runbook: monitoring/RUNBOOK.md#nexorastaleembeddings
+
+      - alert: NexoraRetrievalDropped
+        expr: nexora_document_index_retrieval_source_recall < 0.8
+        labels:
+          severity: warning
+        annotations:
+          summary: "Retrieval recall after the latest reindex is {{ $value | humanizePercentage }}"
+          runbook: monitoring/RUNBOOK.md#nexoraretrievaldropped
+
   - name: nexora.security
     rules:
       - alert: NexoraFailedLoginSpike
@@ -215,6 +309,16 @@ groups:
           summary: "{{ $value | humanize }} failed sign-ins in 10 minutes"
           description: "Possible password guessing. The audit log has each attempt with its IP address."
           runbook: monitoring/RUNBOOK.md#nexorafailedloginspike
+
+      # Questions that look like prompt injection (they are answered,
+      # but flagged in the audit log).
+      - alert: NexoraPromptInjectionSpike
+        expr: sum(increase(nexora_guardrail_triggers_total{guardrail="prompt_injection"}[1h])) >= 5
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $value | humanize }} questions in an hour looked like prompt injection"
+          runbook: monitoring/RUNBOOK.md#nexorapromptinjectionspike
 
       - alert: NexoraAccessDeniedSpike
         expr: sum(increase(nexora_audit_events_total{status="denied"}[15m])) > 50

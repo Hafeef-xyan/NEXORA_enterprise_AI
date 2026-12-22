@@ -27,6 +27,7 @@ from pathlib import Path
 from langchain_core.messages import AIMessage, HumanMessage
 
 from app.auth.rbac import ALL_PERMISSIONS
+from app.llm.versions import current_versions
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 DEFAULT_DATASET = BACKEND_DIR / "evaluation" / "datasets" / "routing_eval.json"
@@ -133,6 +134,9 @@ def main() -> None:
 
     logging.basicConfig(level=logging.WARNING)
     report = asyncio.run(evaluate(args.dataset))
+    # The prompts and models measured: the release gate refuses a report
+    # from other versions (python -m app.cli.llmops gate).
+    report["versions"] = current_versions()
     print("\n" + json.dumps(report["summary"], indent=2))
 
     if args.out:

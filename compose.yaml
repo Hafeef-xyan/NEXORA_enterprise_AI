@@ -9,9 +9,11 @@
 name: nexora
 
 # Prometheus, Grafana, Alertmanager and Loki: started only with
-# `--profile monitoring` (see monitoring/compose.yaml).
+# `--profile monitoring` (see monitoring/compose.yaml). Langfuse, for
+# LLMOps: only with `--profile llmops` (see llmops/compose.yaml).
 include:
   - monitoring/compose.yaml
+  - llmops/compose.yaml
 
 x-backend: &backend
   build:
@@ -32,6 +34,14 @@ x-backend: &backend
     DB_USER: nexora
     DB_PASSWORD: ${POSTGRES_PASSWORD:-nexora}
     REDIS_URL: redis://redis:6379/0
+    # Traces to the stack's own Langfuse (`--profile llmops`). Off unless
+    # LANGFUSE_ENABLED=true; the keys match llmops/compose.yaml.
+    LANGFUSE_ENABLED: ${LANGFUSE_ENABLED:-false}
+    LANGFUSE_HOST: ${LANGFUSE_HOST:-http://langfuse-web:3000}
+    LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-pk-lf-nexora-local}
+    LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-sk-lf-nexora-local}
+    # The browser's address for Langfuse, for trace links.
+    LANGFUSE_UI_URL: ${LANGFUSE_UI_URL:-http://localhost:${LANGFUSE_PORT:-3100}}
     # One JSON object per log line, so Loki can filter by level and
     # follow a request ID (monitoring profile).
     LOG_JSON: ${LOG_JSON:-true}

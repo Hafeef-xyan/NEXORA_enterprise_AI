@@ -5,6 +5,7 @@ See backend/.env.example for every setting with a short description.
 
 from typing import Literal
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Verified available on 2026-12-12; gemini-2.5-flash was retired.
@@ -194,12 +195,28 @@ class Settings(BaseSettings):
     MCP_PUBLIC_URL: str = "http://localhost:8001"
     PASSWORD_MIN_LENGTH: int = 12
 
-    # Optional LangSmith tracing (see app/core/tracing.py). Traces
-    # include prompts and business data: enable only where acceptable.
-    TRACING_ENABLED: bool = False
-    LANGSMITH_API_KEY: str = ""
-    LANGSMITH_PROJECT: str = "nexora"
-    LANGSMITH_ENDPOINT: str = ""
+    # LLMOps: traces of every chat turn to a self-hosted Langfuse
+    # (llmops/compose.yaml; see app/core/tracing.py). Traces hold
+    # questions, ERP figures and answers, so point this at your own
+    # Langfuse, never a shared cloud project.
+    LANGFUSE_ENABLED: bool = False
+    LANGFUSE_HOST: str = "http://localhost:3100"
+    # Where administrators open Langfuse in a browser, for "Open trace"
+    # links (LANGFUSE_HOST may be an address only the API can reach).
+    # Empty: no links. The project is the one llmops/compose.yaml creates.
+    LANGFUSE_UI_URL: str = "http://localhost:3100"
+    LANGFUSE_PROJECT_ID: str = "nexora"
+    LANGFUSE_PUBLIC_KEY: str = ""
+    LANGFUSE_SECRET_KEY: str = ""
+    # Share of chat turns traced, 0.0 to 1.0.
+    LANGFUSE_SAMPLE_RATE: float = Field(default=1.0, ge=0.0, le=1.0)
+    # Replace email addresses and phone numbers in traces with a marker.
+    LANGFUSE_MASK_CONTACT_DETAILS: bool = True
+    # Expected Ollama model digests, as JSON: {"qwen3:8b": "500a1f067a9f"}.
+    # The readiness check fails when an installed model no longer
+    # matches, so a re-pulled model cannot silently change answers.
+    # `python -m app.cli.llmops versions` prints the current digests.
+    OLLAMA_MODEL_DIGESTS: dict[str, str] = {}
 
     # Business dataset facts shared with the domain agents.
     BUSINESS_DATA_START_DATE: str = "2016-08-01"

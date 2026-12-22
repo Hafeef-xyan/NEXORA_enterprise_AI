@@ -64,6 +64,9 @@ extend-immutable-calls = [
 "app/rag/ingestion/pipeline.py" = ["S608", "T20"]
 "app/rag/retrieval/retriever.py" = ["S608"]
 "app/rag/evaluation/rag_evaluator.py" = ["S608", "T20"]
+"app/rag/evaluation/retrieval_evaluator.py" = ["S608", "T20"]
+# Prints the retrieval check after a reindex, like pipeline.py.
+"app/rag/ingestion/runs.py" = ["T20"]
 "app/mcp/scope.py" = ["S608"]
 "app/auth/branch_access.py" = ["S608"]
 

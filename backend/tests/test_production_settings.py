@@ -25,7 +25,15 @@ SAFE = {
     "SMTP_PORT": 587,
     "SMTP_STARTTLS": True,
     "GEMINI_API_KEY": "",
-    "TRACING_ENABLED": False,
+    "LANGFUSE_ENABLED": False,
+}
+
+# Tracing on, to the self-hosted Langfuse, with the project's own keys.
+TRACED = {
+    "LANGFUSE_ENABLED": True,
+    "LANGFUSE_HOST": "http://langfuse-web:3000",
+    "LANGFUSE_PUBLIC_KEY": "pk-lf-1f0c7a",
+    "LANGFUSE_SECRET_KEY": "sk-lf-93be2d",
 }
 
 
@@ -38,6 +46,11 @@ def test_safe_production_settings_start():
     assert production_problems(settings()) == []
     assert production_warnings(settings()) == []
     check_production_settings(settings())
+
+
+def test_self_hosted_tracing_is_safe():
+    assert production_problems(settings(**TRACED)) == []
+    assert production_warnings(settings(**TRACED)) == []
 
 
 def test_development_is_never_checked():
@@ -56,6 +69,7 @@ def test_development_is_never_checked():
         ({"REFRESH_COOKIE_SECURE": False}, "REFRESH_COOKIE_SECURE"),
         ({"SMTP_HOST": ""}, "SMTP_HOST"),
         ({"SMTP_HOST": "mailpit"}, "SMTP_HOST"),
+        ({**TRACED, "LANGFUSE_SECRET_KEY": "sk-lf-nexora-local"}, "LANGFUSE"),
     ],
 )
 def test_each_unsafe_setting_is_named(change, mentions):
@@ -76,7 +90,8 @@ def test_every_problem_is_reported_at_once():
     ("change", "mentions"),
     [
         ({"GEMINI_API_KEY": "key"}, "Gemini"),
-        ({"TRACING_ENABLED": True}, "LangSmith"),
+        ({**TRACED, "LANGFUSE_HOST": "https://cloud.langfuse.com"}, "Langfuse's cloud"),
+        ({**TRACED, "LANGFUSE_MASK_CONTACT_DETAILS": False}, "MASK_CONTACT"),
         ({"SMTP_STARTTLS": False}, "STARTTLS"),
     ],
 )
