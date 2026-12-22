@@ -149,3 +149,33 @@ def test_db_pool_use_is_read_at_each_scrape():
     assert value("nexora_db_pool_checked_out_connections") == 3
     pool.in_use = 5
     assert value("nexora_db_pool_checked_out_connections") == 5
+
+
+def test_known_series_start_at_zero_so_their_first_increase_counts(client):
+    # Created when the app starts: a series that first appears at 1
+    # hides that first event from increase() and the alerts.
+    for name, labels in [
+        ("nexora_chat_turns_total", {"outcome": "error"}),
+        ("nexora_answer_feedback_total", {"rating": "down"}),
+        ("nexora_answer_grounding_total", {"result": "flagged"}),
+        ("nexora_guardrail_triggers_total", {"guardrail": "prompt_injection"}),
+        ("nexora_tool_loop_stops_total", {"agent": "finance"}),
+    ]:
+        assert REGISTRY.get_sample_value(name, labels) is not None, (name, labels)
+
+
+def test_every_guardrail_the_code_counts_is_created_at_zero():
+    import re
+    from pathlib import Path
+
+    app_dir = Path(metrics.__file__).resolve().parents[1]
+    used = {
+        match
+        for path in app_dir.rglob("*.py")
+        for match in re.findall(
+            r'GUARDRAIL_TRIGGERS\.labels\(guardrail="(\w+)"\)', path.read_text(encoding="utf-8")
+        )
+    }
+    known = dict(metrics.FIXED_LABELS)[metrics.GUARDRAIL_TRIGGERS]
+    assert used
+    assert used <= set(known)

@@ -151,6 +151,38 @@ DB_POOL_SIZE = Gauge(
 )
 
 
+# Every value these labels can take. A labelled series appears only when
+# first used, already at 1, and increase() can't see a jump from a value
+# it never scraped: the first failed turn, injection flag or thumbs-down
+# after a restart would be invisible to the panels and alerts. So each
+# one is created at 0 when the API starts.
+FIXED_LABELS: list[tuple[Counter, tuple[str, ...]]] = [
+    (CHAT_TURNS, ("ok", "denied", "timeout", "error")),
+    (ANSWER_FEEDBACK, ("up", "down")),
+    (ANSWER_GROUNDING, ("grounded", "flagged", "unchecked")),
+    (
+        GUARDRAIL_TRIGGERS,
+        (
+            "prompt_injection",
+            "answer_masked",
+            "tool_result_masked",
+            "contact_confirmation",
+            "domain_denied",
+        ),
+    ),
+]
+
+
+def init_label_sets() -> None:
+    """Create every known series at 0 (see FIXED_LABELS)."""
+
+    from app.agents.prompts import DOMAIN_NAMES
+
+    for counter, values in [*FIXED_LABELS, (TOOL_LOOP_STOPS, tuple(sorted(DOMAIN_NAMES)))]:
+        for value in values:
+            counter.labels(value)
+
+
 def track_db_pool(pool: Any) -> None:
     """Report a SQLAlchemy QueuePool's use at every scrape."""
 
