@@ -6,7 +6,7 @@
 #
 # Base images are pinned by version and digest, so a rebuild gets the
 # same bytes; update them deliberately (tag and digest together).
-FROM python:3.14.11-slim-trixie@sha256:b58447f075a003c52493253cf319b4aec87abe91ac6903a524e761afa7466338
+FROM python:3.15.3-slim-trixie@sha256:614f36057c9e5cc2d5e0f537d9e6986170e27bc010d05aefe969ab3e11da9f5f
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
