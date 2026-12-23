@@ -120,6 +120,17 @@
   transform-origin: 120px 140px;
 }
 
+/* A remark in her speech bubble (DottieSpots.tsx) goes away by itself. */
+.dottie-passing {
+  animation: dottie-pass 0.4s 9s forwards;
+}
+
+@keyframes dottie-pass {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
 @keyframes dottie-bob {
   50% {
     transform: translateY(-6px);

@@ -9,7 +9,7 @@ const OPTIONS: ReadonlyArray<SegmentOption<DottieMode>> = [
 ];
 
 const MEANING: Record<DottieMode, string> = {
-  full: "She greets you, acts out what NEXORA is doing and turns up on empty and error screens.",
+  full: "She greets you, acts out what NEXORA is doing, says a few words, and turns up on empty and error screens.",
   quiet: "Only her face, beside the question box. It changes with the answer but never moves.",
   off: "She doesn’t appear. Nothing else changes.",
 };

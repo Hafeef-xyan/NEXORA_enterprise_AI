@@ -18,7 +18,7 @@ interface Scene {
 
 /** An answer worth celebrating: complete, checked, from real records,
  * and not about people's pay, attendance or employment. */
-function wentWell(turn: Turn): boolean {
+export function wentWell(turn: Turn): boolean {
   const { answer, lanes } = turn;
   return (
     turn.live &&
