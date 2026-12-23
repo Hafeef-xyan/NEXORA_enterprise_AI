@@ -16,6 +16,8 @@ on:
       - loadtest/**
       - compose.prod.yaml
       - deploy/**
+      - VERSION
+      - .trivyignore.yaml
       - .github/workflows/docker-ci.yml
   push:
     branches: [main]
@@ -48,6 +50,7 @@ jobs:
             -f compose.yaml -f compose.prod.yaml --env-file deploy/.env.example
             --profile monitoring --profile llmops
         run: |
+          # shellcheck disable=SC2086 # $PROD is split into arguments on purpose.
           python3 deploy/make_secrets.py
           docker compose $PROD config --quiet
           # Only Caddy is published to the outside; no Mailpit.
@@ -113,6 +116,20 @@ jobs:
           load: true
           cache-from: type=gha,scope=web
           cache-to: type=gha,scope=web,mode=max
+
+      # Every package in both images, OS and language, against the known
+      # vulnerabilities. Fixable HIGH or CRITICAL ones fail the build; the
+      # exceptions, with reasons and end dates, are in .trivyignore.yaml.
+      - name: Images have no fixable high or critical vulnerabilities
+        env:
+          TRIVY_IMAGE: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+        run: |
+          for image in nexora-backend:ci nexora-web:ci; do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+              -v "$PWD/.trivyignore.yaml:/.trivyignore.yaml:ro" "$TRIVY_IMAGE" \
+              image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed \
+              --ignorefile /.trivyignore.yaml --exit-code 1 "$image"
+          done
 
       - name: Backend image has consistent packages and no secrets
         run: |

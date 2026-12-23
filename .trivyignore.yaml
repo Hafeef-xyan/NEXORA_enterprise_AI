@@ -1,0 +1,11 @@
+# Trivy findings that don't apply, each with the reason and an end date
+# after which CI fails on it again, so it is looked at once more.
+vulnerabilities:
+  - id: CVE-2025-47273
+    purls:
+      - pkg:pypi/setuptools@70.3.0
+    statement: >-
+      Not shipped. pip vendors setuptools' pkg_resources (pip's
+      _vendor/vendor.txt still names 70.3.0), not setuptools.package_index,
+      where the path traversal is. The installed setuptools is newer.
+    expired_at: 2027-06-30

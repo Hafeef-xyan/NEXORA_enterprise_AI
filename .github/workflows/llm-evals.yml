@@ -4,7 +4,8 @@ name: LLM evals (release gate)
 # release gate (backend/evaluation/release_gate.json). They need the local
 # models, the seeded ERP database and the indexed company documents, so
 # they run on a self-hosted runner on the GPU machine, never on GitHub's
-# runners, and only when started by hand: Actions > LLM evals > Run.
+# runners: started by hand (Actions > LLM evals > Run), and by the release
+# workflow (release.yml), which publishes nothing unless they pass.
 #
 # Runner setup (once): register a self-hosted runner with the label
 # "gpu" on the machine that runs Ollama and the stack, and give it a
@@ -16,6 +17,11 @@ on:
     inputs:
       push_to_langfuse:
         description: Record the result in Langfuse (needs LANGFUSE_* in backend/.env)
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      push_to_langfuse:
         type: boolean
         default: false
 

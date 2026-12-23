@@ -1,0 +1,107 @@
+name: Security
+
+# Supply-chain checks on every pull request, on main, and weekly (new
+# vulnerabilities are published for code that hasn't changed):
+#   - gitleaks: no secret anywhere in the git history;
+#   - pip-audit and npm audit: no dependency with a known, fixed
+#     vulnerability;
+#   - Trivy: the Dockerfiles follow the container checks;
+#   - one version for backend and frontend, in VERSION and CHANGELOG.md.
+# Images are scanned where they are built (docker-ci.yml), CodeQL runs in
+# codeql.yml, and Dependabot (.github/dependabot.yml) proposes the fixes.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  GITLEAKS_IMAGE: ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+  TRIVY_IMAGE: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+
+jobs:
+  secrets:
+    name: Secret scanning (gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: No secrets in the history
+        run: >-
+          docker run --rm -v "$PWD:/repo" "$GITLEAKS_IMAGE"
+          git /repo --config /repo/.gitleaks.toml --redact --no-banner --exit-code 1
+
+  python:
+    name: Python dependencies (pip-audit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: backend/.python-version
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements*.txt
+            data_generation/requirements.txt
+      # Everything installed, dependencies of dependencies included, as
+      # in the image (CPU build of torch, the same version).
+      - name: Install
+        run: |
+          pip install torch==$(grep -oP '^torch==\K.*' backend/requirements.txt) \
+            --index-url https://download.pytorch.org/whl/cpu
+          pip install -r backend/requirements.txt -r backend/requirements-dev.txt \
+            -r data_generation/requirements.txt pip-audit==2.10.1
+      - name: No fixable vulnerabilities
+        run: |
+          pip-audit --progress-spinner off -f json --skip-editable > audit.json || true
+          python .github/scripts/pip_audit_gate.py < audit.json
+
+  npm:
+    name: Frontend dependencies (npm audit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: frontend/.nvmrc
+      # The lockfile is what gets installed: audit it, build tools included.
+      - name: No high or critical vulnerabilities
+        run: npm audit --audit-level=high
+
+  dockerfiles:
+    name: Dockerfiles (Trivy)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: No medium, high or critical misconfiguration
+        run: |
+          for file in backend/Dockerfile frontend/Dockerfile; do
+            docker run --rm -v "$PWD:/src:ro" "$TRIVY_IMAGE" config --quiet \
+              --severity MEDIUM,HIGH,CRITICAL --exit-code 1 "/src/$file"
+          done
+
+  versions:
+    name: One version (VERSION, frontend, CHANGELOG)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/release.py check

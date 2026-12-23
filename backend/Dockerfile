@@ -51,6 +51,8 @@ RUN useradd --system --uid 10001 --create-home nexora \
         /nexora/knowledge_base/raw /nexora/knowledge_base/uploads
 
 COPY data_generation/erp_schema.sql data_generation/generate_python_generator.py /nexora/data_generation/
+# The release version, shared with the frontend (VERSION, CHANGELOG.md).
+COPY VERSION /nexora/VERSION
 COPY backend/ /nexora/backend/
 RUN chmod +x docker/entrypoint.sh docker/setup.sh
 

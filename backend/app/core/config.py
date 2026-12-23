@@ -15,13 +15,25 @@ from sqlalchemy.engine import make_url
 # Where Docker mounts secrets. Read only when it exists.
 SECRETS_DIR = Path("/run/secrets")
 
+# The release version, one for backend and frontend: VERSION at the
+# repository root (/nexora/VERSION in the image).
+VERSION_FILE = Path(__file__).resolve().parents[3] / "VERSION"
+
+
+def _release_version() -> str:
+    try:
+        return VERSION_FILE.read_text(encoding="utf-8").strip()
+    except OSError:
+        return "0.0.0"
+
+
 # Verified available on 2026-12-12; gemini-2.5-flash was retired.
 DEFAULT_GEMINI_FALLBACK = "gemini-3.8-flash"
 
 
 class Settings(BaseSettings):
     APP_NAME: str = "NEXORA Enterprise AI Platform"
-    APP_VERSION: str = "1.0.0"
+    APP_VERSION: str = Field(default_factory=_release_version)
     DEBUG: bool = False
 
     # "production" refuses to start with settings that are only safe on

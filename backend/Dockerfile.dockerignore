@@ -2,6 +2,7 @@
 # it copies.
 *
 !backend/
+!VERSION
 !data_generation/erp_schema.sql
 !data_generation/generate_python_generator.py
 !data_generation/requirements.txt
