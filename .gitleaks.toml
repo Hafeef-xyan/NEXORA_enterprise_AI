@@ -1,0 +1,13 @@
+# gitleaks (secret scanning in CI): the default rules, plus one exception.
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+# A document manifest lists each file's SHA-256 fingerprint; a file named
+# like "Password_Policy.pdf" makes one look like a password.
+description = "SHA-256 fingerprints in document manifests"
+condition = "AND"
+paths = ['''(^|/)manifest\.json$''']
+regexTarget = "secret"
+regexes = ['''^[0-9a-f]{64}$''']

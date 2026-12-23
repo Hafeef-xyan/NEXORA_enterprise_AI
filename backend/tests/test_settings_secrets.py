@@ -35,3 +35,14 @@ def test_without_a_database_password_the_url_is_unchanged():
     settings = Settings(_env_file=None, DATABASE_URL=URL + "?sslmode=disable")
 
     assert settings.DATABASE_URL == URL + "?sslmode=disable"
+
+
+def test_the_version_is_the_repository_version():
+    # One version for backend and frontend: VERSION at the root
+    # (scripts/release.py checks the frontend's against it).
+    from app.core.config import VERSION_FILE
+
+    settings = Settings(_env_file=None, DATABASE_URL=URL)
+
+    assert VERSION_FILE.read_text(encoding="utf-8").strip() == settings.APP_VERSION
+    assert settings.APP_VERSION.count(".") == 2

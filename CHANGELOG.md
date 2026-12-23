@@ -1,0 +1,63 @@
+# Changelog
+
+Every release of NEXORA. Backend and frontend share one version, in
+[VERSION](VERSION); a release is the tag `v<version>`, made as described in
+[RELEASING.md](RELEASING.md).
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and versions follow [Semantic Versioning](https://semver.org/). Each
+release says whether it has database migrations, which decide how it is
+rolled back ([deploy/README.md](deploy/README.md#roll-back)).
+
+## [Unreleased]
+
+## [1.0.0] - 2026-12-23
+
+The first production release.
+
+**Migrations:** 0001 to 0013, all applied by the setup job on first start.
+
+### Added
+
+- **Assistant:** questions in plain language about the ERP data. A
+  supervisor agent plans the work and hands it to specialist agents for
+  sales, finance, operations, inventory and company documents. They read
+  the database through MCP tools. Every answer shows the agents and
+  documents it used, and streams as it is written.
+- **Company documents:** search with reranking, uploads, and a manifest
+  of fingerprints that decides what gets indexed.
+- **Access:** email and password sign-in, invitations, password reset,
+  and roles with branch-level access to data and documents.
+- **Administration:** usage, the audit log, answer ratings with a review
+  queue, system health and a read-only data browser.
+- **Monitoring:** Prometheus, Grafana, Alertmanager and Loki. Dashboards
+  cover the service, the models and the infrastructure, and every alert
+  has a runbook section.
+- **LLMOps:** self-hosted Langfuse traces. Every answer records the
+  prompt and model versions that produced it. The routing, retrieval and
+  document-answer evals act as a release gate, and quality is measured
+  live from ratings and grounding checks.
+- **Capacity:** one limit across all users on concurrent model use, with
+  a queue and a "busy, try again" reply. k6 load tests, run against a
+  fake model and the real one.
+- **Data lifecycle:** retention rules with a daily cleanup, daily backups
+  of the database and uploaded documents, and a weekly test restore.
+  Alerts fire when any of these fails or goes stale.
+- **Production deployment:** `compose.prod.yaml` with HTTPS (Caddy) and
+  Docker secrets. Grafana and Langfuse are for admin networks only. A
+  runbook covers deploying, rolling back, migrations and rotating secrets.
+- **Supply chain:** Dependabot, CodeQL, gitleaks, pip-audit, npm audit
+  and Trivy in CI, plus an SBOM for every release.
+
+### Security
+
+- In production the API refuses to start with any setting that is only
+  safe for development, and it hides its API documentation.
+- Strict security headers. The refresh token goes only in an httpOnly,
+  Secure cookie.
+- NEXORA's own images run as unprivileged users, with no known fixable
+  HIGH or CRITICAL vulnerability. Every image in the stack is pinned by
+  version and digest.
+
+[Unreleased]: https://github.com/Hafeef-xyan/NEXORA_enterprise_AI/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/Hafeef-xyan/NEXORA_enterprise_AI/releases/tag/v1.0.0

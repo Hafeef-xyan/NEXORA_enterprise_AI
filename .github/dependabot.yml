@@ -1,0 +1,43 @@
+# Dependabot: a pull request when a dependency has a new version or a
+# security fix. Minor and patch updates of each ecosystem come grouped
+# into one pull request a week; major updates and security fixes come
+# one by one. Every pull request runs the full CI.
+version: 2
+
+updates:
+  - package-ecosystem: pip
+    directories: ["/backend", "/data_generation"]
+    schedule: { interval: weekly, day: monday }
+    groups:
+      python:
+        update-types: [minor, patch]
+    open-pull-requests-limit: 10
+
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule: { interval: weekly, day: monday }
+    groups:
+      npm:
+        update-types: [minor, patch]
+    open-pull-requests-limit: 10
+
+  # Base images in the Dockerfiles, and the stack's images in the compose
+  # files: all pinned by version and digest, so a rebuild with security
+  # fixes arrives as a pull request too.
+  - package-ecosystem: docker
+    directories: ["/backend", "/frontend"]
+    schedule: { interval: weekly, day: monday }
+
+  - package-ecosystem: docker-compose
+    directories: ["/", "/monitoring", "/llmops", "/loadtest"]
+    schedule: { interval: weekly, day: monday }
+    groups:
+      compose-images:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    groups:
+      actions:
+        update-types: [minor, patch, major]
