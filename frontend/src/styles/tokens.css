@@ -17,6 +17,8 @@
  *              Adjacent only: two agents that skip a neighbour can
  *              collapse (Documents and Operations, deutan dE 1.1), so
  *              charts show agents in this order, each one named.
+ *   dottie-*   the inks of the character Dottie (src/ui/dottie), for her
+ *              drawing only: never text, status or an agent's identity
  *   viz-neutral  chart marks that are not an agent or a status: the
  *              bulk beside a trouble series (dE >= 9.2 light, 15.4 dark
  *              under CVD, both >= 3:1 on the surface)
@@ -66,6 +68,18 @@
 
   --nx-viz-neutral: #646d69;
 
+  /* The same in both themes, except the shadow she stands on. */
+  --nx-dottie-body: #cdee7c;
+  --nx-dottie-shade: #a5cc4e;
+  --nx-dottie-firm: #3fae9b;
+  --nx-dottie-firm-shade: #23796b;
+  --nx-dottie-line: #0b211c;
+  --nx-dottie-paper: #ffffff;
+  --nx-dottie-coral: #ff6f59;
+  --nx-dottie-mouth: #7c1f22;
+  --nx-dottie-visor: #0a9c85;
+  --nx-dottie-ground: rgb(20 24 26 / 0.14);
+
   --nx-shadow-float: 0 16px 40px -16px rgb(20 24 26 / 0.28), 0 0 0 1px var(--nx-rule);
 }
 
@@ -108,6 +122,8 @@
   --nx-agent-knowledge: #e25e9c;
 
   --nx-viz-neutral: #67726e;
+
+  --nx-dottie-ground: rgb(0 0 0 / 0.45);
 
   --nx-shadow-float: 0 16px 40px -16px rgb(0 0 0 / 0.6), 0 0 0 1px var(--nx-rule);
 }

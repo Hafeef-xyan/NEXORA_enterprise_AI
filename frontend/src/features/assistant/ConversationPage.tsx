@@ -2,6 +2,7 @@ import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { Ellipsis, MessageSquareOff, Pencil, Trash2 } from "lucide-react";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 
+import { DottieBeside, DottieEmptyState } from "@/features/dottie/DottieSpots";
 import { ApiError } from "@/lib/api/errors";
 import { useMediaQuery } from "@/lib/useMediaQuery";
 import {
@@ -10,7 +11,6 @@ import {
   Dialog,
   DialogClose,
   DialogContent,
-  EmptyState,
   Field,
   IconButton,
   Input,
@@ -28,6 +28,7 @@ import { chatStore } from "./chat-store";
 import { ScopeNote } from "./ScopeNote";
 import { Composer, type ComposerHandle } from "./Composer";
 import { ComposerNotice } from "./ComposerNotice";
+import { moodFor, runningAgents } from "./dottie-mood";
 import {
   useConversations,
   useDeleteConversation,
@@ -118,6 +119,16 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
     if (following.current) window.scrollTo({ top: document.documentElement.scrollHeight });
   }, [lastShape]);
 
+  // While a turn runs she follows it, even if it is not the last one.
+  const scene = runningTurn ?? last;
+  const mood = moodFor({
+    turn: scene,
+    draft,
+    notice,
+    waitSeconds,
+    awaitingChoice: awaiting !== null,
+  });
+
   function submit(question: string) {
     send(question);
     setSelectedId(null);
@@ -188,17 +199,19 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
             {notice && (
               <ComposerNotice error={notice} waitSeconds={waitSeconds} onDismiss={dismiss} />
             )}
-            <Composer
-              ref={composerRef}
-              value={draft}
-              onChange={setDraft}
-              onSubmit={submit}
-              running={Boolean(runningTurn)}
-              onStop={() => runningTurn && chatStore.stop(runningTurn.id)}
-              waitSeconds={waitSeconds}
-              placeholder={replyExpected ? "Your reply…" : undefined}
-              autoFocus
-            />
+            <DottieBeside mood={mood} agents={runningAgents(scene)}>
+              <Composer
+                ref={composerRef}
+                value={draft}
+                onChange={setDraft}
+                onSubmit={submit}
+                running={Boolean(runningTurn)}
+                onStop={() => runningTurn && chatStore.stop(runningTurn.id)}
+                waitSeconds={waitSeconds}
+                placeholder={replyExpected ? "Your reply…" : undefined}
+                autoFocus
+              />
+            </DottieBeside>
             <ScopeNote />
           </div>
         </div>
@@ -376,7 +389,8 @@ function ConversationError({ error, onRetry }: { error: Error; onRetry: () => vo
     <div className="mx-auto w-full max-w-3xl px-5 py-10 sm:px-8 lg:px-10">
       <title>{`${notFound ? "Conversation not found" : "Conversation"} · NEXORA`}</title>
       {notFound ? (
-        <EmptyState
+        <DottieEmptyState
+          mood="curious"
           icon={<MessageSquareOff aria-hidden="true" />}
           title="This conversation doesn’t exist"
           description="It may have been deleted, or it belongs to another account."

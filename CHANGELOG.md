@@ -11,6 +11,12 @@ rolled back ([deploy/README.md](deploy/README.md#roll-back)).
 
 ## [Unreleased]
 
+### Added
+
+- **Dottie**, NEXORA's character: she acts out what the assistant is
+  doing, beside the question box and on empty and error screens. Shown in
+  full, quiet (a still face) or off, on the Account page.
+
 ## [1.0.0] - 2026-12-23
 
 The first production release.

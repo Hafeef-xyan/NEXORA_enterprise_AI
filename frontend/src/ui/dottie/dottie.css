@@ -1,0 +1,147 @@
+/* Dottie's inks and movement. Colours come from tokens.css.
+
+   A new mood moves for a few seconds, then she stands still: movement
+   that never stops beside text people read needs a pause button (WCAG
+   2.2.2). She keeps moving only while NEXORA is busy. Every animation
+   starts and ends on the still pose, so the reduced-motion rule in
+   index.css leaves her standing in it. */
+.dottie {
+  --body: var(--nx-dottie-body);
+  --shade: var(--nx-dottie-shade);
+  display: block;
+  overflow: visible;
+}
+.dottie[data-mood="firm"] {
+  --body: var(--nx-dottie-firm);
+  --shade: var(--nx-dottie-firm-shade);
+}
+
+.dottie:is([data-mood="thinking"], [data-mood="working"], [data-mood="writing"]) {
+  --repeat: infinite;
+  --repeat-bob: infinite;
+}
+.dottie[data-still] * {
+  animation: none;
+}
+
+.dottie-body {
+  fill: var(--body);
+}
+.dottie-shade {
+  fill: var(--shade);
+}
+.dottie-line {
+  fill: none;
+  stroke: var(--nx-dottie-line);
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.dottie-edge {
+  stroke: var(--nx-dottie-line);
+  stroke-width: 4.5;
+  stroke-linejoin: round;
+}
+/* A rubber-hose limb: a wide dark stroke with a narrow light one in it. */
+.dottie-hose {
+  fill: none;
+  stroke: var(--nx-dottie-line);
+  stroke-width: 15;
+  stroke-linecap: round;
+}
+.dottie-hose-ink {
+  fill: none;
+  stroke: var(--body);
+  stroke-width: 7;
+  stroke-linecap: round;
+}
+.dottie-paper {
+  fill: var(--nx-dottie-paper);
+}
+.dottie-pupil {
+  fill: var(--nx-dottie-line);
+}
+.dottie-coral {
+  fill: var(--nx-dottie-coral);
+}
+.dottie-mouth {
+  fill: var(--nx-dottie-mouth);
+}
+.dottie-visor {
+  fill: var(--nx-dottie-visor);
+}
+.dottie-ground {
+  fill: var(--nx-dottie-ground);
+}
+.dottie-shine {
+  fill: none;
+  stroke: var(--nx-dottie-paper);
+  stroke-linecap: round;
+}
+.dottie-mark {
+  fill: none;
+  stroke: var(--nx-dottie-coral);
+  stroke-width: 6;
+  stroke-linecap: round;
+}
+.dottie-snore {
+  fill: none;
+  stroke: var(--nx-dottie-paper);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.dottie-snore-edge {
+  fill: none;
+  stroke: var(--nx-dottie-line);
+  stroke-width: 10;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.dottie-bob {
+  animation: dottie-bob 2.4s ease-in-out var(--repeat-bob, 2);
+}
+.dottie-blink {
+  animation: dottie-blink 4.6s var(--repeat, 1);
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.dottie-wave {
+  animation: dottie-wave 1.4s ease-in-out 3;
+  transform-origin: 184px 172px;
+}
+/* Set by useGaze: her eyes follow the pointer. */
+.dottie-gaze {
+  transform: translate(var(--look-x, 0), var(--look-y, 0));
+}
+.dottie-orbit {
+  animation: dottie-orbit 5s linear infinite;
+  transform-origin: 120px 140px;
+}
+
+@keyframes dottie-bob {
+  50% {
+    transform: translateY(-6px);
+  }
+}
+@keyframes dottie-blink {
+  0%,
+  94%,
+  100% {
+    transform: none;
+  }
+  97% {
+    transform: scaleY(0.08);
+  }
+}
+@keyframes dottie-wave {
+  50% {
+    transform: rotate(-12deg);
+  }
+}
+@keyframes dottie-orbit {
+  to {
+    transform: rotate(360deg);
+  }
+}

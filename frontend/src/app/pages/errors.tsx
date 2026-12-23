@@ -5,8 +5,9 @@ import { useState } from "react";
 import { branchSummary } from "@/features/auth/branch-scope";
 import { roleLabel } from "@/features/auth/permissions";
 import { session } from "@/features/auth/session";
+import { DottieArt, DottieEmptyState } from "@/features/dottie/DottieSpots";
 import { ApiError, toApiError } from "@/lib/api/errors";
-import { Button, buttonClass, EmptyState, NexoraMark, Notice, Page, Spinner } from "@/ui";
+import { Button, buttonClass, NexoraMark, Notice, Page, Spinner } from "@/ui";
 
 import { ForbiddenError } from "./forbidden";
 
@@ -44,6 +45,7 @@ export function BootError({ error, reset }: ErrorComponentProps) {
       <div className="flex w-full max-w-sm flex-col gap-6">
         <NexoraMark />
         <div className="flex flex-col gap-2">
+          <DottieArt mood="sorry" />
           <h1 className="text-heading font-semibold">Can’t reach NEXORA</h1>
           <p className="text-body text-ink-2">
             Your session couldn’t be checked because the NEXORA service didn’t answer. Nothing was
@@ -84,6 +86,7 @@ export function RouteError({ error, reset }: ErrorComponentProps) {
   return (
     <Page title="Something went wrong">
       <div className="flex max-w-lg flex-col gap-5">
+        <DottieArt mood="sorry" />
         <h1 className="text-heading font-semibold">Something went wrong</h1>
         <Notice tone="trouble" requestId={apiError?.requestId}>
           {apiError?.message ?? "This screen hit an unexpected error. Try again."}
@@ -110,7 +113,8 @@ function Forbidden({ error }: { error: ForbiddenError }) {
   if (permitted && error.item.allBranches) {
     return (
       <Page title={error.item.label}>
-        <EmptyState
+        <DottieEmptyState
+          mood="firm"
           icon={<LockKeyhole aria-hidden="true" />}
           title={`${error.item.label} needs access to every branch`}
           description={
@@ -132,7 +136,8 @@ function Forbidden({ error }: { error: ForbiddenError }) {
 
   return (
     <Page title={error.item.label}>
-      <EmptyState
+      <DottieEmptyState
+        mood="firm"
         icon={<LockKeyhole aria-hidden="true" />}
         title={`${error.item.label} isn’t available for your role`}
         description={
@@ -154,7 +159,8 @@ function Forbidden({ error }: { error: ForbiddenError }) {
 export function NotFoundPage() {
   return (
     <Page title="Page not found">
-      <EmptyState
+      <DottieEmptyState
+        mood="curious"
         icon={<Compass aria-hidden="true" />}
         title="This page doesn’t exist"
         description="The link may be mistyped, or the page may have moved."
