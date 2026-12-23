@@ -24,6 +24,7 @@ import {
   useToast,
 } from "@/ui";
 
+import { AssistantLine } from "./AssistantLine";
 import { chatStore } from "./chat-store";
 import { ScopeNote } from "./ScopeNote";
 import { Composer, type ComposerHandle } from "./Composer";
@@ -199,7 +200,18 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
             {notice && (
               <ComposerNotice error={notice} waitSeconds={waitSeconds} onDismiss={dismiss} />
             )}
-            <DottieBeside mood={mood} agents={runningAgents(scene)}>
+            <DottieBeside
+              mood={mood}
+              agents={runningAgents(scene)}
+              says={
+                <AssistantLine
+                  thread={thread}
+                  turn={scene}
+                  draft={draft}
+                  blocked={notice !== null || awaiting !== null}
+                />
+              }
+            >
               <Composer
                 ref={composerRef}
                 value={draft}

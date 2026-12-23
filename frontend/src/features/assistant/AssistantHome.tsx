@@ -3,7 +3,12 @@ import { useId, useRef, useState } from "react";
 
 import { roleSummary } from "@/features/auth/permissions";
 import { useUser } from "@/features/auth/useSession";
-import { DottieBeside, DottieEmptyState, DottieGreeter } from "@/features/dottie/DottieSpots";
+import {
+  DottieBeside,
+  DottieEmptyState,
+  DottieGreeter,
+  DottieGreeting,
+} from "@/features/dottie/DottieSpots";
 import { findAgent } from "@/lib/agents";
 import { cx } from "@/lib/cx";
 import { Notice, Page, PageHeader } from "@/ui";
@@ -83,11 +88,14 @@ export function AssistantHome() {
     <div className="flex min-h-[calc(100dvh-3.5rem)] flex-col lg:min-h-dvh">
       <Page title="Assistant" className="flex-1">
         <div className="flex items-end justify-between gap-4">
-          <PageHeader
-            eyebrow={role}
-            title={`${greeting(new Date().getHours())}, ${firstName(user.username)}`}
-            description="Ask a question in plain words. NEXORA sends it to the right agents and shows which ones answered and where each figure came from."
-          />
+          <div className="min-w-0 flex-1">
+            <PageHeader
+              eyebrow={role}
+              title={`${greeting(new Date().getHours())}, ${firstName(user.username)}`}
+              description="Ask a question in plain words. NEXORA sends it to the right agents and shows which ones answered and where each figure came from."
+            />
+            {allowed.length > 0 && <DottieGreeting hidden={mood !== "hello"} />}
+          </div>
           {allowed.length > 0 && <DottieGreeter mood={mood} />}
         </div>
 

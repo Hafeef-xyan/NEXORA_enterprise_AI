@@ -1,10 +1,12 @@
 import { useRef, type ComponentProps, type ReactNode } from "react";
 
 import type { AgentId } from "@/lib/agents";
+import { cx } from "@/lib/cx";
 import { useMediaQuery } from "@/lib/useMediaQuery";
 import { EmptyState } from "@/ui";
 import { Dottie, type DottieMood } from "@/ui/dottie";
 
+import { LINES, pickLine } from "./lines";
 import { useDottieMode } from "./preference";
 import { useGaze } from "./useGaze";
 import { useIdle } from "./useIdle";
@@ -19,6 +21,52 @@ const RESTING: ReadonlySet<DottieMood> = new Set(["hello", "listening", "delight
 
 function useDozing(mood: DottieMood): DottieMood {
   return useIdle(DOZE_AFTER_MS, RESTING.has(mood)) ? "dozing" : mood;
+}
+
+/**
+ * What she says. Decoration like her: hidden from assistive technology,
+ * because the screen already says anything that matters in words.
+ */
+export function DottieBubble({
+  text,
+  passing = false,
+  toward = "left",
+  className,
+}: {
+  text: string;
+  /** Fades after a few seconds; its space stays, so nothing jumps. */
+  passing?: boolean;
+  /** The side she stands on: that corner points at her. */
+  toward?: "left" | "right";
+  className?: string;
+}) {
+  return (
+    <p
+      aria-hidden="true"
+      className={cx(
+        "dottie-bubble w-fit max-w-full rounded-lg bg-signal px-2.5 py-1 text-label font-medium text-signal-ink",
+        toward === "left" ? "rounded-bl-none" : "rounded-br-none",
+        passing && "dottie-passing",
+        className,
+      )}
+    >
+      {text}
+    </p>
+  );
+}
+
+/** Her hello under the greeting on the home screen: a new one each day.
+ * Full only. */
+export function DottieGreeting({ hidden }: { hidden: boolean }) {
+  if (useDottieMode() !== "full") return null;
+  const line = pickLine(LINES.greeting, new Date().toDateString());
+  return (
+    <DottieBubble
+      text={line}
+      toward="right"
+      className={cx("mt-4 ml-auto", hidden && "invisible")}
+    />
+  );
 }
 
 /** Beside the greeting on the home screen. Full only. */
@@ -41,20 +89,30 @@ export function DottieBeside({
   mood,
   agents,
   quietOnly = false,
+  says,
   children,
 }: {
   mood: DottieMood;
   agents?: readonly AgentId[];
   /** She is elsewhere on this screen when shown in full. */
   quietOnly?: boolean;
+  /** Her line, shown over the box when she is shown in full. */
+  says?: ReactNode;
   children: ReactNode;
 }) {
   const mode = useDottieMode();
+  const roomy = useMediaQuery("(min-width: 40rem)");
   const shown = mode === "quiet" || (mode === "full" && !quietOnly);
+  const whole = mode === "full" && !quietOnly && roomy;
   return (
     <div className="flex items-end gap-2">
-      {shown && <Perch mood={mood} agents={agents} quiet={mode === "quiet"} />}
-      <div className="min-w-0 flex-1">{children}</div>
+      {shown && <Perch mood={mood} agents={agents} whole={whole} still={mode === "quiet"} />}
+      <div className="min-w-0 flex-1">
+        {/* She is taller than an empty box: a line fits in the space
+            above it, and the bar keeps its height. */}
+        {whole && <div className="mb-1.5 min-h-6.5">{says}</div>}
+        {children}
+      </div>
     </div>
   );
 }
@@ -62,18 +120,19 @@ export function DottieBeside({
 function Perch({
   mood: awake,
   agents,
-  quiet,
+  whole,
+  still,
 }: {
   mood: DottieMood;
   agents?: readonly AgentId[];
-  quiet: boolean;
+  /** All of her, not only her face. */
+  whole: boolean;
+  still: boolean;
 }) {
   const mood = useDozing(awake);
-  const roomy = useMediaQuery("(min-width: 40rem)");
-  if (quiet || !roomy) return <Dottie size="peek" mood={mood} still={quiet} className="mb-0.5" />;
+  if (!whole) return <Dottie size="peek" mood={mood} still={still} className="mb-0.5" />;
   return (
-    // She stands taller than the box, so she pokes out above the bar.
-    <div className="pointer-events-none -mt-8 -ml-2 w-20 shrink-0">
+    <div className="pointer-events-none -ml-2 w-20 shrink-0">
       <Dottie size="stage" mood={mood} agents={agents} />
     </div>
   );
