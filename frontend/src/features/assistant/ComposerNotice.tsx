@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { X } from "lucide-react";
 
-import type { ApiError } from "@/lib/api/errors";
+import { type ApiError, isWaitError } from "@/lib/api/errors";
 import { buttonClass, IconButton, Notice, type NoticeTone } from "@/ui";
 
 import { formatClock } from "./format";
@@ -22,6 +22,13 @@ function describe(error: ApiError): Message {
         tone: "attention",
         title: "Please wait a moment",
         body: error.message,
+        showRequestId: false,
+      };
+    case "busy":
+      return {
+        tone: "attention",
+        title: "NEXORA is busy",
+        body: "Many people are asking questions right now. Your message is kept below.",
         showRequestId: false,
       };
     case "conflict":
@@ -65,8 +72,8 @@ function describe(error: ApiError): Message {
 /**
  * Shown above the composer when the server refused a question before
  * answering it. Nothing was stored, so the thread is unchanged and the
- * question is back in the composer. A rate limit counts down and clears
- * itself.
+ * question is back in the composer. A rate limit or a busy model counts
+ * down and clears itself.
  */
 export function ComposerNotice({
   error,
@@ -77,8 +84,8 @@ export function ComposerNotice({
   waitSeconds: number;
   onDismiss: () => void;
 }) {
-  const waiting = error.code === "rate_limited" && waitSeconds > 0;
-  if (error.code === "rate_limited" && !waiting) return null;
+  const waiting = isWaitError(error) && waitSeconds > 0;
+  if (isWaitError(error) && !waiting) return null;
 
   const message = describe(error);
   const seconds = error.retryAfterSeconds ?? waitSeconds;

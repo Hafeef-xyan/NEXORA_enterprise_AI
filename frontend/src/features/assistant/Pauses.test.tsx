@@ -366,6 +366,31 @@ describe("failures", () => {
     expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
   });
 
+  it("counts down when every model slot is taken, keeping the question", async () => {
+    fakeBackend({ signedInAs: userWithRole("sales") });
+    fakeChat({
+      conversations: [WAITING],
+      replies: [
+        () =>
+          apiError(503, "busy", "NEXORA is answering as many questions as it can right now.", {
+            "Retry-After": "1",
+          }),
+      ],
+    });
+    const { user } = renderApp("/conversations/c1");
+
+    await ask(user, "Pune revenue");
+
+    const notice = await screen.findByText("NEXORA is busy");
+    expect(screen.getByText(/Many people are asking questions right now/)).toBeInTheDocument();
+    expect(screen.getByText(/You can ask again in 1 second\b/)).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Ask NEXORA" })).toHaveValue("Pune revenue");
+    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+
+    await waitFor(() => expect(notice).not.toBeInTheDocument(), { timeout: 3000 });
+    expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
+  });
+
   it("keeps the question when NEXORA can’t be reached", async () => {
     fakeBackend({ signedInAs: userWithRole("sales") });
     fakeChat({ replies: [() => HttpResponse.error()] });

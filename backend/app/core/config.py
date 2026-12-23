@@ -79,6 +79,9 @@ class Settings(BaseSettings):
     EVAL_JUDGE_MODEL: str = "qwen2.5:14b-instruct-q4_K_M"
     EVAL_JUDGE_FALLBACK_MODEL: str = DEFAULT_GEMINI_FALLBACK
     RAG_FALLBACK_MODEL: str = DEFAULT_GEMINI_FALLBACK
+    # Context window for document answers, when RAG_GENERATION_LLM is a
+    # model no agent uses. On an agent's model it gets AGENT_NUM_CTX, so
+    # Ollama never reloads the model to switch (app/llm/factory.py).
     RAG_NUM_CTX: int = 4096
     RAG_RERANKER_MODEL: str = "BAAI/bge-reranker-v2-m3"
     # The document library: the PDFs the indexer reads. Empty means
@@ -98,6 +101,11 @@ class Settings(BaseSettings):
     # Disable "thinking" output on reasoning models such as qwen3,
     # so <think> blocks never leak into answers or structured output.
     OLLAMA_REASONING: bool = False
+    # How long Ollama keeps a model in GPU memory after a request (sent
+    # with every request). Ollama's own default, 5m, unloads it between
+    # quiet periods, and the next question then waits for a reload.
+    # "-1" keeps it loaded until Ollama stops.
+    OLLAMA_KEEP_ALIVE: str = "30m"
 
     # Safety limits for domain agents and chat requests.
     AGENT_MAX_TOOL_CALLS: int = 8
@@ -113,6 +121,16 @@ class Settings(BaseSettings):
     # Per-user limits on chat and /rag/query (each runs local LLMs).
     CHAT_RATE_LIMIT_PER_MINUTE: int = 10
     CHAT_MAX_CONCURRENT_PER_USER: int = 2
+
+    # One limit across all users (app/llm/capacity.py): chat turns and
+    # document questions running the models at once. More wait in a
+    # queue; when it is full, or a wait runs out, the answer is 503 with
+    # Retry-After. Size it from the load test (loadtest/README.md); keep
+    # it at or below what Ollama runs in parallel (OLLAMA_NUM_PARALLEL
+    # on the Ollama host). 0 turns the limit off.
+    MODEL_MAX_CONCURRENT_TURNS: int = Field(default=2, ge=0)
+    MODEL_QUEUE_MAX: int = Field(default=16, ge=0)
+    MODEL_QUEUE_MAX_WAIT_SECONDS: float = Field(default=30.0, gt=0)
     # Longer tool results are cut, so one large result cannot fill
     # the context window (or take minutes to summarise).
     TOOL_OUTPUT_MAX_CHARS: int = 12000

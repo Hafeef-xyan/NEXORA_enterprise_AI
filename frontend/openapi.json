@@ -384,7 +384,7 @@
           "Chat"
         ],
         "summary": "Chat",
-        "description": "Ask a question and wait for the complete answer.",
+        "description": "Ask a question and wait for the complete answer.\n\n503 with code \"busy\" and Retry-After: too many questions are being\nanswered right now (see app/llm/capacity.py).",
         "operationId": "chat_api_v1_chat_post",
         "requestBody": {
           "content": {
@@ -431,7 +431,7 @@
           "Chat"
         ],
         "summary": "Chat Stream",
-        "description": "Ask a question and receive progress as Server-Sent Events.\n\nEvents: conversation, plan, token, token_reset, agent, answer, error.\ntoken events carry the answer as it is written; answer carries the\nfinal text, which replaces the draft.\nMulti-agent answers can take a minute or more on a local model,\nso the client can show which agents are running meanwhile.",
+        "description": "Ask a question and receive progress as Server-Sent Events.\n\nRefused with 503 \"busy\" and Retry-After, before the stream opens,\nwhen too many questions are being answered right now.\n\nEvents: conversation, plan, token, token_reset, agent, answer, error.\ntoken events carry the answer as it is written; answer carries the\nfinal text, which replaces the draft.\nMulti-agent answers can take a minute or more on a local model,\nso the client can show which agents are running meanwhile.",
         "operationId": "chat_stream_api_v1_chat_stream_post",
         "requestBody": {
           "content": {

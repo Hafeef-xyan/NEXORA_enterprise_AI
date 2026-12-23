@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api, unwrap } from "@/lib/api/client";
-import { isAbortError, toApiError, type ApiError } from "@/lib/api/errors";
+import { isAbortError, isWaitError, toApiError, type ApiError } from "@/lib/api/errors";
 import { useAskWait, waitFor } from "@/lib/ask-wait";
 
 import { toSearchResult, type SearchResult } from "./result";
@@ -59,7 +59,7 @@ export function useDocumentSearch() {
         // Stopped, replaced by a newer search, or the screen was left.
         if (controller.signal.aborted || isAbortError(error)) return;
         const failure = toApiError(error);
-        if (failure.code === "rate_limited") waitFor(failure.retryAfterSeconds ?? 5);
+        if (isWaitError(failure)) waitFor(failure.retryAfterSeconds ?? 5);
         setState({ status: "failed", query, error: failure });
       } finally {
         if (running.current === controller) running.current = null;

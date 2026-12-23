@@ -129,6 +129,30 @@ TOOL_LOOP_STOPS = Counter(
     "tool that keeps failing), by agent.",
     ["agent"],
 )
+MODEL_TURNS_RUNNING = Gauge(
+    "nexora_model_turns_running",
+    "Chat turns and document questions running the models now.",
+)
+MODEL_TURNS_QUEUED = Gauge(
+    "nexora_model_turns_queued",
+    "Chat turns and document questions waiting for a model slot.",
+)
+MODEL_TURNS_LIMIT = Gauge(
+    "nexora_model_turns_limit",
+    "MODEL_MAX_CONCURRENT_TURNS: how many may run at once (0: no limit).",
+)
+MODEL_ADMISSIONS = Counter(
+    "nexora_model_admissions_total",
+    "Requests for a model slot, by outcome: admitted (at once), queued "
+    "(after waiting), rejected (queue full), timed_out (waited too long). "
+    "rejected and timed_out were answered 503 busy.",
+    ["outcome"],
+)
+MODEL_QUEUE_WAIT = Histogram(
+    "nexora_model_queue_wait_seconds",
+    "Time a request waited for a model slot (0 when admitted at once).",
+    buckets=(0.1, 0.5, 1, 2, 5, 10, 20, 30, 60),
+)
 LLM_VERSIONS = Info(
     "nexora_llm_versions",
     "The prompt set and serving models of the running API (app.llm.versions).",
@@ -160,6 +184,7 @@ FIXED_LABELS: list[tuple[Counter, tuple[str, ...]]] = [
     (CHAT_TURNS, ("ok", "denied", "timeout", "error")),
     (ANSWER_FEEDBACK, ("up", "down")),
     (ANSWER_GROUNDING, ("grounded", "flagged", "unchecked")),
+    (MODEL_ADMISSIONS, ("admitted", "queued", "rejected", "timed_out")),
     (
         GUARDRAIL_TRIGGERS,
         (

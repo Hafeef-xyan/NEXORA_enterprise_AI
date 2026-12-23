@@ -15,6 +15,7 @@ from app.api.schemas.chat import (
     FeedbackRequest,
 )
 from app.auth.context import UserContext
+from app.llm.capacity import model_capacity, model_slot
 from app.services.chat_service import (
     ApprovalRequiredError,
     ChatService,
@@ -34,9 +35,14 @@ CONVERSATION_NOT_FOUND = "Conversation not found."
 async def chat(
     request: ChatRequest,
     user: UserContext = Depends(chat_rate_limit),
+    # After the user's own limits: waits for a model slot, or 503 busy.
+    _slot: None = Depends(model_slot),
     service: ChatService = Depends(get_chat_service),
 ):
-    """Ask a question and wait for the complete answer."""
+    """Ask a question and wait for the complete answer.
+
+    503 with code "busy" and Retry-After: too many questions are being
+    answered right now (see app/llm/capacity.py)."""
 
     try:
         return await service.chat(
@@ -67,6 +73,9 @@ async def chat_stream(
 ):
     """Ask a question and receive progress as Server-Sent Events.
 
+    Refused with 503 "busy" and Retry-After, before the stream opens,
+    when too many questions are being answered right now.
+
     Events: conversation, plan, token, token_reset, agent, answer, error.
     token events carry the answer as it is written; answer carries the
     final text, which replaces the draft.
@@ -78,6 +87,18 @@ async def chat_stream(
     # disconnects), not just until this function returns.
     limiter_key = str(user.user_id)
     await chat_limiter.acquire(limiter_key)
+    # One of the model slots shared by all users, held like the user's
+    # own slot until the stream ends. Waiting for it delays the start of
+    # the stream; no slot within the wait is a 503 before it opens.
+    try:
+        model_turn = await model_capacity.take()
+    except BaseException:
+        await chat_limiter.release(limiter_key)
+        raise
+
+    async def release_slots() -> None:
+        model_turn.release()
+        await chat_limiter.release(limiter_key)
 
     stream = service.chat_stream(
         user=user,
@@ -91,13 +112,13 @@ async def chat_stream(
     try:
         first_event = await stream.__anext__()
     except ConversationNotFoundError:
-        await chat_limiter.release(limiter_key)
+        await release_slots()
         raise HTTPException(status_code=404, detail=CONVERSATION_NOT_FOUND) from None
     except ApprovalRequiredError as exc:
-        await chat_limiter.release(limiter_key)
+        await release_slots()
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except BaseException:
-        await chat_limiter.release(limiter_key)
+        await release_slots()
         raise
 
     async def events():
@@ -109,7 +130,7 @@ async def chat_stream(
                 yield {"event": event, "data": json.dumps(data, default=str)}
         finally:
             await stream.aclose()
-            await chat_limiter.release(limiter_key)
+            await release_slots()
 
     return EventSourceResponse(events())
 

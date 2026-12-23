@@ -42,9 +42,11 @@ ERROR_CODES = {
 }
 
 
-def error_body(status_code: int, message: str, details: list | None = None) -> dict:
+def error_body(
+    status_code: int, message: str, details: list | None = None, code: str | None = None
+) -> dict:
     error: dict[str, Any] = {
-        "code": ERROR_CODES.get(status_code, f"http_{status_code}"),
+        "code": code or ERROR_CODES.get(status_code, f"http_{status_code}"),
         "message": message,
         "request_id": current_request_id(),
     }
@@ -57,7 +59,8 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException) 
     message = exc.detail if isinstance(exc.detail, str) else "Request failed."
     return JSONResponse(
         status_code=exc.status_code,
-        content=error_body(exc.status_code, message),
+        # An exception may name a more specific code, such as "busy".
+        content=error_body(exc.status_code, message, code=getattr(exc, "code", None)),
         headers=getattr(exc, "headers", None),
     )
 

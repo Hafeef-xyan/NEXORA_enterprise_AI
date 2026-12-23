@@ -23,6 +23,10 @@ services:
       # Bounded both ways, so metrics can never fill the disk.
       - --storage.tsdb.retention.time=${PROMETHEUS_RETENTION:-15d}
       - --storage.tsdb.retention.size=${PROMETHEUS_RETENTION_SIZE:-5GB}
+      # Accepts OpenTelemetry metrics, from the k6 load test. Only the
+      # stack's network can reach it: the port below is bound to
+      # 127.0.0.1.
+      - --web.enable-otlp-receiver
     volumes:
       - ./prometheus:/etc/prometheus:ro
       - prometheus:/prometheus

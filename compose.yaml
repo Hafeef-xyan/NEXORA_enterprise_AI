@@ -10,10 +10,12 @@ name: nexora
 
 # Prometheus, Grafana, Alertmanager and Loki: started only with
 # `--profile monitoring` (see monitoring/compose.yaml). Langfuse, for
-# LLMOps: only with `--profile llmops` (see llmops/compose.yaml).
+# LLMOps: only with `--profile llmops` (see llmops/compose.yaml). The
+# load test's fake model and k6: only with `--profile loadtest`.
 include:
   - monitoring/compose.yaml
   - llmops/compose.yaml
+  - loadtest/compose.yaml
 
 x-backend: &backend
   build:
@@ -46,6 +48,14 @@ x-backend: &backend
     # follow a request ID (monitoring profile).
     LOG_JSON: ${LOG_JSON:-true}
     OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+    OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-30m}
+    # Model capacity shared by all users, and each user's own limits
+    # (backend/.env.example). Size the first from the load test.
+    MODEL_MAX_CONCURRENT_TURNS: ${MODEL_MAX_CONCURRENT_TURNS:-2}
+    MODEL_QUEUE_MAX: ${MODEL_QUEUE_MAX:-16}
+    MODEL_QUEUE_MAX_WAIT_SECONDS: ${MODEL_QUEUE_MAX_WAIT_SECONDS:-30}
+    CHAT_MAX_CONCURRENT_PER_USER: ${CHAT_MAX_CONCURRENT_PER_USER:-2}
+    CHAT_RATE_LIMIT_PER_MINUTE: ${CHAT_RATE_LIMIT_PER_MINUTE:-10}
     # Password reset and invitation emails go to Mailpit; read them at
     # http://localhost:8025. Links in them open the web app.
     SMTP_HOST: ${SMTP_HOST:-mailpit}

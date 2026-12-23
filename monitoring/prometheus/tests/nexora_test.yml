@@ -297,3 +297,55 @@ tests:
             exp_annotations:
               summary: "6 questions in an hour looked like prompt injection"
               runbook: monitoring/RUNBOOK.md#nexorapromptinjectionspike
+
+  # 20% of questions turned away busy over 15 minutes.
+  - interval: 1m
+    input_series:
+      - series: 'nexora_model_admissions_total{outcome="admitted"}'
+        values: "0+3x60"
+      - series: 'nexora_model_admissions_total{outcome="queued"}'
+        values: "0+1x60"
+      - series: 'nexora_model_admissions_total{outcome="rejected"}'
+        values: "0+1x60"
+      - series: 'nexora_model_admissions_total{outcome="timed_out"}'
+        values: "0+0x60"
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: NexoraModelBusy
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "20% of questions in 15 minutes were turned away busy"
+              runbook: monitoring/RUNBOOK.md#nexoramodelbusy
+
+  # Everyone admitted: no alert.
+  - interval: 1m
+    input_series:
+      - series: 'nexora_model_admissions_total{outcome="admitted"}'
+        values: "0+5x60"
+      - series: 'nexora_model_admissions_total{outcome="rejected"}'
+        values: "0+0x60"
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: NexoraModelBusy
+        exp_alerts: []
+
+  # Every wait about 25 s.
+  - interval: 1m
+    input_series:
+      - series: 'nexora_model_queue_wait_seconds_bucket{le="20"}'
+        values: "0+0x60"
+      - series: 'nexora_model_queue_wait_seconds_bucket{le="30"}'
+        values: "0+2x60"
+      - series: 'nexora_model_queue_wait_seconds_bucket{le="+Inf"}'
+        values: "0+2x60"
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: NexoraModelQueueSlow
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "Questions wait 29.5s (p95) for a free model slot"
+              runbook: monitoring/RUNBOOK.md#nexoramodelqueueslow

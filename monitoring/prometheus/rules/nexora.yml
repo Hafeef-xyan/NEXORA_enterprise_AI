@@ -52,6 +52,16 @@ groups:
           histogram_quantile(0.95,
             sum by (le) (rate(nexora_llm_time_to_first_token_seconds_bucket[10m])))
 
+      # Model capacity: how long questions wait for a slot, and the
+      # share turned away busy (503).
+      - record: nexora:model_queue_wait_seconds:p95_10m
+        expr: histogram_quantile(0.95, sum by (le) (rate(nexora_model_queue_wait_seconds_bucket[10m])))
+
+      - record: nexora:model_busy:ratio_rate15m
+        expr: |
+          (sum(rate(nexora_model_admissions_total{outcome=~"rejected|timed_out"}[15m])) or vector(0))
+            / sum(rate(nexora_model_admissions_total[15m]))
+
       - record: nexora:rag_retrieval_duration_seconds:p95_10m
         expr: histogram_quantile(0.95, sum by (le) (rate(nexora_rag_retrieval_duration_seconds_bucket[10m])))
 
@@ -182,6 +192,29 @@ groups:
         annotations:
           summary: "Chat answers are slow (p95 {{ $value | humanizeDuration }})"
           runbook: monitoring/RUNBOOK.md#nexoraslowchatturns
+
+      # More questions than the GPU can answer: people are being told to
+      # try again later.
+      - alert: NexoraModelBusy
+        expr: |
+          nexora:model_busy:ratio_rate15m > 0.05
+            and sum(increase(nexora_model_admissions_total{outcome=~"rejected|timed_out"}[15m])) >= 5
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of questions in 15 minutes were turned away busy"
+          runbook: monitoring/RUNBOOK.md#nexoramodelbusy
+
+      # Questions wait a long time before the model starts on them.
+      - alert: NexoraModelQueueSlow
+        expr: nexora:model_queue_wait_seconds:p95_10m > 15
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Questions wait {{ $value | humanizeDuration }} (p95) for a free model slot"
+          runbook: monitoring/RUNBOOK.md#nexoramodelqueueslow
 
       - alert: NexoraLocalModelErrors
         expr: |

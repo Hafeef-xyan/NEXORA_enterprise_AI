@@ -1,4 +1,4 @@
-import { ApiError, apiErrorFromResponse, parseRetryAfter, toApiError } from "./errors";
+import { ApiError, apiErrorFromResponse, isWaitError, parseRetryAfter, toApiError } from "./errors";
 
 function response(status: number, headers: Record<string, string> = {}) {
   return new Response(null, { status, headers });
@@ -32,6 +32,21 @@ describe("apiErrorFromResponse", () => {
     });
 
     expect(error.fieldErrors).toEqual({ new_password: "Too short", limit: "Must be at most 500" });
+  });
+
+  it("tells a busy model from an outage", () => {
+    const error = apiErrorFromResponse(response(503, { "Retry-After": "12" }), {
+      error: {
+        code: "busy",
+        message: "NEXORA is answering as many questions as it can.",
+        request_id: "r",
+      },
+    });
+
+    expect(error.code).toBe("busy");
+    expect(error.retryAfterSeconds).toBe(12);
+    expect(isWaitError(error)).toBe(true);
+    expect(isWaitError(apiErrorFromResponse(response(503), null))).toBe(false);
   });
 
   it("carries Retry-After on rate limits", () => {

@@ -135,6 +135,37 @@ minutes.
 3. Check concurrency. Several users at once queue on one GPU. Admission
    limits come in P6.
 
+## NexoraModelBusy
+
+For 10 minutes, more than 5% of questions (at least 5) were answered
+"NEXORA is busy" (503): every model slot was taken and the queue was
+full, or a question waited longer than `MODEL_QUEUE_MAX_WAIT_SECONDS`.
+
+1. _Models (LLMOps)_ → **Capacity** shows running turns against the
+   limit, the queue, and who was turned away.
+2. A short spike (a meeting, a report deadline) needs nothing: users
+   see a countdown and ask again.
+3. Sustained: the GPU is too small for the load. Check
+   `loadtest/README.md` for the measured capacity. Options:
+   - raise `MODEL_MAX_CONCURRENT_TURNS` only if the load test showed
+     the GPU has room (and `OLLAMA_NUM_PARALLEL` on the Ollama host
+     allows as many). On a small GPU, flash attention and the q8_0
+     context cache are what make room (`loadtest/README.md`), or
+   - add GPU capacity, or a smaller model for the busiest roles.
+4. Make sure the cloud fallback is not hiding a local model failure:
+   _Models (LLMOps)_ → **Cloud calls (24h)**.
+
+## NexoraModelQueueSlow
+
+For 15 minutes, the 95th percentile wait for a model slot was over 15
+seconds, before the model even starts on a question.
+
+1. _Models (LLMOps)_ → **Capacity**: is the queue always full, or are a
+   few turns taking very long (**Chat turns** p95 on _Overview_)?
+2. Long turns: a model may be swapping (GPU memory, _Infrastructure_ →
+   **GPU memory**) or a tool keeps failing (**Tool loops stopped**).
+3. Steady load: see NexoraModelBusy, step 3.
+
 ## NexoraLocalModelErrors
 
 More than 10% of calls to Ollama fail.
