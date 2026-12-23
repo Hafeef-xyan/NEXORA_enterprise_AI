@@ -14,7 +14,7 @@ RUN npm run build
 
 # nginx's stable branch. Runs as its unprivileged user (uid 101) on port
 # 8080; nginx.conf keeps temporary files in /tmp.
-FROM nginx:1.30.7-alpine3.24@sha256:caf4e1e032a20f9c3c5e28fc7f25ffd768ad8677b4975c54193075997b3a97e3
+FROM nginx:1.31-alpine3.24@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
 # The base image is pinned, but Alpine's security fixes land faster than
 # it is rebuilt: apply them (Trivy checks the result in CI).
 RUN apk upgrade --no-cache \
