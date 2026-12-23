@@ -349,3 +349,62 @@ tests:
             exp_annotations:
               summary: "Questions wait 29.5s (p95) for a free model slot"
               runbook: monitoring/RUNBOOK.md#nexoramodelqueueslow
+
+  # Backup: succeeded at 10 min, failed at 20 min.
+  - interval: 1m
+    input_series:
+      - series: 'nexora_maintenance_last_success_timestamp_seconds{task="backup"}'
+        values: "0x9 600x50"
+      - series: 'nexora_maintenance_last_failure_timestamp_seconds{task="backup"}'
+        values: "0x19 1200x40"
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: NexoraBackupFailed
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: NexoraBackupFailed
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              task: backup
+            exp_annotations:
+              summary: "The last backup failed"
+              runbook: monitoring/RUNBOOK.md#nexorabackupfailed
+
+  # The last good backup is 27 hours old.
+  - interval: 1m
+    input_series:
+      - series: 'nexora_maintenance_last_success_timestamp_seconds{task="backup"}'
+        values: "1x1700"
+    alert_rule_test:
+      - eval_time: 26h
+        alertname: NexoraBackupStale
+        exp_alerts: []
+      - eval_time: 27h
+        alertname: NexoraBackupStale
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              task: backup
+            exp_annotations:
+              summary: "No backup has succeeded for 1d 2h 59m 59s"
+              runbook: monitoring/RUNBOOK.md#nexorabackupstale
+
+  # The drill failed after an earlier success.
+  - interval: 1m
+    input_series:
+      - series: 'nexora_maintenance_last_success_timestamp_seconds{task="restore_drill"}'
+        values: "60x30"
+      - series: 'nexora_maintenance_last_failure_timestamp_seconds{task="restore_drill"}'
+        values: "0x4 300x25"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: NexoraRestoreDrillFailed
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              task: restore_drill
+            exp_annotations:
+              summary: "The last restore drill failed: the backups may not restore"
+              runbook: monitoring/RUNBOOK.md#nexorarestoredrillfailed
+

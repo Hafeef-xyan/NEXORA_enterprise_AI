@@ -159,6 +159,36 @@ services:
       start_period: 300s
     restart: unless-stopped
 
+  # Backups of the database and uploaded documents, a weekly restore
+  # drill, and the retention cleanup (app/cli/maintenance.py). Backups
+  # go to NEXORA_BACKUP_DIR on this machine, or the "backups" volume.
+  # Copy them somewhere else too: see monitoring/RUNBOOK.md, "Backups".
+  maintenance:
+    <<: *backend
+    command: ["python", "-m", "app.cli.maintenance", "serve"]
+    volumes:
+      - state:/var/lib/nexora
+      - uploads:/nexora/knowledge_base/uploads
+      - ${NEXORA_BACKUP_DIR:-backups}:/var/backups/nexora
+    depends_on:
+      db:
+        condition: service_healthy
+      setup:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9109/metrics', timeout=4)",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    restart: unless-stopped
+
   web:
     build: ./frontend
     image: nexora-web:local
@@ -180,3 +210,4 @@ volumes:
   models:
   state:
   uploads:
+  backups:

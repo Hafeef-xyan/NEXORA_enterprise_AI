@@ -236,6 +236,26 @@ class Settings(BaseSettings):
     # `python -m app.cli.llmops versions` prints the current digests.
     OLLAMA_MODEL_DIGESTS: dict[str, str] = {}
 
+    # Data lifecycle (app/maintenance; the maintenance service runs it).
+    # How many days each kind of record is kept; 0 keeps it for good.
+    # Conversations count from their last message; sessions and email
+    # links from when they expired, were revoked or were used.
+    AUDIT_RETENTION_DAYS: int = Field(default=365, ge=0)
+    CONVERSATION_RETENTION_DAYS: int = Field(default=365, ge=0)
+    FEEDBACK_RETENTION_DAYS: int = Field(default=365, ge=0)
+    AUTH_SESSION_RETENTION_DAYS: int = Field(default=30, ge=0)
+    AUTH_LINK_RETENTION_DAYS: int = Field(default=7, ge=0)
+    DOCUMENT_INDEX_RUN_RETENTION_DAYS: int = Field(default=180, ge=0)
+    # Langfuse traces (when LANGFUSE_ENABLED): questions and answers.
+    LANGFUSE_TRACE_RETENTION_DAYS: int = Field(default=90, ge=0)
+    # Backups: where they go, how many of each to keep, how often to
+    # take one and test a restore, and the address /metrics serves on.
+    BACKUP_DIR: str = "/var/backups/nexora"
+    BACKUP_KEEP: int = Field(default=14, ge=1)
+    BACKUP_INTERVAL_HOURS: float = Field(default=24.0, gt=0)
+    RESTORE_DRILL_INTERVAL_DAYS: float = Field(default=7.0, gt=0)
+    MAINTENANCE_METRICS_PORT: int = 9109
+
     # Business dataset facts shared with the domain agents.
     BUSINESS_DATA_START_DATE: str = "2016-08-01"
     BUSINESS_DATA_END_DATE: str = "2018-08-31"

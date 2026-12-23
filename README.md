@@ -80,6 +80,30 @@ docker compose down       # stop; data, models and logins are kept
 docker compose down -v    # stop and delete everything
 ```
 
+### Backups and data retention
+
+The `maintenance` service, part of the stack:
+
+- **Backs up** the database (pg_dump) and the uploaded documents every
+  day, keeping the newest 14, in `NEXORA_BACKUP_DIR` or the `backups`
+  volume. Each backup has a manifest with checksums and the row count of
+  every table.
+- **Tests a restore** every week: the newest backup goes into a scratch
+  database and folder, and every table must come back with its row count.
+- **Deletes** what is past its retention: audit events, conversations and
+  feedback after a year, ended sessions after 30 days, used or expired
+  email links after 7, Langfuse traces after 90 (`*_RETENTION_DAYS`).
+
+```sh
+docker compose exec maintenance python -m app.cli.maintenance status
+docker compose exec maintenance python -m app.cli.maintenance backup
+docker compose exec maintenance python -m app.cli.maintenance cleanup --dry-run
+```
+
+Grafana's _Infrastructure_ dashboard shows the last backup and drill, and
+alerts fire when either fails or goes stale. Restoring, and copying
+backups off this machine: [monitoring/RUNBOOK.md](monitoring/RUNBOOK.md#backups).
+
 ### Settings
 
 Every setting has a default. To change one, copy `.env.example` to

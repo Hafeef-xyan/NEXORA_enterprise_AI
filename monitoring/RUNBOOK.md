@@ -15,7 +15,7 @@ Useful everywhere:
 - **Dashboards** at http://localhost:3000, in the NEXORA folder:
   - _Service overview_: traffic, errors, chat turns.
   - _Models (LLMOps)_: model latency, tokens, fallback.
-  - _Infrastructure_: containers, GPU, database, logs.
+  - _Infrastructure_: containers, GPU, database, backups, logs.
 - **Logs** in Grafana → Explore → Loki:
   - `{service="api", level="ERROR"}` shows the API's errors.
   - `{service="api"} |= "<request id>"` shows every line of one request.
@@ -336,3 +336,84 @@ Sustained heat throttles the GPU and slows every answer.
 GPU memory has been over 95% full for 10 minutes. Models that don't fit
 spill to the CPU. Run `ollama ps` to see what is loaded. Use smaller or
 fewer models, or set `OLLAMA_MAX_LOADED_MODELS`.
+
+## NexoraBackupFailed
+
+The maintenance service's last backup failed. The previous backups are
+still there; nothing new has been saved since.
+
+1. Why: `docker compose exec maintenance python -m app.cli.maintenance status`,
+   and `docker compose logs --tail 50 maintenance`.
+2. Common causes: the disk is full (`df -h` on the backup folder), the
+   database is down (NexoraPostgresDown), or the backup folder is not
+   writable by uid 10001.
+3. Fix it, then take one now: `docker compose exec maintenance python -m app.cli.maintenance backup`.
+
+## NexoraBackupStale
+
+No backup has succeeded for over 26 hours: either they fail
+(NexoraBackupFailed) or the maintenance service is not running
+(`docker compose ps maintenance`; NexoraMonitoringTargetDown names it).
+Start it, or take a backup by hand as above.
+
+## NexoraRestoreDrillFailed
+
+The weekly test restore of the newest backup failed. **Treat the backups
+as unusable until a drill passes.**
+
+1. The reason: `python -m app.cli.maintenance status` and the service log.
+   - "does not match its checksum": the file was damaged after it was
+     written (disk, copy). Take a new backup and check the disk.
+   - "N rows instead of M": the dump is incomplete. Take a new backup and
+     drill it: `... backup` then `... restore-drill`.
+   - "pg_restore failed": the message names the object. A PostgreSQL
+     version mismatch between the image's pg_restore and the server is
+     the usual cause after an upgrade.
+2. The drill needs the database user to create and drop the
+   `nexora_restore_drill` database (CREATEDB).
+
+## NexoraRestoreDrillStale
+
+No drill has passed for over 8 days. Run one:
+`docker compose exec maintenance python -m app.cli.maintenance restore-drill`.
+
+## NexoraCleanupFailed
+
+The retention cleanup failed for at least one kind of record (the log
+names it); the others were still cleaned. Old records are kept until it
+passes: nothing is lost. Usual causes are the database being down or, for
+`langfuse_traces`, Langfuse being unreachable. Try again with
+`python -m app.cli.maintenance cleanup`.
+
+## Backups
+
+What is backed up, every `BACKUP_INTERVAL_HOURS` (24): the whole database
+(ERP data, users, audit log, conversations, document index) and the
+uploaded documents. Not backed up here: the company document library
+(it comes from `NEXORA_DOCUMENTS_DIR`, which you keep), downloaded
+models (downloaded again), metrics, logs and Langfuse traces
+(observability, not records).
+
+**Copy backups off this machine.** A backup on the same disk as the
+database does not survive losing the disk. Point `NEXORA_BACKUP_DIR` at
+a folder that is synced elsewhere (a NAS, an encrypted cloud drive), or
+copy the files every day. Each backup is three files with the same name:
+`.dump`, `.tar.gz` and `.json`. They hold personal data: keep the copy
+encrypted and access-controlled like the database itself.
+
+## Restore from a backup
+
+1. Pick the backup: `docker compose exec maintenance python -m app.cli.maintenance status`
+   names the newest; `ls` the backup folder for the others. Drill it first
+   if it is not the newest: `... restore-drill --backup nexora-YYYYMMDDTHHMMSSZ`.
+2. Stop everything that writes: `docker compose stop api web`.
+3. Restore (replaces the database and the uploaded documents):
+   `docker compose exec maintenance python -m app.cli.maintenance restore --backup nexora-YYYYMMDDTHHMMSSZ --yes`
+4. Bring the schema up to the running code and start again:
+   `docker compose run --rm setup` (applies migrations), then
+   `docker compose up -d`.
+5. Check: sign in, open a conversation, and **System health**.
+
+On a new machine: start the stack once (empty database), copy the
+backup files into the backup folder, then follow the steps above.
+

@@ -396,3 +396,58 @@ groups:
           summary: "GPU memory is {{ $value | humanizePercentage }} full"
           description: "Models that don't fit spill to the CPU and answer far more slowly."
           runbook: monitoring/RUNBOOK.md#nexoragpumemoryfull
+
+  # Backups, restore drills and the retention cleanup (maintenance service).
+  - name: nexora.data
+    rules:
+      - alert: NexoraBackupFailed
+        expr: |
+          nexora_maintenance_last_failure_timestamp_seconds{task="backup"}
+            > nexora_maintenance_last_success_timestamp_seconds{task="backup"}
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "The last backup failed"
+          runbook: monitoring/RUNBOOK.md#nexorabackupfailed
+
+      - alert: NexoraBackupStale
+        expr: time() - nexora_maintenance_last_success_timestamp_seconds{task="backup"} > 26 * 3600
+        for: 30m
+        labels:
+          severity: critical
+        annotations:
+          summary: "No backup has succeeded for {{ $value | humanizeDuration }}"
+          runbook: monitoring/RUNBOOK.md#nexorabackupstale
+
+      - alert: NexoraRestoreDrillFailed
+        expr: |
+          nexora_maintenance_last_failure_timestamp_seconds{task="restore_drill"}
+            > nexora_maintenance_last_success_timestamp_seconds{task="restore_drill"}
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "The last restore drill failed: the backups may not restore"
+          runbook: monitoring/RUNBOOK.md#nexorarestoredrillfailed
+
+      - alert: NexoraRestoreDrillStale
+        expr: time() - nexora_maintenance_last_success_timestamp_seconds{task="restore_drill"} > 8 * 86400
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "No restore drill has succeeded for {{ $value | humanizeDuration }}"
+          runbook: monitoring/RUNBOOK.md#nexorarestoredrillstale
+
+      - alert: NexoraCleanupFailed
+        expr: |
+          nexora_maintenance_last_failure_timestamp_seconds{task="cleanup"}
+            > nexora_maintenance_last_success_timestamp_seconds{task="cleanup"}
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The retention cleanup failed: old records are being kept"
+          runbook: monitoring/RUNBOOK.md#nexoracleanupfailed
+

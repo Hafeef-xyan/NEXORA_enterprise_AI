@@ -66,6 +66,8 @@ jobs:
           # installed packages, and that the code compiles.
           docker run --rm --entrypoint sh nexora-backend:ci -c '
             pip check &&
+            pg_dump --version | grep -q " 18\." &&
+            pg_restore --version | grep -q " 18\." &&
             python -c "import fastapi, langgraph, mcp, sqlalchemy, psycopg, pymupdf, sentence_transformers, torch; print(\"packages OK\")" &&
             python -c "import pathlib; [compile(f.read_text(encoding=\"utf-8\"), str(f), \"exec\") for f in pathlib.Path(\"app\").rglob(\"*.py\")]; print(\"code compiles OK\")"'
           # The image must never carry local settings or logins.

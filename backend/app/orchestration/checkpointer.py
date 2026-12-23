@@ -107,9 +107,13 @@ class ThreadedPostgresSaver(PostgresSaver):
         await asyncio.to_thread(self.delete_thread, thread_id)
 
 
-def create_checkpointer() -> tuple[ThreadedPostgresSaver, ConnectionPool[Connection[DictRow]]]:
+def create_checkpointer(
+    setup: bool = True,
+) -> tuple[ThreadedPostgresSaver, ConnectionPool[Connection[DictRow]]]:
     """Open a connection pool and a saver with its tables created.
 
+    setup=False skips creating or migrating the tables, for tools that
+    only read or delete checkpoints while the API owns the schema.
     The caller owns the pool and must close it on shutdown.
     """
 
@@ -131,8 +135,9 @@ def create_checkpointer() -> tuple[ThreadedPostgresSaver, ConnectionPool[Connect
 
     try:
         saver = ThreadedPostgresSaver(pool)
-        # Creates or migrates the checkpoint tables; safe to repeat.
-        saver.setup()
+        if setup:
+            # Creates or migrates the checkpoint tables; safe to repeat.
+            saver.setup()
     except Exception:
         pool.close()
         raise
