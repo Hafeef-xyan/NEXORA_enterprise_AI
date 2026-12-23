@@ -1,0 +1,56 @@
+# HTTPS in front of NEXORA (compose.prod.yaml). Caddy gets and renews the
+# certificates from Let's Encrypt for NEXORA_DOMAIN and its admin
+# subdomains; ports 80 and 443 must reach this machine from the internet.
+#
+#   https://{NEXORA_DOMAIN}            the app, for everyone
+#   https://grafana.{NEXORA_DOMAIN}    Grafana, admin networks only
+#   https://langfuse.{NEXORA_DOMAIN}   Langfuse, admin networks only
+#
+# ADMIN_NETWORKS: the addresses (CIDR) administrators connect from, such
+# as the office or VPN range. Anyone else gets 403 before Grafana or
+# Langfuse see the request; both also need their own sign-in.
+
+{
+	email {$ACME_EMAIL}
+	# Caddy's admin API stays inside the container.
+	admin off
+}
+
+(security) {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+	encode zstd gzip
+	log {
+		output stdout
+		format json
+	}
+}
+
+(admin_only) {
+	@outside not remote_ip {$ADMIN_NETWORKS}
+	respond @outside "Forbidden" 403
+}
+
+{$NEXORA_DOMAIN} {
+	import security
+	# The web container serves the app and passes /api to the API. Caddy
+	# replaces any X-Forwarded-For the client sent with its real address.
+	reverse_proxy web:8080 {
+		# Answers stream: send each part as it comes.
+		flush_interval -1
+	}
+}
+
+grafana.{$NEXORA_DOMAIN} {
+	import security
+	import admin_only
+	reverse_proxy grafana:3000
+}
+
+langfuse.{$NEXORA_DOMAIN} {
+	import security
+	import admin_only
+	reverse_proxy langfuse-web:3000
+}

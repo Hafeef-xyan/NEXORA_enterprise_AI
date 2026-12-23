@@ -8,7 +8,11 @@ Every section says what the alert means and what to check first.
 - **Warning** alerts mean someone should look today. They are grouped and
   repeated every 12 hours.
 
-Locally the emails arrive in Mailpit (http://localhost:8025).
+Locally the emails arrive in Mailpit (http://localhost:8025). In
+production they go to `ALERT_EMAIL_TO`, and Grafana and Langfuse are at
+`https://grafana.<domain>` and `https://langfuse.<domain>` (from an admin
+network). Deploying, rolling back and rotating secrets:
+[deploy/README.md](../deploy/README.md).
 
 Useful everywhere:
 

@@ -22,6 +22,7 @@ from pathlib import Path
 from sqlalchemy import func, select, text
 
 from app.auth import service
+from app.core.config import settings
 from app.database.connection import SessionLocal
 from app.database.migrations import SchemaOutOfDateError, check_schema_current
 from app.database.models import UserCredential
@@ -60,6 +61,15 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="dev_logins")
     parser.add_argument("--out", required=True, type=Path, help="File to write the logins to.")
     args = parser.parse_args(argv)
+
+    if settings.ENVIRONMENT == "production":
+        print(
+            "Refusing in production: give each person an account with\n"
+            "  python -m app.cli.manage_users set-password <username>\n"
+            "or an invitation from the admin screens.",
+            file=sys.stderr,
+        )
+        return 1
 
     try:
         check_schema_current()

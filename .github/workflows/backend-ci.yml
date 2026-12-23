@@ -119,6 +119,10 @@ jobs:
           python ../data_generation/generate_python_generator.py
           alembic upgrade head
           alembic check
+          # Every migration can be undone (deploy/README.md, "Roll back"):
+          # all the way down, then up again.
+          alembic downgrade base
+          alembic upgrade head
         env:
           DB_HOST: localhost
           DB_PORT: "5432"

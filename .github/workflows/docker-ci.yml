@@ -14,6 +14,8 @@ on:
       - monitoring/compose.yaml
       - llmops/compose.yaml
       - loadtest/**
+      - compose.prod.yaml
+      - deploy/**
       - .github/workflows/docker-ci.yml
   push:
     branches: [main]
@@ -37,6 +39,59 @@ jobs:
         run: |
           docker compose config --quiet
           docker compose --profile loadtest --profile k6 config --quiet
+
+      # compose.prod.yaml (deploy/README.md): the merged files, Caddy's
+      # config, the Alertmanager template and the secrets wrapper.
+      - name: Production files are valid
+        env:
+          PROD: >-
+            -f compose.yaml -f compose.prod.yaml --env-file deploy/.env.example
+            --profile monitoring --profile llmops
+        run: |
+          python3 deploy/make_secrets.py
+          docker compose $PROD config --quiet
+          # Only Caddy is published to the outside; no Mailpit.
+          services=$(docker compose $PROD config --services)
+          if echo "$services" | grep -qx mailpit; then
+            echo "::error::Mailpit runs in production"; exit 1
+          fi
+          published=$(docker compose $PROD config --format json | python3 -c '
+          import json, sys
+          services = json.load(sys.stdin)["services"]
+          print(" ".join(sorted({
+              name for name, s in services.items()
+              for p in s.get("ports", []) if p.get("host_ip") != "127.0.0.1"
+          })), end="")')
+          test "$published" = "caddy" \
+            || { echo "::error::Published to the outside: $published"; exit 1; }
+          # No secret value in the merged configuration.
+          config=$(docker compose $PROD config)
+          for f in deploy/secrets/*; do
+            v=$(cat "$f"); [ -n "$v" ] || continue
+            if printf '%s' "$config" | grep -qF "$v"; then
+              echo "::error::$(basename "$f") appears in the configuration"; exit 1
+            fi
+          done
+          image() { docker compose $PROD config --images | grep "$1" | head -1; }
+          docker run --rm -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            -e NEXORA_DOMAIN=nexora.example.com -e ACME_EMAIL=ops@example.com \
+            -e ADMIN_NETWORKS="10.0.0.0/8" "$(image caddy)" \
+            caddy validate --config /etc/caddy/Caddyfile
+          docker run --rm -v "$PWD/deploy:/deploy:ro" --entrypoint sh \
+            -e ALERT_SMTP_SMARTHOST=smtp.example.com:587 -e ALERT_EMAIL_FROM="a <a@example.com>" \
+            -e ALERT_EMAIL_TO=ops@example.com -e SMTP_USERNAME=u \
+            "$(image alertmanager)" /deploy/render-alertmanager.sh --check
+          # The wrapper puts each secret in the environment and fills
+          # {{NAME}} placeholders, and refuses one it doesn't have.
+          mkdir -p "$RUNNER_TEMP/s" && printf 'abc123' > "$RUNNER_TEMP/s/PW"
+          out=$(docker run --rm -v "$PWD/deploy:/deploy:ro" -v "$RUNNER_TEMP/s:/run/secrets:ro" \
+            -e URL='db://u:{{PW}}@h/d' --entrypoint sh "$(image 'redis:7')" \
+            /deploy/with-secrets.sh sh -c 'echo "$PW $URL"')
+          test "$out" = "abc123 db://u:abc123@h/d" || { echo "::error::wrapper gave: $out"; exit 1; }
+          if docker run --rm -v "$PWD/deploy:/deploy:ro" -v "$RUNNER_TEMP/s:/run/secrets:ro" \
+            -e URL='{{MISSING}}' --entrypoint sh "$(image 'redis:7')" /deploy/with-secrets.sh true; then
+            echo "::error::wrapper accepted a missing secret"; exit 1
+          fi
 
       - uses: docker/setup-buildx-action@v3
 

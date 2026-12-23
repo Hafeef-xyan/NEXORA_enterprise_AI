@@ -3,6 +3,13 @@
 # skips work that is already done, so it runs on each `docker compose up`.
 set -eu
 
+# The data generator reads the database password from DB_PASSWORD; in
+# production it is a Docker secret.
+if [ -s /run/secrets/DATABASE_PASSWORD ]; then
+  DB_PASSWORD=$(cat /run/secrets/DATABASE_PASSWORD)
+  export DB_PASSWORD
+fi
+
 echo "[setup] 1/5 ERP sample data"
 # The schema came from the database's init script. The generator is
 # seeded (the same data every time) and refuses to touch tables that
@@ -27,6 +34,12 @@ echo "[setup] 4/5 Reranker model (downloaded once, kept on a volume)"
 python -c "from app.core.config import settings; from app.rag.retrieval.reranker import get_reranker; get_reranker(settings.RAG_RERANKER_MODEL)"
 
 echo "[setup] 5/5 Sign-in accounts"
-python -m app.cli.dev_logins --out "$NEXORA_STATE_DIR/dev-logins.txt"
+if [ "${ENVIRONMENT:-development}" = "production" ]; then
+  # No shared accounts in production: each person gets their own.
+  echo "[setup] Production: no accounts are made. The first administrator:"
+  echo "[setup]   docker compose ... exec api python -m app.cli.manage_users set-password <username>"
+else
+  python -m app.cli.dev_logins --out "$NEXORA_STATE_DIR/dev-logins.txt"
+fi
 
 echo "[setup] Done."

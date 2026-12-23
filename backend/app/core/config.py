@@ -1,12 +1,19 @@
-"""Application settings, read from environment variables and .env.
+"""Application settings, read from environment variables, .env and
+Docker secrets (a file per setting in /run/secrets, used by
+compose.prod.yaml; the environment wins over them).
 
 See backend/.env.example for every setting with a short description.
 """
 
-from typing import Literal
+from pathlib import Path
+from typing import Literal, Self
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import make_url
+
+# Where Docker mounts secrets. Read only when it exists.
+SECRETS_DIR = Path("/run/secrets")
 
 # Verified available on 2026-12-12; gemini-2.5-flash was retired.
 DEFAULT_GEMINI_FALLBACK = "gemini-3.8-flash"
@@ -37,6 +44,9 @@ class Settings(BaseSettings):
     ]
 
     DATABASE_URL: str
+    # The database password, when it is kept apart from DATABASE_URL (a
+    # Docker secret in production): it replaces the URL's password.
+    DATABASE_PASSWORD: str = ""
     # Connections the API keeps open, and how many more it may open in
     # a burst. FastAPI runs sync routes on up to 40 threads; each holds
     # at most one connection.
@@ -265,7 +275,15 @@ class Settings(BaseSettings):
         env_file=".env",
         env_file_encoding="utf-8",
         extra="ignore",
+        secrets_dir=SECRETS_DIR if SECRETS_DIR.is_dir() else None,
     )
+
+    @model_validator(mode="after")
+    def _database_password(self) -> Self:
+        if self.DATABASE_PASSWORD:
+            url = make_url(self.DATABASE_URL).set(password=self.DATABASE_PASSWORD)
+            self.DATABASE_URL = url.render_as_string(hide_password=False)
+        return self
 
 
 settings = Settings()
