@@ -440,13 +440,30 @@ p += [
     timeseries(L, "Redis commands / s", targets(("sum(rate(redis_commands_processed_total[$__rate_interval]))", "commands")), w=8),
     timeseries(L, "nginx connections", targets(("nginx_connections_active", "active"), ("nginx_connections_waiting", "waiting")), w=8),
 ]
+ok_mapping = [{"type": "value", "options": {"0": {"text": "OK", "color": "green"}, "1": {"text": "FAILED", "color": "red"}}}]
+last_failed = 'max(nexora_maintenance_last_failure_timestamp_seconds{{task="{job}"}} > bool nexora_maintenance_last_success_timestamp_seconds{{task="{job}"}})'
+p.append(row(L, "Backups and retention"))
+p += [
+    stat(L, "Last backup", 'time() - max(nexora_maintenance_last_success_timestamp_seconds{task="backup"} > 0)', "s", w=4, decimals=0,
+         thresholds=[(26 * 3600, "red")], desc="Since the last good backup. Taken every BACKUP_INTERVAL_HOURS."),
+    stat(L, "Backup", last_failed.format(job="backup"), w=4, mappings=ok_mapping, desc="The last backup attempt."),
+    stat(L, "Last restore drill", 'time() - max(nexora_maintenance_last_success_timestamp_seconds{task="restore_drill"} > 0)', "s", w=4, decimals=0,
+         thresholds=[(8 * 86400, "red")], desc="Since a backup was last restored into a scratch database and checked table by table."),
+    stat(L, "Restore drill", last_failed.format(job="restore_drill"), w=4, mappings=ok_mapping),
+    stat(L, "Database backup", 'max(nexora_backup_size_bytes{part="database"})', "bytes", w=4),
+    stat(L, "Backups kept", "max(nexora_backups_kept)", w=4, decimals=0, base="red", thresholds=[(1, "green")]),
+    timeseries(L, "Records deleted by the retention cleanup", targets(
+        ("sum by (kind) (increase(nexora_retention_deleted_total[1d]))", "{{kind}}")), w=16, stack=True,
+        desc="Per day, by kind. Retention periods are the *_RETENTION_DAYS settings."),
+    stat(L, "Cleanup", last_failed.format(job="cleanup"), w=8, h=8, mappings=ok_mapping, desc="The last retention cleanup."),
+]
 p.append(row(L, "Logs"))
 p.append(logs(L, "Errors from every service",
               '{service=~".+"} |~ `level=(error|crit)|\\[(error|crit|alert|emerg)\\]|\\b(ERROR|CRITICAL|FATAL|PANIC)\\b|Traceback`',
               desc="Error-level lines in each service's own format (JSON, logfmt, nginx, PostgreSQL)."))
 infra = dashboard(
     "nexora-infrastructure", "NEXORA · Infrastructure",
-    "Containers, GPU, PostgreSQL, Redis, nginx, and errors from every service's logs.",
+    "Containers, GPU, PostgreSQL, Redis, nginx, backups, and errors from every service's logs.",
     p, ["infrastructure"])
 
 # --------------------------------------------------------------------------

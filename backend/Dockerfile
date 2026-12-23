@@ -17,6 +17,17 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /nexora/backend
 
+# pg_dump and pg_restore for the maintenance service's backups, the same
+# major version as the database (PostgreSQL 18), from the PostgreSQL
+# project's own Debian repository (Debian's is older).
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    apt-get update \
+    && apt-get install -y --no-install-recommends postgresql-common ca-certificates \
+    && /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y \
+    && apt-get install -y --no-install-recommends postgresql-client-18 \
+    && pg_dump --version
+
 # CPU-only torch first: the default wheel also bundles CUDA (several GB).
 # Its dependencies come from PyPI. requirements.txt pins torch==2.14.1,
 # which this 2.14.1+cpu build satisfies.
@@ -34,9 +45,9 @@ RUN --mount=type=cache,target=/root/.cache/pip \
 # points (compose.yaml): a new volume copies their ownership, so the
 # user can write to it. Without them a fresh volume is root's.
 RUN useradd --system --uid 10001 --create-home nexora \
-    && mkdir -p "$HF_HOME" "$NEXORA_STATE_DIR" \
+    && mkdir -p "$HF_HOME" "$NEXORA_STATE_DIR" /var/backups/nexora \
         /nexora/knowledge_base/raw /nexora/knowledge_base/uploads \
-    && chown nexora:nexora "$HF_HOME" "$NEXORA_STATE_DIR" \
+    && chown nexora:nexora "$HF_HOME" "$NEXORA_STATE_DIR" /var/backups/nexora \
         /nexora/knowledge_base/raw /nexora/knowledge_base/uploads
 
 COPY data_generation/erp_schema.sql data_generation/generate_python_generator.py /nexora/data_generation/
