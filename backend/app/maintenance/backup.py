@@ -106,6 +106,14 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _scalar(connection: psycopg.Connection[Any], query: Any) -> Any:
+    """The first column of a query that always returns one row."""
+    row = connection.execute(query).fetchone()
+    if row is None:
+        raise BackupError(f"The database returned no row for: {query}")
+    return row[0]
+
+
 def _tables(connection: psycopg.Connection[Any]) -> list[str]:
     rows = connection.execute(
         "SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename"
@@ -117,7 +125,7 @@ def _row_counts(connection: psycopg.Connection[Any]) -> dict[str, int]:
     counts = {}
     for table in _tables(connection):
         query = sql.SQL("SELECT count(*) FROM {}").format(sql.Identifier(table))
-        counts[table] = int(connection.execute(query).fetchone()[0])
+        counts[table] = int(_scalar(connection, query))
     return counts
 
 
@@ -174,7 +182,7 @@ def run_backup(now: datetime | None = None) -> dict[str, Any]:
         with database.connect() as connection:
             # One snapshot for the counts and for pg_dump.
             connection.execute("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
-            snapshot = connection.execute("SELECT pg_export_snapshot()").fetchone()[0]
+            snapshot = _scalar(connection, "SELECT pg_export_snapshot()")
             counts = _row_counts(connection)
             revision = _alembic_version(connection)
             _run(
