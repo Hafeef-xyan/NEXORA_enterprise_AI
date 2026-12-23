@@ -12,7 +12,9 @@ system health and a read-only data browser.
 
 ## Run it
 
-The whole stack (database, API, web app) starts with one command.
+The whole stack (database, API, web app) starts with one command. This
+section runs it on your own machine; for a server, with HTTPS, Docker
+secrets and real email, see [deploy/README.md](deploy/README.md).
 
 ### Before the first start
 

@@ -104,3 +104,12 @@ def test_finds_an_erp_user_for_every_role():
 
     assert set(users) == set(dev_logins.ROLES)
     assert all(users.values())
+
+
+def test_refuses_in_production(fake_db, tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(dev_logins.settings, "ENVIRONMENT", "production")
+    path = tmp_path / "logins.txt"
+
+    assert dev_logins.main(["--out", str(path)]) == 1
+    assert not path.exists()
+    assert "manage_users" in capsys.readouterr().err

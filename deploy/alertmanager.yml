@@ -1,0 +1,35 @@
+# Alertmanager in production (compose.prod.yaml): the same routing as
+# monitoring/alertmanager/alertmanager.yml, sent through a real mail
+# server. The ${...} values come from .env when the container
+# starts; the SMTP password from the SMTP_PASSWORD secret.
+
+global:
+  smtp_smarthost: ${ALERT_SMTP_SMARTHOST}
+  smtp_from: ${ALERT_EMAIL_FROM}
+  smtp_auth_username: ${SMTP_USERNAME}
+  smtp_auth_password_file: /run/secrets/SMTP_PASSWORD
+  smtp_require_tls: true
+  resolve_timeout: 5m
+
+route:
+  receiver: operators
+  group_by: [alertname, job]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 12h
+  routes:
+    - matchers: [severity="critical"]
+      receiver: operators
+      group_wait: 10s
+      repeat_interval: 1h
+
+inhibit_rules:
+  - source_matchers: [alertname="NexoraServiceDown"]
+    target_matchers: [severity="warning"]
+    equal: [job]
+
+receivers:
+  - name: operators
+    email_configs:
+      - to: ${ALERT_EMAIL_TO}
+        send_resolved: true
