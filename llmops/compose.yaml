@@ -133,7 +133,7 @@ services:
   # Langfuse's queue. Its own Redis: it needs `noeviction`, and keeping
   # it apart means a busy queue can never evict the API's rate limits.
   langfuse-redis:
-    image: redis:7.4.12-alpine3.22@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    image: redis:8.4.10-alpine3.22@sha256:0c0e8ac24792a847348f32f0f319315f450ce05b497cc5ca73aaaa60021e3b45
     profiles: [llmops]
     command:
       - redis-server
