@@ -48,9 +48,9 @@ jobs:
       PYTHONIOENCODING: utf-8
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version-file: backend/.python-version
 
@@ -68,7 +68,7 @@ jobs:
       # reports quote the company documents, which stay off GitHub.
       - name: Keep the summary
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: llm-eval-summary
           path: backend/eval-reports/summary.json
