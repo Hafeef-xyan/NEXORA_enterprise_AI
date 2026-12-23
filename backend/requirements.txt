@@ -7,7 +7,7 @@
 
 # --- API ---
 fastapi==0.162.5
-redis==6.4.0
+redis==8.2.1
 starlette==1.7.0
 uvicorn[standard]==0.54.0
 # Metrics for Prometheus (GET /metrics, internal network only).
