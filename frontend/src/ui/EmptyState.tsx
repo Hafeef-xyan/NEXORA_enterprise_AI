@@ -4,6 +4,8 @@ import { cx } from "@/lib/cx";
 
 interface EmptyStateProps {
   icon?: ReactNode;
+  /** A drawing at its own size, shown in place of the icon. */
+  art?: ReactNode;
   title: string;
   description?: ReactNode;
   /** The next step: a button or link that fills the empty space. */
@@ -11,16 +13,17 @@ interface EmptyStateProps {
   className?: string;
 }
 
-export function EmptyState({ icon, title, description, action, className }: EmptyStateProps) {
+export function EmptyState({ icon, art, title, description, action, className }: EmptyStateProps) {
   return (
     <div
       className={cx(
         "flex flex-col items-center gap-2 px-6 py-12 text-center text-ink-2",
-        "[&_svg]:size-6",
+        "[&_svg:not(.dottie)]:size-6",
         className,
       )}
     >
-      {icon && (
+      {art}
+      {!art && icon && (
         <div className="mb-2 flex size-12 items-center justify-center rounded-lg bg-sunk text-ink-3">
           {icon}
         </div>

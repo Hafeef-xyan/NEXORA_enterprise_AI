@@ -34,6 +34,7 @@ import {
   useToast,
   type Status,
 } from "@/ui";
+import { Dottie, DOTTIE_MOODS, POSES, type DottieSize } from "@/ui/dottie";
 
 type Layout = "single" | "compare";
 
@@ -94,6 +95,7 @@ function KitSections({ withOverlays = false }: { withOverlays?: boolean }) {
       <NoticeSection />
       <TableSection />
       <StatesSection />
+      <DottieSection />
       {withOverlays && <OverlaySection />}
     </div>
   );
@@ -433,6 +435,39 @@ function StatesSection() {
           />
         </div>
       </div>
+    </Section>
+  );
+}
+
+const dottieSizes: Array<[DottieSize, string]> = [
+  ["dot", "Dot"],
+  ["peek", "Peek"],
+  ["perch", "Perch"],
+  ["stage", "Stage"],
+];
+
+function DottieSection() {
+  return (
+    <Section
+      title="Dottie"
+      note="NEXORA’s character. She is decoration: whatever she acts out is also on the screen in words. She moves briefly, then stands still unless NEXORA is busy, and never celebrates beside pay, attendance or an employee’s record."
+    >
+      <ul className="grid grid-cols-[repeat(auto-fill,minmax(130px,1fr))] gap-x-3 gap-y-6">
+        {DOTTIE_MOODS.map((mood) => (
+          <li key={mood} className="flex flex-col items-center gap-2 text-label text-ink-2">
+            <Dottie mood={mood} agents={AGENTS.map((agent) => agent.id)} />
+            {POSES[mood].label}
+          </li>
+        ))}
+      </ul>
+      <ul className="grid grid-cols-2 items-end gap-6 sm:grid-cols-4">
+        {dottieSizes.map(([size, name]) => (
+          <li key={size} className="flex flex-col items-center gap-2 text-label text-ink-2">
+            <Dottie size={size} />
+            {name}
+          </li>
+        ))}
+      </ul>
     </Section>
   );
 }

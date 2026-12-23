@@ -3,15 +3,17 @@ import { useId, useRef, useState } from "react";
 
 import { roleSummary } from "@/features/auth/permissions";
 import { useUser } from "@/features/auth/useSession";
+import { DottieBeside, DottieEmptyState, DottieGreeter } from "@/features/dottie/DottieSpots";
 import { findAgent } from "@/lib/agents";
 import { cx } from "@/lib/cx";
-import { EmptyState, Notice, Page, PageHeader } from "@/ui";
+import { Notice, Page, PageHeader } from "@/ui";
 
 import { agentAccess, CAPABILITIES } from "./capabilities";
 import { ScopeNote } from "./ScopeNote";
 import { Composer, type ComposerHandle } from "./Composer";
 import { chatStore } from "./chat-store";
 import { ComposerNotice } from "./ComposerNotice";
+import { moodFor, runningAgents } from "./dottie-mood";
 import { useLiveTurns } from "./queries";
 import { isSettled } from "./turn";
 import { useAskFlow } from "./useAskFlow";
@@ -66,6 +68,8 @@ export function AssistantHome() {
   const sending = asked !== undefined && !isSettled(asked) && !asked.conversationId;
   const failed = asked?.phase === "failed" ? asked.error : null;
 
+  const mood = moodFor({ turn: asked, draft, notice, waitSeconds });
+
   function pick(question: string) {
     setDraft(question);
     composerRef.current?.focus();
@@ -78,14 +82,18 @@ export function AssistantHome() {
   return (
     <div className="flex min-h-[calc(100dvh-3.5rem)] flex-col lg:min-h-dvh">
       <Page title="Assistant" className="flex-1">
-        <PageHeader
-          eyebrow={role}
-          title={`${greeting(new Date().getHours())}, ${firstName(user.username)}`}
-          description="Ask a question in plain words. NEXORA sends it to the right agents and shows which ones answered and where each figure came from."
-        />
+        <div className="flex items-end justify-between gap-4">
+          <PageHeader
+            eyebrow={role}
+            title={`${greeting(new Date().getHours())}, ${firstName(user.username)}`}
+            description="Ask a question in plain words. NEXORA sends it to the right agents and shows which ones answered and where each figure came from."
+          />
+          {allowed.length > 0 && <DottieGreeter mood={mood} />}
+        </div>
 
         {allowed.length === 0 ? (
-          <EmptyState
+          <DottieEmptyState
+            mood="curious"
             className="mt-10 rounded-lg border border-rule bg-surface"
             icon={<KeyRound aria-hidden="true" />}
             title="Your role can’t ask about any data yet"
@@ -191,16 +199,18 @@ export function AssistantHome() {
                 </Notice>
               )
             )}
-            <Composer
-              value={draft}
-              onChange={setDraft}
-              onSubmit={submit}
-              running={sending}
-              onStop={() => asked && chatStore.stop(asked.id)}
-              waitSeconds={waitSeconds}
-              ref={composerRef}
-              autoFocus
-            />
+            <DottieBeside mood={mood} agents={runningAgents(asked)} quietOnly>
+              <Composer
+                value={draft}
+                onChange={setDraft}
+                onSubmit={submit}
+                running={sending}
+                onStop={() => asked && chatStore.stop(asked.id)}
+                waitSeconds={waitSeconds}
+                ref={composerRef}
+                autoFocus
+              />
+            </DottieBeside>
             <ScopeNote />
           </div>
         </div>

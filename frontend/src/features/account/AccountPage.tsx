@@ -6,6 +6,7 @@ import { describedPermissions, roleLabel } from "@/features/auth/permissions";
 import { session } from "@/features/auth/session";
 import { useUser } from "@/features/auth/useSession";
 import { useSignOut } from "@/features/auth/useSignOut";
+import { DottieSetting } from "@/features/dottie/DottieSetting";
 import { toApiError } from "@/lib/api/errors";
 import {
   Badge,
@@ -103,6 +104,13 @@ export function AccountPage() {
 
         <Section title="Appearance" description="Saved in this browser.">
           <ThemeSwitcher />
+        </Section>
+
+        <Section
+          title="Dottie"
+          description="NEXORA’s character, the drop of ink. Saved in this browser."
+        >
+          <DottieSetting />
         </Section>
 
         <Section
