@@ -10,6 +10,8 @@ URL = "postgresql+psycopg://nexora@db:5432/nexora"
 def test_secret_files_are_read_and_the_environment_wins(tmp_path, monkeypatch):
     (tmp_path / "JWT_SECRET_KEY").write_text("s" * 48)
     (tmp_path / "SMTP_PASSWORD").write_text("from-the-file")
+    # CI sets JWT_SECRET_KEY; only SMTP_PASSWORD is in the environment here.
+    monkeypatch.delenv("JWT_SECRET_KEY", raising=False)
     monkeypatch.setenv("SMTP_PASSWORD", "from-the-environment")
 
     settings = Settings(_secrets_dir=tmp_path, _env_file=None, DATABASE_URL=URL)
