@@ -203,8 +203,9 @@ function failure(
 ): { title: string; tone: NoticeTone; body: ReactNode } {
   switch (error.code) {
     case "rate_limited":
+    case "busy":
       return {
-        title: "Please wait a moment",
+        title: error.code === "busy" ? "NEXORA is busy" : "Please wait a moment",
         tone: "attention",
         body: (
           <>

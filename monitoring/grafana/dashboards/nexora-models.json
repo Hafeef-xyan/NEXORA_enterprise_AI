@@ -503,7 +503,7 @@
     {
       "type": "row",
       "id": 8,
-      "title": "Calls and latency",
+      "title": "Capacity",
       "gridPos": {
         "x": 0,
         "y": 5,
@@ -514,8 +514,535 @@
       "panels": []
     },
     {
-      "type": "timeseries",
+      "type": "stat",
       "id": 9,
+      "title": "Running",
+      "description": "Chat turns and document questions running the models now.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 6,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(nexora_model_turns_running)",
+          "legendFormat": "__auto",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "area",
+        "textMode": "value",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "type": "stat",
+      "id": 10,
+      "title": "Limit",
+      "description": "MODEL_MAX_CONCURRENT_TURNS: how many may run at once. 0: no limit.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 4,
+        "y": 6,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(nexora_model_turns_limit)",
+          "legendFormat": "__auto",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "area",
+        "textMode": "value",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "type": "stat",
+      "id": 11,
+      "title": "Waiting",
+      "description": "Questions waiting for a free model slot.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 6,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(nexora_model_turns_queued)",
+          "legendFormat": "__auto",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 8
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "area",
+        "textMode": "value",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "type": "stat",
+      "id": 12,
+      "title": "Wait p95",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 6,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "nexora:model_queue_wait_seconds:p95_10m",
+          "legendFormat": "__auto",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 5
+              },
+              {
+                "color": "red",
+                "value": 15
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "area",
+        "textMode": "value",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "type": "stat",
+      "id": 13,
+      "title": "Turned away (1h)",
+      "description": "Questions answered \"NEXORA is busy\" (503) with a time to ask again.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 6,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(increase(nexora_model_admissions_total{outcome=~\"rejected|timed_out\"}[1h])) or vector(0)",
+          "legendFormat": "__auto",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 20
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "area",
+        "textMode": "value",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "type": "stat",
+      "id": 14,
+      "title": "Busy share (15m)",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 20,
+        "y": 6,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "nexora:model_busy:ratio_rate15m",
+          "legendFormat": "__auto",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.01
+              },
+              {
+                "color": "red",
+                "value": 0.05
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "area",
+        "textMode": "value",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "type": "timeseries",
+      "id": 15,
+      "title": "Running, waiting and limit",
+      "description": "Running stays at or below the limit; the rest wait, up to MODEL_QUEUE_MAX.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 10,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(nexora_model_turns_running)",
+          "legendFormat": "running",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(nexora_model_turns_queued)",
+          "legendFormat": "waiting",
+          "refId": "B"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(nexora_model_turns_limit)",
+          "legendFormat": "limit",
+          "refId": "C"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "id": 16,
+      "title": "Admissions",
+      "description": "admitted at once, queued (after waiting), rejected (queue full), timed_out (waited too long). The last two were answered busy.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 10,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (outcome) (increase(nexora_model_admissions_total[$__rate_interval]))",
+          "legendFormat": "{{outcome}}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "type": "row",
+      "id": 17,
+      "title": "Calls and latency",
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 24,
+        "h": 1
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "id": 18,
       "title": "Calls by role and outcome",
       "description": "",
       "datasource": {
@@ -524,7 +1051,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 6,
+        "y": 19,
         "w": 12,
         "h": 8
       },
@@ -571,7 +1098,7 @@
     },
     {
       "type": "timeseries",
-      "id": 10,
+      "id": 19,
       "title": "Call time by role (p95)",
       "description": "",
       "datasource": {
@@ -580,7 +1107,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 6,
+        "y": 19,
         "w": 12,
         "h": 8
       },
@@ -627,7 +1154,7 @@
     },
     {
       "type": "timeseries",
-      "id": 11,
+      "id": 20,
       "title": "Time to first token",
       "description": "How long a user waits before the answer starts to appear.",
       "datasource": {
@@ -636,7 +1163,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 14,
+        "y": 27,
         "w": 12,
         "h": 8
       },
@@ -692,7 +1219,7 @@
     },
     {
       "type": "timeseries",
-      "id": 12,
+      "id": 21,
       "title": "Errors by provider",
       "description": "",
       "datasource": {
@@ -701,7 +1228,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 14,
+        "y": 27,
         "w": 12,
         "h": 8
       },
@@ -749,11 +1276,11 @@
     },
     {
       "type": "row",
-      "id": 13,
+      "id": 22,
       "title": "Tokens",
       "gridPos": {
         "x": 0,
-        "y": 22,
+        "y": 35,
         "w": 24,
         "h": 1
       },
@@ -762,7 +1289,7 @@
     },
     {
       "type": "timeseries",
-      "id": 14,
+      "id": 23,
       "title": "Tokens / s by role",
       "description": "",
       "datasource": {
@@ -771,7 +1298,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 23,
+        "y": 36,
         "w": 12,
         "h": 8
       },
@@ -818,7 +1345,7 @@
     },
     {
       "type": "timeseries",
-      "id": 15,
+      "id": 24,
       "title": "Tokens per call (average)",
       "description": "Input growing towards the context window (AGENT_NUM_CTX) means prompts are being cut.",
       "datasource": {
@@ -827,7 +1354,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 23,
+        "y": 36,
         "w": 12,
         "h": 8
       },
@@ -883,11 +1410,11 @@
     },
     {
       "type": "row",
-      "id": 16,
+      "id": 25,
       "title": "Documents and answers",
       "gridPos": {
         "x": 0,
-        "y": 31,
+        "y": 44,
         "w": 24,
         "h": 1
       },
@@ -896,7 +1423,7 @@
     },
     {
       "type": "timeseries",
-      "id": 17,
+      "id": 26,
       "title": "Document search time",
       "description": "",
       "datasource": {
@@ -905,7 +1432,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 32,
+        "y": 45,
         "w": 8,
         "h": 8
       },
@@ -961,7 +1488,7 @@
     },
     {
       "type": "timeseries",
-      "id": 18,
+      "id": 27,
       "title": "Chat answer time by strategy (p95)",
       "description": "",
       "datasource": {
@@ -970,7 +1497,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 32,
+        "y": 45,
         "w": 8,
         "h": 8
       },
@@ -1017,7 +1544,7 @@
     },
     {
       "type": "timeseries",
-      "id": 19,
+      "id": 28,
       "title": "Agent failures",
       "description": "",
       "datasource": {
@@ -1026,7 +1553,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 32,
+        "y": 45,
         "w": 8,
         "h": 8
       },
@@ -1073,11 +1600,11 @@
     },
     {
       "type": "row",
-      "id": 20,
+      "id": 29,
       "title": "Answer quality and versions",
       "gridPos": {
         "x": 0,
-        "y": 40,
+        "y": 53,
         "w": 24,
         "h": 1
       },
@@ -1086,7 +1613,7 @@
     },
     {
       "type": "stat",
-      "id": 21,
+      "id": 30,
       "title": "Thumbs down (24h)",
       "description": "Share of today's answer ratings that were not helpful. Each one is a candidate eval case (python -m app.cli.llmops export-feedback).",
       "datasource": {
@@ -1095,7 +1622,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 41,
+        "y": 54,
         "w": 6,
         "h": 4
       },
@@ -1152,7 +1679,7 @@
     },
     {
       "type": "stat",
-      "id": 22,
+      "id": 31,
       "title": "Ratings (24h)",
       "description": "",
       "datasource": {
@@ -1161,7 +1688,7 @@
       },
       "gridPos": {
         "x": 6,
-        "y": 41,
+        "y": 54,
         "w": 6,
         "h": 4
       },
@@ -1211,7 +1738,7 @@
     },
     {
       "type": "stat",
-      "id": 23,
+      "id": 32,
       "title": "Ungrounded (1h)",
       "description": "Share of checked answers with a figure or citation the data or documents do not back.",
       "datasource": {
@@ -1220,7 +1747,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 41,
+        "y": 54,
         "w": 6,
         "h": 4
       },
@@ -1277,7 +1804,7 @@
     },
     {
       "type": "stat",
-      "id": 24,
+      "id": 33,
       "title": "Answers checked (1h)",
       "description": "",
       "datasource": {
@@ -1286,7 +1813,7 @@
       },
       "gridPos": {
         "x": 18,
-        "y": 41,
+        "y": 54,
         "w": 6,
         "h": 4
       },
@@ -1336,7 +1863,7 @@
     },
     {
       "type": "timeseries",
-      "id": 25,
+      "id": 34,
       "title": "Ratings",
       "description": "",
       "datasource": {
@@ -1345,7 +1872,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 45,
+        "y": 58,
         "w": 8,
         "h": 8
       },
@@ -1392,7 +1919,7 @@
     },
     {
       "type": "timeseries",
-      "id": 26,
+      "id": 35,
       "title": "Grounding check",
       "description": "",
       "datasource": {
@@ -1401,7 +1928,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 45,
+        "y": 58,
         "w": 8,
         "h": 8
       },
@@ -1448,7 +1975,7 @@
     },
     {
       "type": "table",
-      "id": 27,
+      "id": 36,
       "title": "Running versions",
       "description": "The prompt set hash and each role's model@digest. Every answer and trace records the same values; a change here explains a change in quality.",
       "datasource": {
@@ -1457,7 +1984,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 45,
+        "y": 58,
         "w": 8,
         "h": 8
       },
@@ -1501,11 +2028,11 @@
     },
     {
       "type": "row",
-      "id": 28,
+      "id": 37,
       "title": "Guardrails and agent behaviour",
       "gridPos": {
         "x": 0,
-        "y": 53,
+        "y": 66,
         "w": 24,
         "h": 1
       },
@@ -1514,7 +2041,7 @@
     },
     {
       "type": "stat",
-      "id": 29,
+      "id": 38,
       "title": "Clarifying questions (1h)",
       "description": "Share of chat turns the Supervisor answered with a question instead of an answer.",
       "datasource": {
@@ -1523,7 +2050,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 54,
+        "y": 67,
         "w": 6,
         "h": 4
       },
@@ -1580,7 +2107,7 @@
     },
     {
       "type": "stat",
-      "id": 30,
+      "id": 39,
       "title": "Tool loops stopped (1h)",
       "description": "Agent tool loops cut off by the safety limits: too many calls, or a tool that keeps failing.",
       "datasource": {
@@ -1589,7 +2116,7 @@
       },
       "gridPos": {
         "x": 6,
-        "y": 54,
+        "y": 67,
         "w": 6,
         "h": 4
       },
@@ -1647,7 +2174,7 @@
     },
     {
       "type": "stat",
-      "id": 31,
+      "id": 40,
       "title": "Prompt injection flagged (24h)",
       "description": "",
       "datasource": {
@@ -1656,7 +2183,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 54,
+        "y": 67,
         "w": 6,
         "h": 4
       },
@@ -1714,7 +2241,7 @@
     },
     {
       "type": "stat",
-      "id": 32,
+      "id": 41,
       "title": "Answers masked (24h)",
       "description": "Answers with personal data the user may not see removed.",
       "datasource": {
@@ -1723,7 +2250,7 @@
       },
       "gridPos": {
         "x": 18,
-        "y": 54,
+        "y": 67,
         "w": 6,
         "h": 4
       },
@@ -1773,7 +2300,7 @@
     },
     {
       "type": "timeseries",
-      "id": 33,
+      "id": 42,
       "title": "Guardrails",
       "description": "prompt_injection: flagged question. answer_masked / tool_result_masked: personal data removed. contact_confirmation: answer paused to confirm showing contacts. domain_denied: part of a question needed data the user may not read.",
       "datasource": {
@@ -1782,7 +2309,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 58,
+        "y": 71,
         "w": 12,
         "h": 8
       },
@@ -1829,7 +2356,7 @@
     },
     {
       "type": "timeseries",
-      "id": 34,
+      "id": 43,
       "title": "Tool loops stopped by agent",
       "description": "",
       "datasource": {
@@ -1838,7 +2365,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 58,
+        "y": 71,
         "w": 12,
         "h": 8
       },
@@ -1885,11 +2412,11 @@
     },
     {
       "type": "row",
-      "id": 35,
+      "id": 44,
       "title": "Document index",
       "gridPos": {
         "x": 0,
-        "y": 66,
+        "y": 79,
         "w": 24,
         "h": 1
       },
@@ -1898,7 +2425,7 @@
     },
     {
       "type": "stat",
-      "id": 36,
+      "id": 45,
       "title": "Last reindex",
       "description": "Whether the latest reindex indexed every document.",
       "datasource": {
@@ -1907,7 +2434,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 67,
+        "y": 80,
         "w": 6,
         "h": 4
       },
@@ -1973,7 +2500,7 @@
     },
     {
       "type": "stat",
-      "id": 37,
+      "id": 46,
       "title": "Since last reindex",
       "description": "",
       "datasource": {
@@ -1982,7 +2509,7 @@
       },
       "gridPos": {
         "x": 6,
-        "y": 67,
+        "y": 80,
         "w": 6,
         "h": 4
       },
@@ -2032,7 +2559,7 @@
     },
     {
       "type": "stat",
-      "id": 38,
+      "id": 47,
       "title": "Retrieval recall after reindex",
       "description": "The retrieval eval run right after the latest reindex, over the questions whose documents are indexed.",
       "datasource": {
@@ -2041,7 +2568,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 67,
+        "y": 80,
         "w": 6,
         "h": 4
       },
@@ -2098,7 +2625,7 @@
     },
     {
       "type": "stat",
-      "id": 39,
+      "id": 48,
       "title": "Chunks on an old embedding model",
       "description": "Search can't match these: reindex (the indexer re-embeds them automatically).",
       "datasource": {
@@ -2107,7 +2634,7 @@
       },
       "gridPos": {
         "x": 18,
-        "y": 67,
+        "y": 80,
         "w": 6,
         "h": 4
       },
@@ -2161,7 +2688,7 @@
     },
     {
       "type": "table",
-      "id": 40,
+      "id": 49,
       "title": "Latest reindex: documents",
       "description": "",
       "datasource": {
@@ -2170,7 +2697,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 71,
+        "y": 84,
         "w": 12,
         "h": 8
       },
@@ -2217,7 +2744,7 @@
     },
     {
       "type": "table",
-      "id": 41,
+      "id": 50,
       "title": "Chunks by embedding model",
       "description": "",
       "datasource": {
@@ -2226,7 +2753,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 71,
+        "y": 84,
         "w": 12,
         "h": 8
       },

@@ -124,7 +124,14 @@ def stat(L, title, expr, unit="short", w=4, h=4, desc="", thresholds=None, decim
     }
 
 
-def table(L, title, expr, w=12, h=8, desc="", mappings=None, organize=None):
+def table(L, title, expr, w=12, h=8, desc="", mappings=None, organize=None, overrides=None):
+    """One instant query, or several (a list of expressions) merged into
+    one row per label set."""
+
+    exprs = expr if isinstance(expr, list) else [expr]
+    transformations = [{"id": "organize", "options": organize or {}}]
+    if len(exprs) > 1:
+        transformations.insert(0, {"id": "merge", "options": {}})
     return {
         "type": "table",
         "id": L.id(),
@@ -132,10 +139,10 @@ def table(L, title, expr, w=12, h=8, desc="", mappings=None, organize=None):
         "description": desc,
         "datasource": PROM,
         "gridPos": L.place(w, h),
-        "targets": [target(expr, instant=True)],
-        "fieldConfig": {"defaults": {"mappings": mappings or []}, "overrides": []},
+        "targets": [target(e, instant=True, ref=chr(ord("A") + i)) for i, e in enumerate(exprs)],
+        "fieldConfig": {"defaults": {"mappings": mappings or []}, "overrides": overrides or []},
         "options": {"showHeader": True, "cellHeight": "sm"},
-        "transformations": [{"id": "organize", "options": organize or {}}],
+        "transformations": transformations,
     }
 
 
@@ -290,6 +297,28 @@ p += [
     stat(L, "Tokens out/s", f'sum(rate(nexora_llm_tokens_total{{{sel}, kind="output"}}[5m]))', decimals=1),
     stat(L, "Search p95", "nexora:rag_retrieval_duration_seconds:p95_10m", "s", thresholds=[(2, "orange"), (5, "red")]),
 ]
+p.append(row(L, "Capacity"))
+p += [
+    stat(L, "Running", "max(nexora_model_turns_running)", w=4, decimals=0,
+         desc="Chat turns and document questions running the models now."),
+    stat(L, "Limit", "max(nexora_model_turns_limit)", w=4, decimals=0,
+         desc="MODEL_MAX_CONCURRENT_TURNS: how many may run at once. 0: no limit."),
+    stat(L, "Waiting", "max(nexora_model_turns_queued)", w=4, decimals=0,
+         thresholds=[(1, "orange"), (8, "red")], desc="Questions waiting for a free model slot."),
+    stat(L, "Wait p95", "nexora:model_queue_wait_seconds:p95_10m", "s", w=4,
+         thresholds=[(5, "orange"), (15, "red")]),
+    stat(L, "Turned away (1h)", 'sum(increase(nexora_model_admissions_total{outcome=~"rejected|timed_out"}[1h])) or vector(0)', w=4, decimals=0,
+         thresholds=[(1, "orange"), (20, "red")], desc='Questions answered "NEXORA is busy" (503) with a time to ask again.'),
+    stat(L, "Busy share (15m)", "nexora:model_busy:ratio_rate15m", "percentunit", w=4,
+         thresholds=[(0.01, "orange"), (0.05, "red")]),
+    timeseries(L, "Running, waiting and limit", targets(
+        ("max(nexora_model_turns_running)", "running"),
+        ("max(nexora_model_turns_queued)", "waiting"),
+        ("max(nexora_model_turns_limit)", "limit")), w=12,
+        desc="Running stays at or below the limit; the rest wait, up to MODEL_QUEUE_MAX."),
+    timeseries(L, "Admissions", targets(("sum by (outcome) (increase(nexora_model_admissions_total[$__rate_interval]))", "{{outcome}}")), stack=True, w=12,
+               desc="admitted at once, queued (after waiting), rejected (queue full), timed_out (waited too long). The last two were answered busy."),
+]
 p.append(row(L, "Calls and latency"))
 p += [
     timeseries(L, "Calls by role and outcome", targets((f"sum by (role, outcome) (increase(nexora_llm_requests_total{{{sel}}}[$__rate_interval]))", "{{role}} {{outcome}}")), stack=True),
@@ -420,7 +449,66 @@ infra = dashboard(
     "Containers, GPU, PostgreSQL, Redis, nginx, and errors from every service's logs.",
     p, ["infrastructure"])
 
-for name, board in {"nexora-overview": overview, "nexora-models": models, "nexora-infrastructure": infra}.items():
+# --------------------------------------------------------------------------
+# Load test (loadtest/README.md): k6 runs, each tagged with a testid, next
+# to what the API and the GPU did meanwhile.
+L = Layout()
+run = 'testid=~"$testid"'
+turn_ms = f"k6_chat_turn_seconds_milliseconds{{{run}}}"
+p = [row(L, "Capacity: one row per run")]
+p.append(table(L, "Users at once and answer time", [
+    # k6 counts from the start of each run, so a run's last value is
+    # its total (exact, unlike increase()).
+    f"max by (testid) (max_over_time(k6_vus{{{run}}}[$__range]))",
+    f"histogram_quantile(0.5, sum by (testid) (last_over_time({turn_ms}[$__range]))) / 1000",
+    f"histogram_quantile(0.95, sum by (testid) (last_over_time({turn_ms}[$__range]))) / 1000",
+    f"sum by (testid) (histogram_count(last_over_time({turn_ms}[$__range])))",
+    f"sum by (testid) (last_over_time(k6_chat_busy_total{{{run}}}[$__range]))",
+    f"sum by (testid) (last_over_time(k6_chat_failed_total{{{run}}}[$__range]))",
+], w=24, h=11,
+    organize={"excludeByName": {"Time": True},
+              "renameByName": {"Value #A": "users at once", "Value #B": "p50 (s)", "Value #C": "p95 (s)",
+                               "Value #D": "answered", "Value #E": "busy (503)", "Value #F": "failed"}},
+    overrides=[{"matcher": {"id": "byRegexp", "options": "p(50|95).*"},
+                "properties": [{"id": "unit", "value": "s"}, {"id": "decimals", "value": 1}]},
+               {"matcher": {"id": "byRegexp", "options": "users|answered|busy|failed"},
+                "properties": [{"id": "decimals", "value": 0}]}],
+    desc="Each k6 run (testid) in the time range: the most virtual users at once, and how long a whole answer took them, from question to complete answer, queue wait included. Run one load level per testid: this is the capacity figure, N users at once, X seconds at the 95th percentile."))
+p.append(row(L, "During the run"))
+p += [
+    timeseries(L, "Virtual users", targets((f"sum by (testid) (k6_vus{{{run}}})", "{{testid}}")), w=8),
+    timeseries(L, "Answer time", targets(
+        (f"histogram_quantile(0.5, sum by (testid) (rate({turn_ms}[$__rate_interval]))) / 1000", "p50 {{testid}}"),
+        (f"histogram_quantile(0.95, sum by (testid) (rate({turn_ms}[$__rate_interval]))) / 1000", "p95 {{testid}}")), "s", w=8),
+    timeseries(L, "Answers and refusals / min", targets(
+        (f"sum by (testid) (histogram_count(rate({turn_ms}[$__rate_interval]))) * 60", "answered {{testid}}"),
+        (f"sum by (testid) (rate(k6_chat_busy_total{{{run}}}[$__rate_interval])) * 60", "busy {{testid}}"),
+        (f"sum by (testid) (rate(k6_chat_failed_total{{{run}}}[$__rate_interval])) * 60", "failed {{testid}}")), w=8),
+]
+p.append(row(L, "What the server did"))
+p += [
+    timeseries(L, "Model slots", targets(
+        ("max(nexora_model_turns_running)", "running"),
+        ("max(nexora_model_turns_queued)", "waiting"),
+        ("max(nexora_model_turns_limit)", "limit")), w=8),
+    timeseries(L, "Wait for a slot (p95)", targets(
+        ("histogram_quantile(0.95, sum by (le) (rate(nexora_model_queue_wait_seconds_bucket[$__rate_interval])))", "p95")), "s", w=8),
+    timeseries(L, "Model call time by role (p95)", targets(
+        ("histogram_quantile(0.95, sum by (le, role) (rate(nexora_llm_request_duration_seconds_bucket[$__rate_interval])))", "{{role}}")), "s", w=8),
+    timeseries(L, "GPU use", targets(("nvidia_smi_utilization_gpu_ratio", "GPU")), "percentunit", w=8, maximum=1,
+               desc="With --profile gpu. Near 100% with answers slowing down: the GPU is the limit."),
+    timeseries(L, "GPU memory", targets(("nvidia_smi_memory_used_bytes", "used"), ("nvidia_smi_memory_total_bytes", "total")), "bytes", w=8),
+    timeseries(L, "API CPU", targets(('sum(rate(container_cpu_usage_seconds_total{container_label_com_docker_compose_service="api"}[$__rate_interval]))', "api")), "percentunit", w=8, minimum=None,
+               desc="1.0 = one full CPU core. Document questions rank passages on the CPU."),
+]
+loadtest = dashboard(
+    "nexora-loadtest", "NEXORA · Load test",
+    "k6 load test runs (loadtest/README.md): users at once against answer time, and what the API, the model slots and the GPU did meanwhile.",
+    p, ["loadtest"],
+    [variable("testid", "Run", "label_values(k6_vus, testid)")])
+loadtest["time"] = {"from": "now-6h", "to": "now"}
+
+for name, board in {"nexora-overview": overview, "nexora-models": models, "nexora-infrastructure": infra, "nexora-loadtest": loadtest}.items():
     with (OUT / f"{name}.json").open("w", encoding="utf-8", newline="\n") as file:
         file.write(json.dumps(board, indent=2, ensure_ascii=False) + "\n")
     print(name, len(board["panels"]), "panels")

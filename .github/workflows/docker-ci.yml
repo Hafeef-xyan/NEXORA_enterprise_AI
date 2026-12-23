@@ -13,6 +13,7 @@ on:
       - compose.yaml
       - monitoring/compose.yaml
       - llmops/compose.yaml
+      - loadtest/**
       - .github/workflows/docker-ci.yml
   push:
     branches: [main]
@@ -33,7 +34,9 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Compose file is valid
-        run: docker compose config --quiet
+        run: |
+          docker compose config --quiet
+          docker compose --profile loadtest --profile k6 config --quiet
 
       - uses: docker/setup-buildx-action@v3
 
@@ -70,10 +73,30 @@ jobs:
             echo "::error::An .env file is in the backend image"; exit 1
           fi
 
+      - name: Load test runs
+        run: |
+          # The fake model answers in the backend image, as in the stack.
+          docker run -d --name fake-ollama -p 11434:11434 -v "$PWD/loadtest:/loadtest:ro" \
+            -e FAKE_FIRST_TOKEN_SECONDS=0 nexora-backend:ci \
+            uvicorn --app-dir /loadtest fake_ollama:app --host 0.0.0.0 --port 11434
+          for attempt in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:11434/api/tags -o /dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:11434/api/chat \
+            -d '{"model": "qwen3:8b", "stream": false, "messages": [{"role": "user", "content": "hi"}]}' \
+            | grep -q '"done": *true'
+          # The k6 script parses, with the k6 image the stack runs.
+          image=$(grep -oE 'grafana/k6:[^ ]+' loadtest/compose.yaml)
+          docker run --rm -v "$PWD/loadtest:/scripts:ro" "$image" inspect /scripts/chat.js > /dev/null
+          echo "load test OK"
+
       - name: Web image serves the app
         run: |
-          # nginx resolves its upstream at start: point "api" anywhere.
-          docker run -d --name web --add-host api:127.0.0.1 -p 8080:8080 nexora-web:ci
+          # On a network of its own, as in the stack (Docker's DNS). nginx
+          # finds the API per request, so it starts without one.
+          docker network create webci
+          docker run -d --name web --network webci -p 8080:8080 nexora-web:ci
           for attempt in $(seq 1 20); do
             if curl -fsS http://127.0.0.1:8080/ -o index.html; then break; fi
             sleep 1
@@ -81,6 +104,8 @@ jobs:
           grep -q '<div id="root">' index.html
           # Client routes fall back to the app, not a 404.
           curl -fsS http://127.0.0.1:8080/admin/audit -o /dev/null
+          # No API yet: a 502 from nginx, not a dead container.
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/v1/health)" = 502
           # The API's metrics are never served to the outside.
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/metrics)" = 404
           # Connection counts for the metrics exporter, inside the network.

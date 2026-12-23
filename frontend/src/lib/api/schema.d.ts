@@ -250,6 +250,9 @@ export interface paths {
         /**
          * Chat
          * @description Ask a question and wait for the complete answer.
+         *
+         *     503 with code "busy" and Retry-After: too many questions are being
+         *     answered right now (see app/llm/capacity.py).
          */
         post: operations["chat_api_v1_chat_post"];
         delete?: never;
@@ -270,6 +273,9 @@ export interface paths {
         /**
          * Chat Stream
          * @description Ask a question and receive progress as Server-Sent Events.
+         *
+         *     Refused with 503 "busy" and Retry-After, before the stream opens,
+         *     when too many questions are being answered right now.
          *
          *     Events: conversation, plan, token, token_reset, agent, answer, error.
          *     token events carry the answer as it is written; answer carries the

@@ -1143,3 +1143,38 @@ def test_answers_keep_their_trace_and_versions_and_ratings_score_the_trace(clien
     assert case["versions"] == row.versions
     assert case["agents"] == ["finance"]
     assert case["expected"] is None
+
+
+# --- Model capacity shared by all users -----------------------------------------
+
+
+@pytest.fixture
+def full_capacity(monkeypatch):
+    """Every model slot taken and no room to wait."""
+
+    import asyncio
+
+    from app.api.routes import chat as chat_routes
+    from app.llm import capacity
+
+    full = capacity.ModelCapacity(max_running=1, max_queued=0, max_wait_seconds=1)
+    asyncio.run(full.acquire())
+    monkeypatch.setattr(capacity, "model_capacity", full)
+    monkeypatch.setattr(chat_routes, "model_capacity", full)
+    return full
+
+
+@pytest.mark.parametrize("path", ["/api/v1/chat", "/api/v1/chat/stream"])
+def test_a_busy_model_answers_503_with_retry_after(client, full_capacity, path):
+    sign_in(client, "admin")
+    response = client.post(path, json={"message": "Show invoice totals for March"})
+
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "busy"
+    assert int(response.headers["retry-after"]) >= 5
+
+    # The refused request gave back the user's own slot: once the model
+    # is free, the same user is answered.
+    full_capacity.release()
+    assert ask(client, "Show invoice totals for March").status_code == 200
+    assert full_capacity.running == 0

@@ -10,6 +10,7 @@ on:
     paths:
       - monitoring/**
       - llmops/**
+      - loadtest/**
       - compose.yaml
       - .github/workflows/monitoring-ci.yml
   push:
@@ -44,7 +45,7 @@ jobs:
           done
 
       - name: Compose file is valid with every profile
-        run: docker compose --profile monitoring --profile gpu --profile llmops config --quiet
+        run: docker compose --profile monitoring --profile gpu --profile llmops --profile loadtest --profile k6 config --quiet
 
       - name: Prometheus config and rules
         run: |

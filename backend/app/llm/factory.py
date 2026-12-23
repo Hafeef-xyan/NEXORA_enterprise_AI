@@ -65,6 +65,24 @@ def _build_gemini(model_name: str, role: str):
     )
 
 
+def num_ctx_for(role: str, model_name: str) -> int:
+    """The context window to ask Ollama for.
+
+    Ollama keeps one copy of a model per context size: asking for the
+    same model with another num_ctx unloads it and loads it again, which
+    takes seconds and waits for every call in progress. So a document
+    question on a model the agents also use gets the agents' (larger)
+    window, and the model stays loaded.
+    """
+
+    if role != "rag":
+        return settings.AGENT_NUM_CTX
+    agent_models = {
+        primary for name, (primary, _) in _ROLE_SETTINGS.items() if name not in {"rag", "judge"}
+    }
+    return settings.AGENT_NUM_CTX if model_name in agent_models else settings.RAG_NUM_CTX
+
+
 def _build_ollama(model_name: str, num_ctx: int, role: str):
     return ChatOllama(
         model=model_name,
@@ -76,6 +94,7 @@ def _build_ollama(model_name: str, num_ctx: int, role: str):
         num_ctx=num_ctx,
         # False disables thinking mode on reasoning models (e.g. qwen3).
         reasoning=settings.OLLAMA_REASONING,
+        keep_alive=settings.OLLAMA_KEEP_ALIVE,
         client_kwargs={"timeout": settings.LLM_TIMEOUT_SECONDS},
     )
 
@@ -119,7 +138,7 @@ def get_llm(
         raise ValueError(f"Unknown LLM role {role!r}. Available roles: {available_roles}") from exc
 
     tool_list = list(tools) if tools else None
-    num_ctx = settings.RAG_NUM_CTX if role == "rag" else settings.AGENT_NUM_CTX
+    num_ctx = num_ctx_for(role, primary_model)
 
     def configure_model(model: Any) -> Any:
         """Configure one model before adding it to the fallback chain."""

@@ -117,14 +117,18 @@ docker compose --profile monitoring --profile gpu up -d --wait   # + NVIDIA GPU 
 | http://localhost:9090 | Prometheus: metrics, targets, alert rules.                                                                 |
 | http://localhost:9093 | Alertmanager. Alerts are emailed to Mailpit (http://localhost:8025).                                       |
 
-Grafana's NEXORA folder has three dashboards:
+Grafana's NEXORA folder has four dashboards:
 
 - **Service overview**: traffic, errors, chat turns, agents, tools and
   sign-ins.
-- **Models (LLMOps)**: model latency per agent role, time to first token,
-  tokens, errors and cloud fallback.
+- **Models (LLMOps)**: model capacity (running, waiting, turned away),
+  model latency per agent role, time to first token, tokens, errors and
+  cloud fallback.
 - **Infrastructure**: containers, GPU, PostgreSQL, Redis, nginx, and every
   service's logs.
+- **Load test**: k6 runs, users at once against answer time, with what
+  the model slots and the GPU did meanwhile
+  ([loadtest/README.md](loadtest/README.md)).
 
 The API's own metrics are at `/metrics` inside the stack's network. The
 web container never forwards that path. Each alert has a section in
@@ -190,6 +194,20 @@ storage.
 Change every `LANGFUSE_*` secret in `.env` before anyone else can reach
 the stack. In production, the API refuses to start with the local
 Langfuse keys.
+
+### Model capacity
+
+All users share the GPU. At most `MODEL_MAX_CONCURRENT_TURNS` chat
+turns and document questions use the models at once; the rest wait, in
+order, up to `MODEL_QUEUE_MAX` of them for at most
+`MODEL_QUEUE_MAX_WAIT_SECONDS`. Past that, the API answers 503 with
+`Retry-After`, and the app shows "NEXORA is busy" with a countdown,
+keeping the question. Each user also has their own limits
+(`CHAT_MAX_CONCURRENT_PER_USER`, `CHAT_RATE_LIMIT_PER_MINUTE`, 429).
+
+How many to allow depends on the GPU and the models. Measure it with the
+k6 load test in [loadtest/README.md](loadtest/README.md), which also
+covers `OLLAMA_NUM_PARALLEL` and `OLLAMA_KEEP_ALIVE` on the Ollama host.
 
 ## Company documents
 

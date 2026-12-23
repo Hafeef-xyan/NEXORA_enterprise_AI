@@ -14,6 +14,7 @@ from app.auth.context import UserContext
 from app.auth.rbac import KNOWLEDGE_READ
 from app.core.config import settings
 from app.guardrails.output import mask_sensitive
+from app.llm.capacity import model_slot
 from app.rag.access import readable_folders
 from app.services import audit_service
 from app.services.rag_service import RAGService
@@ -63,6 +64,8 @@ async def query_rag(
     request: RAGQueryRequest,
     user: UserContext = Depends(require_knowledge_read),
     _limited: UserContext = Depends(chat_rate_limit),
+    # Shares the model slots with chat: 503 busy when none is free.
+    _slot: None = Depends(model_slot),
     service: RAGService = Depends(get_rag_service),
 ):
     """Search company documents directly (without the supervisor).

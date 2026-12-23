@@ -27,8 +27,16 @@ const STATUS_CODES = {
   504: "timeout",
 } as const;
 
+// Codes the backend sends in the body, more specific than the status's.
+const BODY_CODES = [
+  // 503: every model slot is taken (backend/app/llm/capacity.py); not
+  // an outage. Retry-After says when to ask again.
+  "busy",
+] as const;
+
 export type ApiErrorCode =
   | (typeof STATUS_CODES)[keyof typeof STATUS_CODES]
+  | (typeof BODY_CODES)[number]
   // Client-side: the request never got an HTTP response.
   | "network_error"
   // An HTTP status the backend does not document.
@@ -51,6 +59,7 @@ const FALLBACK_MESSAGES: Partial<Record<ApiErrorCode, string>> = {
   rate_limited: "Too many requests. Please wait a moment and try again.",
   bad_gateway: "NEXORA is temporarily unavailable. Please try again shortly.",
   service_unavailable: "NEXORA is temporarily unavailable. Please try again shortly.",
+  busy: "NEXORA is answering as many questions as it can right now. Please try again shortly.",
   timeout: "This took too long. Please try again.",
 };
 
@@ -119,7 +128,12 @@ function codeForStatus(status: number): ApiErrorCode {
 }
 
 function isKnownCode(code: string): code is ApiErrorCode {
-  return (Object.values(STATUS_CODES) as string[]).includes(code);
+  return ([...Object.values(STATUS_CODES), ...BODY_CODES] as string[]).includes(code);
+}
+
+/** Refusals that clear by themselves: wait Retry-After, then ask again. */
+export function isWaitError(error: ApiError): boolean {
+  return error.code === "rate_limited" || error.code === "busy";
 }
 
 /** Seconds to wait from a Retry-After header: delta-seconds or an

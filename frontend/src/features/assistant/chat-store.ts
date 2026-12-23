@@ -1,4 +1,4 @@
-import { isAbortError, toApiError, type ApiError } from "@/lib/api/errors";
+import { isAbortError, isWaitError, toApiError, type ApiError } from "@/lib/api/errors";
 import { clearWait, waitFor } from "@/lib/ask-wait";
 
 import { chatStream } from "./stream";
@@ -156,7 +156,7 @@ export class ChatStore {
   private reject(id: string, error: ApiError, onRejected: (error: ApiError) => void): void {
     this.controllers.delete(id);
     this.turns = this.turns.filter((turn) => turn.id !== id);
-    if (error.code === "rate_limited" && error.retryAfterSeconds) {
+    if (isWaitError(error) && error.retryAfterSeconds) {
       waitFor(error.retryAfterSeconds);
     }
     this.notify();

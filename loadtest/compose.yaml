@@ -1,0 +1,60 @@
+# Load testing (loadtest/README.md).
+#
+#   fake-ollama  a stand-in for Ollama (fake_ollama.py), so the app can
+#                be load tested without a GPU. Started with
+#                `--profile loadtest`; the API uses it only when started
+#                with OLLAMA_BASE_URL=http://fake-ollama:11434.
+#   k6           runs chat.js once: `docker compose --profile k6 run
+#                --rm k6`. Its metrics go to Prometheus (OpenTelemetry),
+#                for the "NEXORA · Load test" dashboard, so the stack
+#                needs --profile monitoring.
+
+services:
+  fake-ollama:
+    image: nexora-backend:local
+    profiles: [loadtest]
+    command:
+      ["uvicorn", "--app-dir", "/loadtest", "fake_ollama:app", "--host", "0.0.0.0", "--port", "11434", "--log-level", "warning"]
+    environment:
+      # How the fake GPU behaves; see fake_ollama.py.
+      FAKE_PARALLEL: ${FAKE_PARALLEL:-4}
+      FAKE_FIRST_TOKEN_SECONDS: ${FAKE_FIRST_TOKEN_SECONDS:-0.4}
+      FAKE_TOKENS_PER_SECOND: ${FAKE_TOKENS_PER_SECOND:-40}
+      FAKE_ANSWER_TOKENS: ${FAKE_ANSWER_TOKENS:-60}
+      # Every model the API's roles ask for (backend/.env.example).
+      FAKE_MODELS: ${FAKE_MODELS:-qwen3:8b}
+    volumes:
+      - ./fake_ollama.py:/loadtest/fake_ollama.py:ro
+    healthcheck:
+      test:
+        ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:11434/api/version', timeout=3)"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+    restart: unless-stopped
+
+  k6:
+    image: grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276
+    # Its own profile, so `up` never starts a load test by accident.
+    profiles: [k6]
+    command: ["run", "--no-usage-report", "-o", "opentelemetry", "/scripts/chat.js"]
+    environment:
+      BASE_URL: ${LOADTEST_BASE_URL:-http://web:8080}
+      K6_USERNAME: ${LOADTEST_USERNAME:-}
+      K6_PASSWORD: ${LOADTEST_PASSWORD:-}
+      STAGES: ${LOADTEST_STAGES:-1:1m,2:1m,4:1m}
+      THINK_SECONDS: ${LOADTEST_THINK_SECONDS:-3}
+      TESTID: ${LOADTEST_ID:-manual}
+      # Metrics to Prometheus's OpenTelemetry receiver.
+      K6_OTEL_EXPORTER_PROTOCOL: http/protobuf
+      K6_OTEL_HTTP_EXPORTER_ENDPOINT: prometheus:9090
+      K6_OTEL_HTTP_EXPORTER_URL_PATH: /api/v1/otlp/v1/metrics
+      K6_OTEL_HTTP_EXPORTER_INSECURE: "true"
+      K6_OTEL_METRIC_PREFIX: k6_
+      K6_OTEL_FLUSH_INTERVAL: 5s
+      K6_OTEL_SERVICE_NAME: k6
+      # Exponential histograms (Prometheus native histograms): the default
+      # buckets stop at 10 s, and a chat turn on a real model takes longer.
+      OTEL_EXPORTER_OTLP_METRICS_DEFAULT_HISTOGRAM_AGGREGATION: base2_exponential_bucket_histogram
+    volumes:
+      - ./chat.js:/scripts/chat.js:ro
