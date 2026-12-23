@@ -12,7 +12,7 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from app.cli import maintenance as cli
 from app.core.config import settings
@@ -157,6 +157,52 @@ def test_cleanup_keeps_the_newest_index_run(retention_days, rows):
         assert (
             db.scalar(select(DocumentIndexRun.id).order_by(DocumentIndexRun.id.desc())) is not None
         )
+
+
+@pytest.mark.db
+def test_no_transaction_is_open_when_the_checkpoint_store_connects(
+    retention_days, rows, monkeypatch
+):
+    # Found on a fresh database: an open read transaction made the
+    # checkpoint tables' CREATE INDEX CONCURRENTLY wait on this process.
+    open_transactions: list[int] = []
+
+    def deleter():
+        with SessionLocal() as db:
+            open_transactions.append(
+                int(
+                    db.scalar(
+                        text(
+                            "SELECT count(*) FROM pg_stat_activity "
+                            "WHERE pid <> pg_backend_pid() AND datname = current_database() "
+                            "AND application_name = current_setting('application_name') "
+                            "AND state LIKE 'idle in transaction%'"
+                        )
+                    )
+                    or 0
+                )
+            )
+        return (lambda _id: None), (lambda: None)
+
+    monkeypatch.setattr(retention, "_checkpoint_deleter", deleter)
+    retention.run_cleanup(now=NOW)
+
+    assert open_transactions == [0]
+
+
+def test_cleanup_never_migrates_the_checkpoint_tables(monkeypatch):
+    from app.orchestration import checkpointer
+
+    calls: list[bool] = []
+
+    def fake_create(setup: bool = True):
+        calls.append(setup)
+        return SimpleNamespace(delete_thread=lambda _id: None), SimpleNamespace(close=lambda: None)
+
+    monkeypatch.setattr(checkpointer, "create_checkpointer", fake_create)
+    retention._checkpoint_deleter()
+
+    assert calls == [False]
 
 
 @pytest.mark.db

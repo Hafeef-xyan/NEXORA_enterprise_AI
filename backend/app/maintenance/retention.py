@@ -66,6 +66,9 @@ def _delete_batched(db: Session, model: Any, condition: Any, dry_run: bool) -> i
     while True:
         ids = list(db.scalars(select(key).where(condition).limit(BATCH)))
         if not ids:
+            # End the read transaction: an open one would hold up DDL
+            # (CREATE INDEX CONCURRENTLY waits for every transaction).
+            db.rollback()
             return total
         db.execute(delete(model).where(key.in_(ids)))
         db.commit()
@@ -141,6 +144,7 @@ def delete_conversations(
     while True:
         ids = list(db.scalars(query.limit(BATCH)))
         if not ids:
+            db.rollback()
             return total
         for conversation_id in ids:
             # Messages first: a row without its messages is harmless and
@@ -152,9 +156,12 @@ def delete_conversations(
 
 
 def _checkpoint_deleter() -> tuple[Callable[[str], None], Callable[[], None]]:
+    """The saver's delete_thread, without creating or migrating its tables:
+    that is the API's job. Running the saver's migrations here too could
+    wait on this process's own transactions (CREATE INDEX CONCURRENTLY)."""
     from app.orchestration.checkpointer import create_checkpointer
 
-    saver, pool = create_checkpointer()
+    saver, pool = create_checkpointer(setup=False)
     return saver.delete_thread, pool.close
 
 
@@ -227,6 +234,8 @@ def run_cleanup(
             close: Callable[[], None] = lambda: None  # noqa: E731
             try:
                 if delete_thread is None and not dry_run:
+                    # No transaction of ours may be open while it connects.
+                    db.rollback()
                     delete_thread, close = _checkpoint_deleter()
                 result.deleted["conversations"] = delete_conversations(
                     db, query, delete_thread or (lambda _id: None), dry_run
