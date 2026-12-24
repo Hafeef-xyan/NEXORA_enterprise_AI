@@ -120,6 +120,18 @@
   transform-origin: 120px 140px;
 }
 
+/* A dot on its way to or from an agent (useErrands.ts). */
+.dottie-errand {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 30;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
 /* A remark in her speech bubble (DottieSpots.tsx) goes away by itself. */
 .dottie-passing {
   animation: dottie-pass 0.4s 9s forwards;

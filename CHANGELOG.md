@@ -17,7 +17,8 @@ rolled back ([deploy/README.md](deploy/README.md#roll-back)).
   doing, beside the question box and on empty and error screens. Shown in
   full, quiet (a still face) or off, on the Account page. She says a few
   words from a fixed script, and nothing beside HR answers, contact
-  details, errors or refusals.
+  details, errors or refusals. A dot flies from her to each agent as it
+  starts, and back when it delivers.
 
 ## [1.0.0] - 2026-12-23
 

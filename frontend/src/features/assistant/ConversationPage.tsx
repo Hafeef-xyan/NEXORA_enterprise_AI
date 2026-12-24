@@ -203,6 +203,7 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
             <DottieBeside
               mood={mood}
               agents={runningAgents(scene)}
+              errand={scene?.live ? scene : undefined}
               says={
                 <AssistantLine
                   thread={thread}

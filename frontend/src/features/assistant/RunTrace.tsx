@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { useId, type ReactNode } from "react";
 
+import { laneDot } from "@/features/dottie/useErrands";
 import { findAgent } from "@/lib/agents";
 import { cx } from "@/lib/cx";
 import { useNow } from "@/lib/useNow";
@@ -122,6 +123,7 @@ export function RunTrace({ turn, className }: { turn: Turn; className?: string }
             <li key={lane.agent} className="border-t border-rule py-2 first:border-t-0">
               <div className="flex items-center gap-2">
                 <span
+                  {...laneDot(turn.id, lane.agent)}
                   aria-hidden="true"
                   className={cx(
                     "size-2 shrink-0 rounded-full",
