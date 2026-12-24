@@ -50,6 +50,9 @@ logger = logging.getLogger(__name__)
 TITLE_MAX_CHARS = 80
 GRAPH_RECURSION_LIMIT = 50
 
+# The answer says the user's role does not allow the question.
+DENIED_STRATEGY = "denied"
+
 
 class ConversationNotFoundError(LookupError):
     """The conversation does not exist or belongs to another user."""
@@ -161,6 +164,16 @@ def _utcnow() -> datetime:
     return datetime.now(UTC)
 
 
+def _answer_strategy(state: dict[str, Any]) -> str:
+    """How the answer was made: the plan's strategy, or DENIED_STRATEGY
+    when the user's role allowed none of the agents it needed."""
+
+    strategy = str((state.get("execution_plan") or {}).get("strategy") or "none")
+    if strategy == "none" and state.get("access_denied"):
+        return DENIED_STRATEGY
+    return strategy
+
+
 def _summarize_turn(
     conversation_id: str,
     state: dict[str, Any],
@@ -174,7 +187,6 @@ def _summarize_turn(
     masked (the preview), never the raw text from the state.
     """
 
-    plan = state.get("execution_plan") or {}
     knowledge = (state.get("domain_results") or {}).get("knowledge") or {}
     messages = state.get("messages") or []
     last = messages[-1] if messages else None
@@ -189,7 +201,7 @@ def _summarize_turn(
             else state.get("final_response") or ""
         ),
         "agents": list(state.get("active_agents") or []),
-        "strategy": plan.get("strategy", "none"),
+        "strategy": _answer_strategy(state),
         "agent_status": dict(state.get("agent_status") or {}),
         "errors": {
             agent: public_agent_error(str(error))

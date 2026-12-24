@@ -2,7 +2,7 @@ import { isWaitError, type ApiError } from "@/lib/api/errors";
 import { findAgent, type AgentId } from "@/lib/agents";
 import type { DottieMood } from "@/ui/dottie";
 
-import { isSettled, type Turn } from "./turn";
+import { isSettled, isSmallTalk, type Turn } from "./turn";
 
 interface Scene {
   /** The newest turn, if any. */
@@ -67,6 +67,8 @@ export function moodFor({
     case "failed":
       return "sorry";
     case "done":
+      if (isSmallTalk(turn)) return turn.live ? "hello" : "listening";
+      if (turn.strategy === "denied") return turn.live ? "firm" : "listening";
       return wentWell(turn) ? "delighted" : "listening";
     default:
       return "listening";

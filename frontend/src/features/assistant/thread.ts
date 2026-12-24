@@ -1,6 +1,6 @@
 import type { Schema } from "@/lib/api/client";
 
-import type { ChatAnswer, Strategy } from "./stream";
+import type { ChatAnswer, NoAgents, Strategy } from "./stream";
 import type { Lane, Turn } from "./turn";
 
 export type StoredMessage = Schema<"ConversationMessage">;
@@ -80,7 +80,7 @@ function storedTurn(
     phase: reply ? (pending ? "paused" : "done") : "unanswered",
     askedAt: null,
     finishedAt: null,
-    strategy: details && !clarifying ? (details.strategy as Strategy | "none") : null,
+    strategy: details && !clarifying ? (details.strategy as Strategy | NoAgents) : null,
     lanes,
     draft: "",
     answer,

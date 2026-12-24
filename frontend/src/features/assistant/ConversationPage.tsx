@@ -39,7 +39,7 @@ import {
   useThread,
 } from "./queries";
 import { RunTrace } from "./RunTrace";
-import { isSettled, type Turn } from "./turn";
+import { isSettled, isSmallTalk, type Turn } from "./turn";
 import { TurnView, type Interrupt } from "./TurnView";
 import { useAskFlow } from "./useAskFlow";
 
@@ -58,10 +58,12 @@ export function ConversationRoute() {
 const isClarification = (turn: Turn | undefined) =>
   turn?.answer?.interrupt?.type === "clarification";
 
-/** Turns with something to show in the run trace: not a bare clarifying
- * question, which ran no agents. */
+/** Turns with something to show in the run trace: not small talk or a
+ * bare clarifying question, which ran no agents. */
 const hasRunTrace = (turn: Turn) =>
-  (turn.live || turn.strategy !== null) && !(isClarification(turn) && turn.lanes.length === 0);
+  (turn.live || turn.strategy !== null) &&
+  !isSmallTalk(turn) &&
+  !(isClarification(turn) && turn.lanes.length === 0);
 
 function nearBottom(): boolean {
   const { scrollTop, scrollHeight, clientHeight } = document.documentElement;

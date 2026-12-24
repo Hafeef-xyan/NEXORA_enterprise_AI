@@ -14,7 +14,7 @@ import { ClarificationCard, ConfirmContactsCard } from "./Interrupts";
 import { Markdown } from "./Markdown";
 import { GroundingNote } from "./Grounding";
 import { RunTrace } from "./RunTrace";
-import { elapsedMs, isSettled, type Turn } from "./turn";
+import { elapsedMs, isSettled, isSmallTalk, type Turn } from "./turn";
 
 export type Interrupt = NonNullable<NonNullable<Turn["answer"]>["interrupt"]>;
 
@@ -128,9 +128,12 @@ export function TurnView({
   const clarification =
     interrupt?.type === "clarification" || (Boolean(turn.clarifying) && !interrupt);
   const confirming = interrupt?.type === "confirm_sensitive";
-  // A clarifying question has no agents to trace.
+  const smallTalk = isSmallTalk(turn);
+  // Small talk and a clarifying question have no agents to trace.
   const hasTrace =
-    (turn.live || turn.strategy !== null) && !(clarification && turn.lanes.length === 0);
+    (turn.live || turn.strategy !== null) &&
+    !smallTalk &&
+    !(clarification && turn.lanes.length === 0);
   const failedAgents = Object.entries(answer?.errors ?? {});
   const doneAgents = turn.lanes
     .filter((lane) => lane.status === "done")
@@ -326,16 +329,20 @@ export function TurnView({
         )}
       </div>
 
-      {turn.phase === "done" && !clarification && answer?.message_id && turn.conversationId && (
-        <footer className="mt-4 flex flex-wrap items-start gap-x-3 gap-y-2">
-          <CopyAnswer text={answer.answer} />
-          <Feedback
-            conversationId={turn.conversationId}
-            messageId={answer.message_id}
-            stored={turn.feedback?.rating ?? null}
-          />
-        </footer>
-      )}
+      {turn.phase === "done" &&
+        !clarification &&
+        !smallTalk &&
+        answer?.message_id &&
+        turn.conversationId && (
+          <footer className="mt-4 flex flex-wrap items-start gap-x-3 gap-y-2">
+            <CopyAnswer text={answer.answer} />
+            <Feedback
+              conversationId={turn.conversationId}
+              messageId={answer.message_id}
+              stored={turn.feedback?.rating ?? null}
+            />
+          </footer>
+        )}
     </article>
   );
 }

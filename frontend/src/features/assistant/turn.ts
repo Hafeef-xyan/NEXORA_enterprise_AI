@@ -1,6 +1,6 @@
 import type { ApiError } from "@/lib/api/errors";
 
-import type { ChatAnswer, ChatEvent, Strategy } from "./stream";
+import type { ChatAnswer, ChatEvent, NoAgents, Strategy } from "./stream";
 
 /**
  * One question and everything shown for it: the plan's agents as lanes,
@@ -63,7 +63,7 @@ export interface Turn {
   finishedAt: number | null;
   /** Null when nothing is known about how the answer was made
    * (clarifying questions, answers stored before details existed). */
-  strategy: Strategy | "none" | null;
+  strategy: Strategy | NoAgents | null;
   lanes: Lane[];
   draft: string;
   answer: ChatAnswer | null;
@@ -106,6 +106,9 @@ export function newTurn(
     decision: null,
   };
 }
+
+/** A greeting or thanks, answered in kind: nothing was looked up. */
+export const isSmallTalk = (turn: Turn): boolean => turn.strategy === "small_talk";
 
 /** A turn that ended: the screen stops its clocks and offers no Stop. */
 export function isSettled(turn: Turn): boolean {
@@ -218,7 +221,7 @@ function applyEvent(turn: Turn, event: ChatEvent, now: number): Turn {
         conversationId: answer.conversation_id,
         answer,
         draft: "",
-        strategy: (answer.strategy as Strategy | "none") ?? turn.strategy,
+        strategy: (answer.strategy as Strategy | NoAgents) ?? turn.strategy,
         lanes: finishLanes(turn.lanes, answer, now),
         phase: answer.interrupt ? "paused" : "done",
         finishedAt: now,
