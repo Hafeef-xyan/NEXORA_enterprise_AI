@@ -16,6 +16,8 @@ interface Scene {
   awaitingChoice?: boolean;
   /** An answer is being read aloud. */
   speaking?: boolean;
+  /** The microphone is on. */
+  hearing?: boolean;
 }
 
 /** An answer worth celebrating: complete, checked, from real records,
@@ -42,6 +44,7 @@ export function moodFor({
   waitSeconds = 0,
   awaitingChoice = false,
   speaking = false,
+  hearing = false,
 }: Scene): DottieMood {
   if (turn && !isSettled(turn)) {
     switch (turn.phase) {
@@ -56,6 +59,7 @@ export function moodFor({
     }
   }
 
+  if (hearing) return "listening";
   if (awaitingChoice || turn?.answer?.interrupt?.type === "confirm_sensitive") {
     if (awaitingChoice || turn?.phase === "paused") return "discreet";
   }

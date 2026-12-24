@@ -2095,6 +2095,71 @@
           }
         }
       }
+    },
+    "/api/v1/speech": {
+      "get": {
+        "tags": [
+          "Speech"
+        ],
+        "summary": "Speech Status",
+        "description": "Whether to offer the talk button, and how long it may record.",
+        "operationId": "speech_status_api_v1_speech_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeechStatus"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/speech/transcribe": {
+      "post": {
+        "tags": [
+          "Speech"
+        ],
+        "summary": "Transcribe",
+        "description": "The words in a 16 kHz, mono, 16-bit WAV recording.\n\nNeither the recording nor its words are stored or logged.",
+        "operationId": "transcribe_api_v1_speech_transcribe_post",
+        "requestBody": {
+          "content": {
+            "audio/wav": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Transcript"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -4260,6 +4325,24 @@
         ],
         "title": "SetAccessRequest"
       },
+      "SpeechStatus": {
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          },
+          "max_seconds": {
+            "type": "integer",
+            "title": "Max Seconds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "available",
+          "max_seconds"
+        ],
+        "title": "SpeechStatus"
+      },
       "TokenResponse": {
         "properties": {
           "access_token": {
@@ -4348,6 +4431,19 @@
           "total_procurement_value"
         ],
         "title": "TopVendor"
+      },
+      "Transcript": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "Transcript"
       },
       "UsageDay": {
         "properties": {

@@ -803,6 +803,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/speech": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Speech Status
+         * @description Whether to offer the talk button, and how long it may record.
+         */
+        get: operations["speech_status_api_v1_speech_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/speech/transcribe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Transcribe
+         * @description The words in a 16 kHz, mono, 16-bit WAV recording.
+         *
+         *     Neither the recording nor its words are stored or logged.
+         */
+        post: operations["transcribe_api_v1_speech_transcribe_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1586,6 +1628,13 @@ export interface components {
             /** Branch Ids */
             branch_ids?: number[];
         };
+        /** SpeechStatus */
+        SpeechStatus: {
+            /** Available */
+            available: boolean;
+            /** Max Seconds */
+            max_seconds: number;
+        };
         /** TokenResponse */
         TokenResponse: {
             /** Access Token */
@@ -1620,6 +1669,11 @@ export interface components {
             purchase_order_count: number;
             /** Total Procurement Value */
             total_procurement_value: number;
+        };
+        /** Transcript */
+        Transcript: {
+            /** Text */
+            text: string;
         };
         /**
          * UsageDay
@@ -2965,6 +3019,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    speech_status_api_v1_speech_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpeechStatus"];
+                };
+            };
+        };
+    };
+    transcribe_api_v1_speech_transcribe_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "audio/wav": string;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Transcript"];
                 };
             };
         };

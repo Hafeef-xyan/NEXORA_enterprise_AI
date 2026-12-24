@@ -3,6 +3,7 @@ import { Ellipsis, MessageSquareOff, Pencil, Trash2 } from "lucide-react";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 
 import { DottieBeside, DottieEmptyState } from "@/features/dottie/DottieSpots";
+import { useListening } from "@/features/voice/listening";
 import { stopSpeaking, useSpeaking } from "@/features/voice/speech";
 import { ApiError } from "@/lib/api/errors";
 import { useMediaQuery } from "@/lib/useMediaQuery";
@@ -126,6 +127,7 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
   // While a turn runs she follows it, even if it is not the last one.
   const scene = runningTurn ?? last;
   const speaking = useSpeaking() !== null;
+  const hearing = useListening();
   // A new question gets silence.
   const runningId = runningTurn?.id;
   useEffect(() => {
@@ -138,6 +140,7 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
     waitSeconds,
     awaitingChoice: awaiting !== null,
     speaking,
+    hearing,
   });
 
   function submit(question: string) {
@@ -219,7 +222,7 @@ function ConversationScreen({ conversationId }: { conversationId: string }) {
                   thread={thread}
                   turn={scene}
                   draft={draft}
-                  blocked={notice !== null || awaiting !== null || speaking}
+                  blocked={notice !== null || awaiting !== null || speaking || hearing}
                 />
               }
             >

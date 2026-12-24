@@ -226,3 +226,20 @@ async def chat_rate_limit(
 
     async with chat_limiter.slot(str(user.user_id)):
         yield user
+
+
+speech_limiter = build_rate_limiter(
+    "speech",
+    per_minute=settings.SPEECH_RATE_LIMIT_PER_MINUTE,
+    max_concurrent=1,
+)
+
+
+async def speech_rate_limit(
+    user: UserContext = Depends(get_current_user),
+) -> AsyncIterator[UserContext]:
+    """One recording at a time per person, on its own count: talking
+    does not use up the person's questions."""
+
+    async with speech_limiter.slot(str(user.user_id)):
+        yield user

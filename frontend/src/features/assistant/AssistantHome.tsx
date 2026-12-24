@@ -9,6 +9,7 @@ import {
   DottieGreeter,
   DottieGreeting,
 } from "@/features/dottie/DottieSpots";
+import { useListening } from "@/features/voice/listening";
 import { findAgent } from "@/lib/agents";
 import { cx } from "@/lib/cx";
 import { Notice, Page, PageHeader } from "@/ui";
@@ -73,7 +74,8 @@ export function AssistantHome() {
   const sending = asked !== undefined && !isSettled(asked) && !asked.conversationId;
   const failed = asked?.phase === "failed" ? asked.error : null;
 
-  const mood = moodFor({ turn: asked, draft, notice, waitSeconds });
+  const hearing = useListening();
+  const mood = moodFor({ turn: asked, draft, notice, waitSeconds, hearing });
 
   function pick(question: string) {
     setDraft(question);

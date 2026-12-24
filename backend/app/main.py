@@ -10,7 +10,7 @@ from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
 from app.api.errors import register_error_handlers
 from app.api.middleware import RequestContextMiddleware, compile_route_templates
-from app.api.routes import admin, auth, chat, data, documents, health, insights, rag, users
+from app.api.routes import admin, auth, chat, data, documents, health, insights, rag, speech, users
 from app.core.config import settings
 from app.core.logging import setup_logging
 from app.core.metrics import init_label_sets, track_db_pool, track_document_index
@@ -152,6 +152,7 @@ def create_app(lifespan: Lifespan = runtime_lifespan) -> FastAPI:
         users.router,
         documents.router,
         insights.router,
+        speech.router,
     )
     for router in api_routers:
         app.include_router(router, prefix=API_PREFIX)

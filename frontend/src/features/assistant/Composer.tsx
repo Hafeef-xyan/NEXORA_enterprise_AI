@@ -1,5 +1,6 @@
 import { ArrowUp, Square } from "lucide-react";
 import {
+  useCallback,
   useEffect,
   useId,
   useImperativeHandle,
@@ -10,6 +11,7 @@ import {
   type Ref,
 } from "react";
 
+import { TalkButton } from "@/features/voice/TalkButton";
 import { cx } from "@/lib/cx";
 import { Button } from "@/ui";
 
@@ -78,6 +80,18 @@ export function Composer({
     textarea.style.height = `${Math.min(textarea.scrollHeight, MAX_HEIGHT)}px`;
   }, [value]);
 
+  // Spoken words join what is typed, to be checked and sent by hand.
+  const latest = useRef({ value, onChange, maxLength });
+  useEffect(() => {
+    latest.current = { value, onChange, maxLength };
+  });
+  const addSpoken = useCallback((text: string) => {
+    const { value, onChange, maxLength } = latest.current;
+    const before = value.trimEnd();
+    onChange((before ? `${before} ${text}` : text).slice(0, maxLength));
+    ownRef.current?.focus();
+  }, []);
+
   function submit(event?: FormEvent) {
     event?.preventDefault();
     if (!question || running || waiting) return;
@@ -121,6 +135,7 @@ export function Composer({
           {value.length} / {maxLength}
         </span>
       )}
+      <TalkButton onText={addSpoken} />
       {running ? (
         <Button
           type="button"

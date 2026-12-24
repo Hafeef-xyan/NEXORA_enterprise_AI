@@ -26,6 +26,12 @@ rolled back ([deploy/README.md](deploy/README.md#roll-back)).
   turns it on (Account page). It uses only voices on the person's device,
   so answers are never sent away to be read, and asks first for answers
   about people.
+- **Hold to talk**: hold the microphone button (or tap it, and tap again)
+  and say a question. The words go to the question box to check, never
+  sent by themselves, and the recording is not kept. The server turns
+  speech into text (`SPEECH_PROVIDER`), locally for now with a model
+  fetched once by `python -m app.cli.speech download`; without it the
+  button is not shown.
 - Answers refused for the person's role are marked `denied` in the chat
   API (`strategy`), so the screen can tell them apart.
 
