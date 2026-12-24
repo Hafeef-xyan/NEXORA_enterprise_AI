@@ -132,7 +132,9 @@ class AnswerDetails(BaseModel):
 
     agents: list[str]
     # "single", "parallel" or "sequential"; "clarification" marks a
-    # clarifying question the assistant asked instead of answering.
+    # clarifying question the assistant asked instead of answering,
+    # "small_talk" a fixed reply to a greeting or thanks, and "denied" a
+    # question the user's role does not allow. "none": nothing ran.
     strategy: str
     agent_status: dict[str, str]
     errors: dict[str, str]

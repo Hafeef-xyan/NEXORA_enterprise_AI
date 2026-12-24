@@ -282,6 +282,41 @@ def test_unsupported_request(client, recorder):
     assert "NEXORA business questions" in body["answer"]
 
 
+def test_small_talk_needs_no_model_and_reopens_as_small_talk(client, recorder):
+    sign_in(client, "sales")
+    body = ask(client, "Hello, what can you do?").json()
+
+    assert body["strategy"] == "small_talk"
+    assert body["agents"] == []
+    assert body["grounding"] is None
+    assert "Sales:" in body["answer"]
+    assert "payroll" not in body["answer"]
+    assert recorder.router_inputs == []
+
+    messages = client.get(f"/api/v1/conversations/{body['conversation_id']}/messages").json()
+    assert messages[-1]["details"]["strategy"] == "small_talk"
+
+    # The conversation carries on with a real question.
+    follow_up = ask(client, "How much annual leave do I get?", body["conversation_id"]).json()
+    assert follow_up["agents"] == ["knowledge"]
+
+
+def test_streamed_small_talk_sends_no_plan(client):
+    sign_in(client, "admin")
+    events = stream_events(client, "thanks!")
+    assert [event for event, _ in events] == ["conversation", "answer"]
+    assert events[-1][1]["strategy"] == "small_talk"
+
+
+def test_a_refused_question_is_marked_denied(client):
+    sign_in(client, "sales")
+    body = ask(client, "Show the invoice totals").json()
+
+    assert body["strategy"] == "denied"
+    messages = client.get(f"/api/v1/conversations/{body['conversation_id']}/messages").json()
+    assert messages[-1]["details"]["strategy"] == "denied"
+
+
 def test_routing_failure_is_answered_gracefully(client):
     sign_in(client, "admin")
     response = ask(client, "something the router cannot handle")

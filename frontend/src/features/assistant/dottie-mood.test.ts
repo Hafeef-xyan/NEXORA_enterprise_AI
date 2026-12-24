@@ -58,6 +58,16 @@ describe("moodFor", () => {
     expect(mood(working, "And stock?")).toBe("working");
   });
 
+  it("greets back, and is firm about what the role does not allow", () => {
+    const chat = after(PLANNING, answer({ strategy: "small_talk" }));
+    const denied = after(PLANNING, answer({ strategy: "denied" }));
+    expect(mood(chat)).toBe("hello");
+    expect(mood(denied)).toBe("firm");
+    // Not again when the conversation is reopened.
+    expect(mood({ ...chat, live: false })).toBe("listening");
+    expect(mood({ ...denied, live: false })).toBe("listening");
+  });
+
   it("asks, or keeps a secret, when the answer is paused", () => {
     const paused = (type: string) => after(PLANNING, answer({ interrupt: { type, message: "?" } }));
     expect(mood(paused("clarification"))).toBe("curious");

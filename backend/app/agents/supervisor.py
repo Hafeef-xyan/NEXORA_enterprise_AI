@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 
 from app.agents.errors import public_agent_errors
 from app.agents.result_budget import compact_agent_results
+from app.agents.small_talk import SMALL_TALK_STRATEGY, small_talk_reply
 from app.agents.state import RESET_STATE_KEY, AgentState
 from app.auth.rbac import domain_permission
 from app.core.config import settings
@@ -660,6 +661,22 @@ async def route_request(
     # If we're waiting for clarification, combine the original
     # request with the user's latest message.
     pending_request = state.get("pending_request")
+
+    # Hello, thanks, "what can you do?": answered from fixed replies,
+    # with no model call and no agent. Not while a question waits for a
+    # detail: that message is its answer.
+    if not pending_request:
+        earlier_questions = sum(_message_speaker(message) == "User" for message in messages) - 1
+        reply = small_talk_reply(query, state.get("permissions") or [], turn=earlier_questions)
+        if reply is not None:
+            return {
+                **base_reset,
+                "execution_plan": {
+                    "strategy": SMALL_TALK_STRATEGY,
+                    "reasoning": "Small talk, answered without agents.",
+                },
+                "final_response": reply,
+            }
 
     if pending_request:
         resolved_query = f"Original request: {pending_request}\nUser clarification: {query}"

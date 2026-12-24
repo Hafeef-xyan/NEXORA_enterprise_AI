@@ -87,6 +87,7 @@ const STRATEGIES: Record<string, string> = {
   single: "One agent",
   parallel: "Agents in parallel",
   sequential: "Agents in sequence",
+  small_talk: "Small talk, no agent",
   none: "No agent",
 };
 

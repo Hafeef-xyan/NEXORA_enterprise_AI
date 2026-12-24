@@ -9,6 +9,11 @@ export type DocumentSource = Schema<"DocumentSource">;
 
 export type Strategy = "single" | "parallel" | "sequential";
 
+/** How an answer was made when no agent ran: a fixed reply to a
+ * greeting or thanks, a question the person's role does not allow, or
+ * nothing NEXORA could look up. */
+export type NoAgents = "small_talk" | "denied" | "none";
+
 /**
  * Events of POST /api/v1/chat/stream, as ChatService.chat_stream sends
  * them (backend/app/services/chat_service.py). The OpenAPI schema does

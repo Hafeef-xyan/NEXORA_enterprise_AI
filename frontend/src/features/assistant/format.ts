@@ -39,6 +39,9 @@ export function planLabel(turn: Turn): string {
       return `Parallel plan · ${count} agents`;
     case "sequential":
       return `Sequential plan · ${count} agents`;
+    case "denied":
+      return "Not available for your role";
+    case "small_talk":
     case "none":
       return "Answered without agents";
     default:

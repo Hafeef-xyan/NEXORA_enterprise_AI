@@ -19,6 +19,11 @@ rolled back ([deploy/README.md](deploy/README.md#roll-back)).
   words from a fixed script, and nothing beside HR answers, contact
   details, errors or refusals. A dot flies from her to each agent as it
   starts, and back when it delivers.
+- **Small talk**: greetings, thanks and "what can you do?" get an instant
+  reply from fixed text, with no model, agent or business data. The list
+  of what to ask shows only what the person's role allows.
+- Answers refused for the person's role are marked `denied` in the chat
+  API (`strategy`), so the screen can tell them apart.
 
 ## [1.0.0] - 2026-12-23
 

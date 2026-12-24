@@ -51,6 +51,17 @@ describe("Dottie on the assistant's screens", () => {
     await waitFor(() => expect(moods()).toEqual(["delighted"]));
   });
 
+  it("waves back at small talk, which shows no run trace or rating", async () => {
+    fakeBackend({ signedInAs: userWithRole("admin") });
+    const reply = answerEvent({ answer: "Hello to you.", strategy: "small_talk" });
+    fakeChat({ replies: [{ frames: [START[0]!, reply] }] });
+    const { user } = await ask();
+    await user.keyboard("{Enter}");
+    const article = (await screen.findByText("Hello to you.")).closest("article")!;
+    await waitFor(() => expect(moods()).toEqual(["hello"]));
+    expect(within(article).queryByRole("button")).toBeNull();
+  });
+
   it("shows only a still face when quiet", async () => {
     localStorage.setItem(DOTTIE_STORAGE_KEY, "quiet");
     fakeBackend({ signedInAs: userWithRole("admin") });
