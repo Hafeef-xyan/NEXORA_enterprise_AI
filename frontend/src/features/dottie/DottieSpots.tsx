@@ -8,6 +8,7 @@ import { Dottie, type DottieMood } from "@/ui/dottie";
 
 import { LINES, pickLine } from "./lines";
 import { useDottieMode } from "./preference";
+import { useErrands, type Errand } from "./useErrands";
 import { useGaze } from "./useGaze";
 import { useIdle } from "./useIdle";
 
@@ -90,6 +91,7 @@ export function DottieBeside({
   agents,
   quietOnly = false,
   says,
+  errand,
   children,
 }: {
   mood: DottieMood;
@@ -98,6 +100,8 @@ export function DottieBeside({
   quietOnly?: boolean;
   /** Her line, shown over the box when she is shown in full. */
   says?: ReactNode;
+  /** The question whose agents her dots fly to, when she is shown in full. */
+  errand?: Errand;
   children: ReactNode;
 }) {
   const mode = useDottieMode();
@@ -106,7 +110,9 @@ export function DottieBeside({
   const whole = mode === "full" && !quietOnly && roomy;
   return (
     <div className="flex items-end gap-2">
-      {shown && <Perch mood={mood} agents={agents} whole={whole} still={mode === "quiet"} />}
+      {shown && (
+        <Perch mood={mood} agents={agents} whole={whole} still={mode === "quiet"} errand={errand} />
+      )}
       <div className="min-w-0 flex-1">
         {/* She is taller than an empty box: a line fits in the space
             above it, and the bar keeps its height. */}
@@ -122,18 +128,22 @@ function Perch({
   agents,
   whole,
   still,
+  errand,
 }: {
   mood: DottieMood;
   agents?: readonly AgentId[];
   /** All of her, not only her face. */
   whole: boolean;
   still: boolean;
+  errand?: Errand;
 }) {
   const mood = useDozing(awake);
+  const ref = useRef<SVGSVGElement | null>(null);
+  useErrands(ref, whole ? errand : undefined);
   if (!whole) return <Dottie size="peek" mood={mood} still={still} className="mb-0.5" />;
   return (
     <div className="pointer-events-none -ml-2 w-20 shrink-0">
-      <Dottie size="stage" mood={mood} agents={agents} />
+      <Dottie ref={ref} size="stage" mood={mood} agents={agents} />
     </div>
   );
 }

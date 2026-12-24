@@ -1,6 +1,7 @@
 import { ChevronDown, RotateCcw } from "lucide-react";
 import { useId, useState } from "react";
 
+import { laneDot } from "@/features/dottie/useErrands";
 import { findAgent } from "@/lib/agents";
 import { cx } from "@/lib/cx";
 import { useNow } from "@/lib/useNow";
@@ -171,6 +172,7 @@ export function TurnView({
               {turn.lanes.map((lane) => (
                 <span
                   key={lane.agent}
+                  {...laneDot(turn.id, lane.agent)}
                   className={cx(
                     "size-2 rounded-full ring-2 ring-surface",
                     findAgent(lane.agent)?.dotClass ?? "bg-ink-3",
