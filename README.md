@@ -20,7 +20,8 @@ secrets and real email, see [deploy/README.md](deploy/README.md).
 
 1. **Docker** with Compose 2.24 or newer (Docker Desktop includes it).
    The containers use about 1.2 GB of memory; the backend image takes
-   about 2.2 GB of disk and the search models it downloads 3.5 GB.
+   about 2.2 GB of disk and the search and speech models it downloads
+   about 5 GB.
 2. **Ollama**, running on this machine, with the model NEXORA uses for
    routing and for every agent:
 

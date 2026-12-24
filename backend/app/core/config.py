@@ -137,6 +137,20 @@ class Settings(BaseSettings):
     CHAT_REQUEST_TIMEOUT_SECONDS: float = 600.0
     RAG_REQUEST_TIMEOUT_SECONDS: float = 180.0
 
+    # Speech to text for hold-to-talk (app/services/speech_service.py).
+    # "local" runs Whisper on the processor, for development; "off"
+    # hides the button. An external provider for production goes there.
+    SPEECH_PROVIDER: Literal["local", "off"] = "local"
+    # A faster-whisper model (Hugging Face name, or a folder). Exact
+    # rather than quick: 7-10 s a sentence on a laptop processor.
+    SPEECH_MODEL: str = "mobiuslabsgmbh/faster-whisper-large-v3-turbo"
+    SPEECH_CPU_THREADS: int = Field(default=8, ge=1)
+    # 30 s of audio is just under the web server's 1 MB request limit.
+    SPEECH_MAX_SECONDS: int = Field(default=30, ge=1, le=30)
+    # One recording at a time; others wait this long, then get 503.
+    SPEECH_MAX_WAIT_SECONDS: float = Field(default=20.0, gt=0)
+    SPEECH_RATE_LIMIT_PER_MINUTE: int = 20
+
     # Largest PDF an administrator may upload for document search.
     DOCUMENT_UPLOAD_MAX_MB: int = 20
 

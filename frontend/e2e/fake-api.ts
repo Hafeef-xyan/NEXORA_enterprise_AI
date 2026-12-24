@@ -135,6 +135,8 @@ const ACCESS_OPTIONS: Schema<"AccessOptions"> = {
 /** A test password for this fake only. */
 export const PASSWORD = "e2e-password-123";
 
+/** What the fake server hears in any recording. */
+export const SPOKEN = "How many leave days do I get?";
 export const QUESTION = "Compare Kochi and Mumbai revenue with current stock";
 
 const ANSWER = [
@@ -319,6 +321,12 @@ export async function fakeApi(
       return apiError(route, 401, "unauthorized", "Not authenticated.");
     }
 
+    if (call === "GET /api/v1/speech") {
+      return json(route, { available: true, max_seconds: 30 });
+    }
+    if (call === "POST /api/v1/speech/transcribe") {
+      return json(route, { text: SPOKEN });
+    }
     if (call === "GET /api/v1/insights/overview") {
       const months = ["2017-01", "2017-02", "2017-03"];
       return json(route, {

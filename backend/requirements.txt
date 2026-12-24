@@ -54,3 +54,6 @@ torch==2.14.1
 setuptools==84.2.1
 transformers==5.27.1
 sentence-transformers==6.3.0
+
+# --- Speech to text (hold-to-talk, SPEECH_PROVIDER=local) ---
+faster-whisper==1.2.1

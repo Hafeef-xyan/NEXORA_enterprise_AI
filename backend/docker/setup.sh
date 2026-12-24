@@ -10,16 +10,16 @@ if [ -s /run/secrets/DATABASE_PASSWORD ]; then
   export DB_PASSWORD
 fi
 
-echo "[setup] 1/5 ERP sample data"
+echo "[setup] 1/6 ERP sample data"
 # The schema came from the database's init script. The generator is
 # seeded (the same data every time) and refuses to touch tables that
 # already hold rows.
 python /nexora/data_generation/generate_python_generator.py
 
-echo "[setup] 2/5 App tables (alembic upgrade head)"
+echo "[setup] 2/6 App tables (alembic upgrade head)"
 alembic upgrade head
 
-echo "[setup] 3/5 Company documents"
+echo "[setup] 3/6 Company documents"
 # Copies the documents that match their manifest into the stack's
 # library, removes ones the manifest dropped, and indexes what changed.
 # The library volume belongs to the stack, so it may be replaced.
@@ -30,10 +30,14 @@ else
   echo "[setup] Create one with: python -m app.cli.documents manifest <folder>"
 fi
 
-echo "[setup] 4/5 Reranker model (downloaded once, kept on a volume)"
+echo "[setup] 4/6 Reranker model (downloaded once, kept on a volume)"
 python -c "from app.core.config import settings; from app.rag.retrieval.reranker import get_reranker; get_reranker(settings.RAG_RERANKER_MODEL)"
 
-echo "[setup] 5/5 Sign-in accounts"
+echo "[setup] 5/6 Speech model (downloaded once, kept on a volume)"
+# Only for the talk button: without it, the app works and hides that.
+python -m app.cli.speech download || echo "[setup] No speech model: the talk button stays hidden."
+
+echo "[setup] 6/6 Sign-in accounts"
 if [ "${ENVIRONMENT:-development}" = "production" ]; then
   # No shared accounts in production: each person gets their own.
   echo "[setup] Production: no accounts are made. The first administrator:"
