@@ -6,19 +6,19 @@
 #   pip install -r requirements-dev.txt        # + tests and migrations tooling
 
 # --- API ---
-fastapi==0.162.5
+fastapi==0.168.4
 redis==6.4.0
-starlette==1.7.0
-uvicorn[standard]==0.54.0
+starlette==1.11.2
+uvicorn[standard]==0.58.0
 # Metrics for Prometheus (GET /metrics, internal network only).
 prometheus-client==0.27.0
 sse-starlette==3.5.1
-python-multipart==0.0.32
-httpx==0.28.1
+python-multipart==0.0.37
+httpx==0.29.0
 
 # --- Config ---
-pydantic==2.14.3
-pydantic-settings==2.15.0
+pydantic==2.14.4
+pydantic-settings==2.16.4
 python-dotenv==1.2.4
 
 # --- Auth ---
@@ -26,29 +26,29 @@ PyJWT==2.15.1
 argon2-cffi==25.1.0
 
 # --- Database ---
-SQLAlchemy==2.0.58
+SQLAlchemy==2.1.10
 alembic==1.20.1
-psycopg[binary]==3.3.9
-psycopg-pool==3.3.3
+psycopg[binary]==3.3.10
+psycopg-pool==3.3.4
 
 # --- Agents / LLMs ---
-langchain-core==1.7.7
-langgraph==1.2.25
-langgraph-checkpoint-postgres==3.2.1
-langchain-ollama==1.1.0
-langchain-google-genai==4.4.3
-mcp==2.3.0
+langchain-core==1.9.6
+langgraph==1.3.5
+langgraph-checkpoint-postgres==3.3.0
+langchain-ollama==1.2.0
+langchain-google-genai==4.6.1
+mcp==2.4.0
 # LLMOps: traces, scores and datasets in the self-hosted Langfuse.
 langfuse==5.3.0
 
 # --- RAG ---
 langchain-postgres==0.0.19
-langchain-text-splitters==1.1.3
+langchain-text-splitters==1.2.0
 pymupdf==1.28.2
 numpy==2.5.5
 # CPU build. For CUDA install torch first from the PyTorch index:
-#   pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cu126
-torch==2.14.1
+#   pip install torch==2.16.0 --index-url https://download.pytorch.org/whl/cu126
+torch==2.16.0
 # torch needs setuptools at run time, and the PyTorch index serves an
 # old one with known vulnerabilities: pin the fixed release.
 setuptools==84.2.1
