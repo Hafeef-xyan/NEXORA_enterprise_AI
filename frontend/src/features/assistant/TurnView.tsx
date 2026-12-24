@@ -1,7 +1,8 @@
 import { ChevronDown, RotateCcw } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 
 import { laneDot } from "@/features/dottie/useErrands";
+import { ReadAloud } from "@/features/voice/ReadAloud";
 import { findAgent } from "@/lib/agents";
 import { cx } from "@/lib/cx";
 import { useNow } from "@/lib/useNow";
@@ -116,6 +117,7 @@ export function TurnView({
 }: TurnViewProps) {
   const questionId = useId();
   const traceId = useId();
+  const answerRef = useRef<HTMLDivElement | null>(null);
   const [traceOpen, setTraceOpen] = useState(false);
   const running = !isSettled(turn);
   const now = useNow(running);
@@ -221,6 +223,7 @@ export function TurnView({
       <div className="mt-4">
         {text ? (
           <div
+            ref={answerRef}
             className={cx(
               "transition-opacity",
               (turn.phase === "stopped" || turn.phase === "resuming") && "opacity-60",
@@ -336,6 +339,11 @@ export function TurnView({
         turn.conversationId && (
           <footer className="mt-4 flex flex-wrap items-start gap-x-3 gap-y-2">
             <CopyAnswer text={answer.answer} />
+            <ReadAloud
+              id={answer.message_id}
+              answer={answerRef}
+              sensitive={turn.decision === true || turn.lanes.some((lane) => lane.agent === "hr")}
+            />
             <Feedback
               conversationId={turn.conversationId}
               messageId={answer.message_id}

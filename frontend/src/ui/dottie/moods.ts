@@ -5,7 +5,7 @@ interface Arm {
 }
 
 type Eyes = "open" | "wide" | "up" | "down" | "aside" | "narrow" | "happy" | "shut";
-type Mouth = "grin" | "smile" | "flat" | "sad" | "none";
+type Mouth = "grin" | "talk" | "smile" | "flat" | "sad" | "none";
 type Prop = "thought" | "pen" | "sparks" | "question" | "puddle" | "halt" | "snore";
 
 export interface Pose {
@@ -71,6 +71,14 @@ export const POSES = {
     eyes: "down",
     mouth: "smile",
     prop: "pen",
+  },
+  speaking: {
+    label: "Speaking",
+    left: LEFT_DOWN,
+    right: { path: "M182 172Q224 176 220 138", hand: [220, 138] },
+    eyes: "open",
+    mouth: "talk",
+    brows: RAISED_BROWS,
   },
   delighted: {
     label: "Delighted",

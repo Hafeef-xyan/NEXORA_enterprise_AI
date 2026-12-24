@@ -7,6 +7,7 @@ import { session } from "@/features/auth/session";
 import { useUser } from "@/features/auth/useSession";
 import { useSignOut } from "@/features/auth/useSignOut";
 import { DottieSetting } from "@/features/dottie/DottieSetting";
+import { ReadAloudSetting } from "@/features/voice/ReadAloudSetting";
 import { toApiError } from "@/lib/api/errors";
 import {
   Badge,
@@ -111,6 +112,13 @@ export function AccountPage() {
           description="NEXORA’s character, the drop of ink. Saved in this browser."
         >
           <DottieSetting />
+        </Section>
+
+        <Section
+          title="Read aloud"
+          description="Uses only voices on your device, so answers are not sent anywhere to be read. Saved in this browser."
+        >
+          <ReadAloudSetting />
         </Section>
 
         <Section

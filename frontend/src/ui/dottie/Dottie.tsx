@@ -221,6 +221,16 @@ function Mouth({ mouth }: { mouth: Pose["mouth"] }) {
           <path d="M107 200q13-11 26 0q-6 6-13 6t-13-6z" className="dottie-coral" />
         </>
       );
+    case "talk":
+      return (
+        <ellipse
+          cx="120"
+          cy="192"
+          rx="14"
+          ry="12"
+          className="dottie-mouth dottie-edge dottie-talk"
+        />
+      );
     case "smile":
       return <path d="M106 186q14 13 28 0" className="dottie-line" />;
     case "flat":

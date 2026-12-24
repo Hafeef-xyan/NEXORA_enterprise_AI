@@ -2,7 +2,7 @@
 
    A new mood moves for a few seconds, then she stands still: movement
    that never stops beside text people read needs a pause button (WCAG
-   2.2.2). She keeps moving only while NEXORA is busy. Every animation
+   2.2.2). She keeps moving only while NEXORA is busy or reading aloud. Every animation
    starts and ends on the still pose, so the reduced-motion rule in
    index.css leaves her standing in it. */
 .dottie {
@@ -16,7 +16,12 @@
   --shade: var(--nx-dottie-firm-shade);
 }
 
-.dottie:is([data-mood="thinking"], [data-mood="working"], [data-mood="writing"]) {
+.dottie:is(
+  [data-mood="thinking"],
+  [data-mood="working"],
+  [data-mood="writing"],
+  [data-mood="speaking"]
+) {
   --repeat: infinite;
   --repeat-bob: infinite;
 }
@@ -115,6 +120,11 @@
 .dottie-gaze {
   transform: translate(var(--look-x, 0), var(--look-y, 0));
 }
+.dottie-talk {
+  animation: dottie-talk 0.42s ease-in-out infinite alternate;
+  transform-box: fill-box;
+  transform-origin: center;
+}
 .dottie-orbit {
   animation: dottie-orbit 5s linear infinite;
   transform-origin: 120px 140px;
@@ -161,6 +171,11 @@
 @keyframes dottie-wave {
   50% {
     transform: rotate(-12deg);
+  }
+}
+@keyframes dottie-talk {
+  to {
+    transform: scale(0.8, 0.35);
   }
 }
 @keyframes dottie-orbit {
