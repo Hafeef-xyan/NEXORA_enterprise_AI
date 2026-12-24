@@ -14,6 +14,8 @@ interface Scene {
   waitSeconds?: number;
   /** A stored answer waits on a contact-details choice. */
   awaitingChoice?: boolean;
+  /** An answer is being read aloud. */
+  speaking?: boolean;
 }
 
 /** An answer worth celebrating: complete, checked, from real records,
@@ -39,6 +41,7 @@ export function moodFor({
   notice = null,
   waitSeconds = 0,
   awaitingChoice = false,
+  speaking = false,
 }: Scene): DottieMood {
   if (turn && !isSettled(turn)) {
     switch (turn.phase) {
@@ -58,6 +61,7 @@ export function moodFor({
   }
   // ComposerNotice clears itself when a wait is over; so does she.
   if (notice && !(isWaitError(notice) && waitSeconds <= 0)) return "sorry";
+  if (speaking) return "speaking";
   if (draft.trim()) return "listening";
   if (!turn) return "hello";
 

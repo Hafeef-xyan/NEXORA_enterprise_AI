@@ -22,6 +22,10 @@ rolled back ([deploy/README.md](deploy/README.md#roll-back)).
 - **Small talk**: greetings, thanks and "what can you do?" get an instant
   reply from fixed text, with no model, agent or business data. The list
   of what to ask shows only what the person's role allows.
+- **Read aloud**: a button that reads an answer, off until the person
+  turns it on (Account page). It uses only voices on the person's device,
+  so answers are never sent away to be read, and asks first for answers
+  about people.
 - Answers refused for the person's role are marked `denied` in the chat
   API (`strategy`), so the screen can tell them apart.
 
