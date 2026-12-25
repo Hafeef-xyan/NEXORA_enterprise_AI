@@ -18,6 +18,7 @@ export interface TourStep {
  * assistant, the account) are covered by other steps. */
 const SCREENS: Record<string, string> = {
   "/briefing": "the month so far, in under a minute",
+  "/alerts": "what may need attention, such as low stock",
   "/insights": "charts for each area you cover",
   "/documents": "search the company’s policies directly",
   "/admin/usage": "how much NEXORA is used",

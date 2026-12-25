@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { Plus, Search } from "lucide-react";
-import { useId } from "react";
+import { lazy, Suspense, useId } from "react";
 
 import { ConversationList } from "@/features/assistant/ConversationList";
 import { useUser } from "@/features/auth/useSession";
@@ -9,6 +9,9 @@ import { buttonClass, Kbd, NexoraMark } from "@/ui";
 
 import { navFor, type NavItem } from "../navigation";
 import { AccountMenu } from "./AccountMenu";
+
+// After the first load: the screen comes first.
+const AlertsBadge = lazy(() => import("@/features/alerts/AlertsBadge"));
 
 interface RailProps {
   onSearch: () => void;
@@ -111,6 +114,11 @@ function NavList({ items, onNavigate }: { items: NavItem[]; onNavigate?: () => v
                 className="size-4 shrink-0 text-ink-3 group-data-[status=active]:text-brand"
               />
               {item.label}
+              {item.to === "/alerts" && (
+                <Suspense fallback={null}>
+                  <AlertsBadge />
+                </Suspense>
+              )}
             </Link>
           </li>
         );

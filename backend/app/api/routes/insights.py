@@ -5,10 +5,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from starlette.concurrency import run_in_threadpool
 
 from app.api.deps import client_ip, get_current_user
-from app.api.schemas.insights import Briefing, InsightsOverview
+from app.api.schemas.insights import Alerts, Briefing, InsightsOverview
 from app.auth.context import UserContext
 from app.auth.rbac import domain_permission
-from app.services import audit_service, briefing_service, insights_service
+from app.services import alerts_service, audit_service, briefing_service, insights_service
 
 logger = logging.getLogger(__name__)
 
@@ -103,3 +103,35 @@ async def daily_briefing(
         ip_address=client_ip(request),
     )
     return Briefing(**result)
+
+
+@router.get("/alerts", response_model=Alerts)
+async def alerts(
+    request: Request,
+    low_stock_units: int = Query(default=50, ge=1, le=1000),
+    user: UserContext = Depends(require_any_data_domain),
+) -> Alerts:
+    """What needs attention now, by fixed rules for the areas the
+    caller's role can read, limited to their branches."""
+
+    result = await run_in_threadpool(
+        alerts_service.alerts,
+        user,
+        scope=user.branch_scope,
+        low_stock_units=low_stock_units,
+    )
+    await run_in_threadpool(
+        audit_service.record_event,
+        action="insights_view",
+        status=audit_service.SUCCESS,
+        user=user,
+        resource="insights/alerts",
+        detail={
+            "as_of": result["as_of"].isoformat(),
+            "rules": result["rules"],
+            "found": {alert["rule"]: alert["count"] for alert in result["alerts"]},
+            "branch_scope": user.branch_scope.to_claim(),
+        },
+        ip_address=client_ip(request),
+    )
+    return Alerts(**result)

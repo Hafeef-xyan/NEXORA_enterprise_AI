@@ -116,6 +116,9 @@
   animation: dottie-wave 1.4s ease-in-out 3;
   transform-origin: 184px 172px;
 }
+.dottie-tap {
+  animation: dottie-tap 0.3s ease-in-out 6;
+}
 /* Set by useGaze: her eyes follow the pointer. */
 .dottie-gaze {
   transform: translate(var(--look-x, 0), var(--look-y, 0));
@@ -171,6 +174,11 @@
 @keyframes dottie-wave {
   50% {
     transform: rotate(-12deg);
+  }
+}
+@keyframes dottie-tap {
+  50% {
+    transform: translate(-3px, 7px);
   }
 }
 @keyframes dottie-talk {

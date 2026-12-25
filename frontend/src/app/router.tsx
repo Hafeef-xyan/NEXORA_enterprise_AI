@@ -161,6 +161,10 @@ const routeTree = rootRoute.addChildren([
       "/briefing",
       lazyRouteComponent(() => import("@/features/briefing/BriefingPage"), "BriefingPage"),
     ),
+    screen(
+      "/alerts",
+      lazyRouteComponent(() => import("@/features/alerts/AlertsPage"), "AlertsPage"),
+    ),
     // Loaded on first visit: it brings the charts with it.
     screen(
       "/insights",

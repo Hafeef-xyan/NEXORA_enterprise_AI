@@ -1,5 +1,5 @@
 import { KeyRound } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { lazy, Suspense, useId, useRef, useState } from "react";
 
 import { roleSummary } from "@/features/auth/permissions";
 import { useUser } from "@/features/auth/useSession";
@@ -26,6 +26,8 @@ import { moodFor, runningAgents } from "./dottie-mood";
 import { useLiveTurns } from "./queries";
 import { isSettled } from "./turn";
 import { useAskFlow } from "./useAskFlow";
+
+const AlertsInvite = lazy(() => import("@/features/alerts/AlertsInvite"));
 
 /** "nikhil.nair.7" -> "Nikhil": usernames are first.last.n in the ERP. */
 function firstName(username: string): string {
@@ -77,6 +79,7 @@ export function AssistantHome() {
   const sending = asked !== undefined && !isSettled(asked) && !asked.conversationId;
   const failed = asked?.phase === "failed" ? asked.error : null;
 
+  const [news, setNews] = useState(false);
   const hearing = useListening();
   const mood = moodFor({ turn: asked, draft, notice, waitSeconds, hearing });
 
@@ -101,9 +104,16 @@ export function AssistantHome() {
             />
             {allowed.length > 0 && <DottieGreeting hidden={mood !== "hello"} />}
           </div>
-          {allowed.length > 0 && <DottieGreeter mood={mood} />}
+          {allowed.length > 0 && (
+            <DottieGreeter mood={news && mood === "hello" ? "noticed" : mood} />
+          )}
         </div>
         <WelcomeTour />
+        {canOpen(user, navItem("/alerts")) && (
+          <Suspense fallback={null}>
+            <AlertsInvite onNews={setNews} />
+          </Suspense>
+        )}
         {canOpen(user, navItem("/briefing")) && <BriefingInvite />}
 
         {allowed.length === 0 ? (
