@@ -2096,6 +2096,33 @@
         }
       }
     },
+    "/api/v1/insights/briefing": {
+      "get": {
+        "tags": [
+          "Insights"
+        ],
+        "summary": "Daily Briefing",
+        "description": "The daily briefing: a few figures for each area the caller's role\ncan read, limited to their branches. No model is involved.",
+        "operationId": "daily_briefing_api_v1_insights_briefing_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Briefing"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/speech": {
       "get": {
         "tags": [
@@ -2681,6 +2708,154 @@
           "order_count"
         ],
         "title": "BranchRevenue"
+      },
+      "Briefing": {
+        "properties": {
+          "as_of": {
+            "type": "string",
+            "title": "As Of"
+          },
+          "up_to_date": {
+            "type": "boolean",
+            "title": "Up To Date"
+          },
+          "start_date": {
+            "type": "string",
+            "title": "Start Date"
+          },
+          "previous_start": {
+            "type": "string",
+            "title": "Previous Start"
+          },
+          "previous_end": {
+            "type": "string",
+            "title": "Previous End"
+          },
+          "branches_covered": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            ],
+            "title": "Branches Covered"
+          },
+          "areas": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "sales",
+                "finance",
+                "operations",
+                "inventory",
+                "hr"
+              ]
+            },
+            "type": "array",
+            "title": "Areas"
+          },
+          "figures": {
+            "items": {
+              "$ref": "#/components/schemas/BriefingFigure"
+            },
+            "type": "array",
+            "title": "Figures"
+          }
+        },
+        "type": "object",
+        "required": [
+          "as_of",
+          "up_to_date",
+          "start_date",
+          "previous_start",
+          "previous_end",
+          "branches_covered",
+          "areas",
+          "figures"
+        ],
+        "title": "Briefing",
+        "description": "The month up to the last day with records, for each area the\ncaller's role can read, limited to their branches."
+      },
+      "BriefingFigure": {
+        "properties": {
+          "area": {
+            "type": "string",
+            "enum": [
+              "sales",
+              "finance",
+              "operations",
+              "inventory",
+              "hr"
+            ],
+            "title": "Area"
+          },
+          "key": {
+            "type": "string",
+            "enum": [
+              "revenue",
+              "orders",
+              "top_branch",
+              "top_product",
+              "invoiced",
+              "unpaid",
+              "purchases",
+              "production",
+              "stock_units",
+              "stock_value",
+              "employees",
+              "late"
+            ],
+            "title": "Key"
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "inr",
+              "count",
+              "percent"
+            ],
+            "title": "Unit"
+          },
+          "value": {
+            "type": "number",
+            "title": "Value"
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "area",
+          "key",
+          "unit",
+          "value"
+        ],
+        "title": "BriefingFigure"
       },
       "ChangePasswordRequest": {
         "properties": {

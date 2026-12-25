@@ -7,6 +7,7 @@ import { session } from "@/features/auth/session";
 import { useUser } from "@/features/auth/useSession";
 import { useSignOut } from "@/features/auth/useSignOut";
 import { DottieSetting } from "@/features/dottie/DottieSetting";
+import { ReplayTour } from "@/features/tour/WelcomeTour";
 import { ReadAloudSetting } from "@/features/voice/ReadAloudSetting";
 import { toApiError } from "@/lib/api/errors";
 import {
@@ -112,6 +113,7 @@ export function AccountPage() {
           description="NEXORA’s character, the drop of ink. Saved in this browser."
         >
           <DottieSetting />
+          <ReplayTour />
         </Section>
 
         <Section

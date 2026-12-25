@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel
 
 
@@ -99,3 +101,45 @@ class InsightsOverview(BaseModel):
     operations: OperationsInsights | None
     inventory: InventoryInsights | None
     hr: HrInsights | None
+
+
+BriefingArea = Literal["sales", "finance", "operations", "inventory", "hr"]
+
+
+class BriefingFigure(BaseModel):
+    area: BriefingArea
+    key: Literal[
+        "revenue",
+        "orders",
+        "top_branch",
+        "top_product",
+        "invoiced",
+        "unpaid",
+        "purchases",
+        "production",
+        "stock_units",
+        "stock_value",
+        "employees",
+        "late",
+    ]
+    unit: Literal["inr", "count", "percent"]
+    value: float
+    # The same days of the month before, where comparing makes sense.
+    previous: float | None = None
+    # Which branch or product the figure is about.
+    name: str | None = None
+
+
+class Briefing(BaseModel):
+    """The month up to the last day with records, for each area the
+    caller's role can read, limited to their branches."""
+
+    as_of: str
+    # False when the records stop before yesterday (the sample data).
+    up_to_date: bool
+    start_date: str
+    previous_start: str
+    previous_end: str
+    branches_covered: str | list[str]
+    areas: list[BriefingArea]
+    figures: list[BriefingFigure]

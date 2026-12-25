@@ -32,6 +32,12 @@ rolled back ([deploy/README.md](deploy/README.md#roll-back)).
   speech into text (`SPEECH_PROVIDER`), locally for now with a model
   fetched once by `python -m app.cli.speech download`; without it the
   button is not shown.
+- **Daily briefing**: the month so far for each area the person's role
+  covers, in their branches, compared with the month before, in a few
+  sentences to read or hear. Fixed sentences around the figures the
+  agents use, with no model involved and no pay figures.
+- **Welcome tour**: a short, skippable introduction on first sign-in that
+  shows only what the person's role can use. Replay it on the Account page.
 - Answers refused for the person's role are marked `denied` in the chat
   API (`strategy`), so the screen can tell them apart.
 

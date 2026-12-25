@@ -3,13 +3,16 @@ import { useId, useRef, useState } from "react";
 
 import { roleSummary } from "@/features/auth/permissions";
 import { useUser } from "@/features/auth/useSession";
+import { BriefingInvite } from "@/features/briefing/BriefingInvite";
 import {
   DottieBeside,
   DottieEmptyState,
   DottieGreeter,
   DottieGreeting,
 } from "@/features/dottie/DottieSpots";
+import { WelcomeTour } from "@/features/tour/WelcomeTour";
 import { useListening } from "@/features/voice/listening";
+import { canOpen, navItem } from "@/app/navigation";
 import { findAgent } from "@/lib/agents";
 import { cx } from "@/lib/cx";
 import { Notice, Page, PageHeader } from "@/ui";
@@ -100,6 +103,8 @@ export function AssistantHome() {
           </div>
           {allowed.length > 0 && <DottieGreeter mood={mood} />}
         </div>
+        <WelcomeTour />
+        {canOpen(user, navItem("/briefing")) && <BriefingInvite />}
 
         {allowed.length === 0 ? (
           <DottieEmptyState

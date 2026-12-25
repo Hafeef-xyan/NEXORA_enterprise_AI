@@ -9,7 +9,7 @@ import { renderApp } from "@/test/render-app";
 import { server } from "@/test/server";
 
 // "New conversation" (the assistant's home) sits above the main nav.
-const ALL_USERS = ["Insights", "Document search"];
+const ALL_USERS = ["Daily briefing", "Insights", "Document search"];
 const ADMIN = [
   "Usage",
   "Users",

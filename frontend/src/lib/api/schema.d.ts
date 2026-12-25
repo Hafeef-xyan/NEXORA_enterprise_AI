@@ -803,6 +803,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/insights/briefing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Daily Briefing
+         * @description The daily briefing: a few figures for each area the caller's role
+         *     can read, limited to their branches. No model is involved.
+         */
+        get: operations["daily_briefing_api_v1_insights_briefing_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/speech": {
         parameters: {
             query?: never;
@@ -1055,6 +1076,53 @@ export interface components {
             revenue: number;
             /** Order Count */
             order_count: number;
+        };
+        /**
+         * Briefing
+         * @description The month up to the last day with records, for each area the
+         *     caller's role can read, limited to their branches.
+         */
+        Briefing: {
+            /** As Of */
+            as_of: string;
+            /** Up To Date */
+            up_to_date: boolean;
+            /** Start Date */
+            start_date: string;
+            /** Previous Start */
+            previous_start: string;
+            /** Previous End */
+            previous_end: string;
+            /** Branches Covered */
+            branches_covered: string | string[];
+            /** Areas */
+            areas: ("sales" | "finance" | "operations" | "inventory" | "hr")[];
+            /** Figures */
+            figures: components["schemas"]["BriefingFigure"][];
+        };
+        /** BriefingFigure */
+        BriefingFigure: {
+            /**
+             * Area
+             * @enum {string}
+             */
+            area: "sales" | "finance" | "operations" | "inventory" | "hr";
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "revenue" | "orders" | "top_branch" | "top_product" | "invoiced" | "unpaid" | "purchases" | "production" | "stock_units" | "stock_value" | "employees" | "late";
+            /**
+             * Unit
+             * @enum {string}
+             */
+            unit: "inr" | "count" | "percent";
+            /** Value */
+            value: number;
+            /** Previous */
+            previous?: number | null;
+            /** Name */
+            name?: string | null;
         };
         /** ChangePasswordRequest */
         ChangePasswordRequest: {
@@ -3019,6 +3087,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    daily_briefing_api_v1_insights_briefing_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Briefing"];
                 };
             };
         };
