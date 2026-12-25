@@ -2123,6 +2123,57 @@
         ]
       }
     },
+    "/api/v1/insights/alerts": {
+      "get": {
+        "tags": [
+          "Insights"
+        ],
+        "summary": "Alerts",
+        "description": "What needs attention now, by fixed rules for the areas the\ncaller's role can read, limited to their branches.",
+        "operationId": "alerts_api_v1_insights_alerts_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "low_stock_units",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 1,
+              "default": 50,
+              "title": "Low Stock Units"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Alerts"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/speech": {
       "get": {
         "tags": [
@@ -2261,6 +2312,208 @@
           "time"
         ],
         "title": "AgentUsage"
+      },
+      "Alert": {
+        "properties": {
+          "rule": {
+            "type": "string",
+            "enum": [
+              "low_stock",
+              "production_late",
+              "orders_waiting",
+              "invoices_overdue",
+              "bills_due"
+            ],
+            "title": "Rule"
+          },
+          "area": {
+            "type": "string",
+            "enum": [
+              "sales",
+              "finance",
+              "operations",
+              "inventory",
+              "hr"
+            ],
+            "title": "Area"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Ids"
+          },
+          "records": {
+            "items": {
+              "$ref": "#/components/schemas/AlertRecord"
+            },
+            "type": "array",
+            "title": "Records"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rule",
+          "area",
+          "count",
+          "amount",
+          "ids",
+          "records"
+        ],
+        "title": "Alert"
+      },
+      "AlertRecord": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "branch": {
+            "type": "string",
+            "title": "Branch"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "days_left": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days Left"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "day": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "branch"
+        ],
+        "title": "AlertRecord"
+      },
+      "Alerts": {
+        "properties": {
+          "as_of": {
+            "type": "string",
+            "format": "date",
+            "title": "As Of"
+          },
+          "up_to_date": {
+            "type": "boolean",
+            "title": "Up To Date"
+          },
+          "branches_covered": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            ],
+            "title": "Branches Covered"
+          },
+          "low_stock_units": {
+            "type": "integer",
+            "title": "Low Stock Units"
+          },
+          "rules": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "low_stock",
+                "production_late",
+                "orders_waiting",
+                "invoices_overdue",
+                "bills_due"
+              ]
+            },
+            "type": "array",
+            "title": "Rules"
+          },
+          "alerts": {
+            "items": {
+              "$ref": "#/components/schemas/Alert"
+            },
+            "type": "array",
+            "title": "Alerts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "as_of",
+          "up_to_date",
+          "branches_covered",
+          "low_stock_units",
+          "rules",
+          "alerts"
+        ],
+        "title": "Alerts",
+        "description": "What needs attention, by the rules the caller's role covers,\nlimited to their branches."
       },
       "AnswerDetails": {
         "properties": {

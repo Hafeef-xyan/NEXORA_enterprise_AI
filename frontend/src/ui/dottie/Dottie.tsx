@@ -137,7 +137,7 @@ function Figure({ mood, agents }: { mood: DottieMood; agents: readonly AgentId[]
           <Visor down={pose.visorDown} />
           {pose.prop && <Prop prop={pose.prop} />}
 
-          <g className={pose.waving ? "dottie-wave" : undefined}>
+          <g className={pose.waving ? "dottie-wave" : pose.tapping ? "dottie-tap" : undefined}>
             <Limb path={pose.right.path} />
             <Hand at={pose.right.hand} />
           </g>
@@ -286,6 +286,8 @@ function Prop({ prop }: { prop: NonNullable<Pose["prop"]> }) {
       );
     case "halt":
       return <path d="M240 110l12-8M243 128h15M238 146l12 8" className="dottie-mark" />;
+    case "taps":
+      return <path d="M192 96l-7-12M208 92V78M224 98l9-11" className="dottie-mark" />;
     case "snore": {
       const zs = "M188 74h12l-12 14h12M206 44h16l-16 19h16M230 8h20l-20 24h20";
       return (

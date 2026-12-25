@@ -824,6 +824,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/insights/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Alerts
+         * @description What needs attention now, by fixed rules for the areas the
+         *     caller's role can read, limited to their branches.
+         */
+        get: operations["alerts_api_v1_insights_alerts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/speech": {
         parameters: {
             query?: never;
@@ -894,6 +915,66 @@ export interface components {
             failed_runs: number;
             /** @description Times of the turns this agent answered alone. */
             time: components["schemas"]["Durations"] | null;
+        };
+        /** Alert */
+        Alert: {
+            /**
+             * Rule
+             * @enum {string}
+             */
+            rule: "low_stock" | "production_late" | "orders_waiting" | "invoices_overdue" | "bills_due";
+            /**
+             * Area
+             * @enum {string}
+             */
+            area: "sales" | "finance" | "operations" | "inventory" | "hr";
+            /** Count */
+            count: number;
+            /** Amount */
+            amount: number | null;
+            /** Ids */
+            ids: number[];
+            /** Records */
+            records: components["schemas"]["AlertRecord"][];
+        };
+        /** AlertRecord */
+        AlertRecord: {
+            /** Id */
+            id: number;
+            /** Branch */
+            branch: string;
+            /** Name */
+            name?: string | null;
+            /** Quantity */
+            quantity?: number | null;
+            /** Days Left */
+            days_left?: number | null;
+            /** Amount */
+            amount?: number | null;
+            /** Day */
+            day?: string | null;
+        };
+        /**
+         * Alerts
+         * @description What needs attention, by the rules the caller's role covers,
+         *     limited to their branches.
+         */
+        Alerts: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Up To Date */
+            up_to_date: boolean;
+            /** Branches Covered */
+            branches_covered: string | string[];
+            /** Low Stock Units */
+            low_stock_units: number;
+            /** Rules */
+            rules: ("low_stock" | "production_late" | "orders_waiting" | "invoices_overdue" | "bills_due")[];
+            /** Alerts */
+            alerts: components["schemas"]["Alert"][];
         };
         /**
          * AnswerDetails
@@ -3107,6 +3188,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Briefing"];
+                };
+            };
+        };
+    };
+    alerts_api_v1_insights_alerts_get: {
+        parameters: {
+            query?: {
+                low_stock_units?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Alerts"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

@@ -9,7 +9,7 @@ import { renderApp } from "@/test/render-app";
 import { server } from "@/test/server";
 
 // "New conversation" (the assistant's home) sits above the main nav.
-const ALL_USERS = ["Daily briefing", "Insights", "Document search"];
+const ALL_USERS = ["Daily briefing", "Alerts", "Insights", "Document search"];
 const ADMIN = [
   "Usage",
   "Users",
@@ -32,7 +32,8 @@ const EXPECTED: Record<Role, { nav: string[]; agents: string[] }> = {
   ops: { nav: ALL_USERS, agents: ["Operations", "Inventory", "Documents"] },
   buyer: { nav: ALL_USERS, agents: ["Operations", "Inventory", "Documents"] },
   cs: { nav: ALL_USERS, agents: ["Sales", "Documents"] },
-  hr: { nav: ALL_USERS, agents: ["HR", "Documents"] },
+  // People are never alerts.
+  hr: { nav: ["Daily briefing", "Insights", "Document search"], agents: ["HR", "Documents"] },
 };
 
 async function mainNavLinks() {

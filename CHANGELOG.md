@@ -38,6 +38,10 @@ rolled back ([deploy/README.md](deploy/README.md#roll-back)).
   agents use, with no model involved and no pay figures.
 - **Welcome tour**: a short, skippable introduction on first sign-in that
   shows only what the person's role can use. Replay it on the Account page.
+- **Alerts**: low stock, late production, orders kept waiting, invoices
+  newly overdue and bills due soon, for the areas and branches a person
+  may see. Checked by fixed rules every half hour while the app is open.
+  Each person picks what to watch and can put an alert off.
 - Answers refused for the person's role are marked `denied` in the chat
   API (`strategy`), so the screen can tell them apart.
 

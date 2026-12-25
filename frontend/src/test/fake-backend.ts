@@ -3,6 +3,7 @@ import { http, HttpResponse } from "msw";
 import type { UserProfile } from "@/features/auth/session";
 import { markToured } from "@/features/tour/toured";
 
+import { NO_ALERTS } from "./fake-alerts";
 import { server } from "./server";
 
 interface Account {
@@ -128,6 +129,11 @@ export function fakeBackend({
     // Every screen's rail lists conversations; fakeChat() adds real ones.
     http.get("*/api/v1/conversations", ({ request }) =>
       caller(request) ? HttpResponse.json([]) : notAuthenticated(),
+    ),
+
+    // Every rail counts new alerts; alert tests use server.use().
+    http.get("*/api/v1/insights/alerts", ({ request }) =>
+      caller(request) ? HttpResponse.json(NO_ALERTS) : notAuthenticated(),
     ),
 
     // Tests that need people in the list use server.use().

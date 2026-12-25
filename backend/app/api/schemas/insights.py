@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Literal
 
 from pydantic import BaseModel
@@ -143,3 +144,45 @@ class Briefing(BaseModel):
     branches_covered: str | list[str]
     areas: list[BriefingArea]
     figures: list[BriefingFigure]
+
+
+AlertRule = Literal[
+    "low_stock", "production_late", "orders_waiting", "invoices_overdue", "bills_due"
+]
+
+
+class AlertRecord(BaseModel):
+    id: int
+    branch: str
+    # The product, for stock and production.
+    name: str | None = None
+    quantity: float | None = None
+    # How long the stock lasts at the last 30 days' sales.
+    days_left: int | None = None
+    # What is still to pay, or the order's value.
+    amount: float | None = None
+    # The due, order or end date.
+    day: date | None = None
+
+
+class Alert(BaseModel):
+    rule: AlertRule
+    area: BriefingArea
+    count: int
+    amount: float | None
+    # Every record's id; `records` holds only the first few.
+    ids: list[int]
+    records: list[AlertRecord]
+
+
+class Alerts(BaseModel):
+    """What needs attention, by the rules the caller's role covers,
+    limited to their branches."""
+
+    as_of: date
+    # False when the records stopped over a week ago (the sample data).
+    up_to_date: bool
+    branches_covered: str | list[str]
+    low_stock_units: int
+    rules: list[AlertRule]
+    alerts: list[Alert]

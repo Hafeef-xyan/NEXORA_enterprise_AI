@@ -5,6 +5,7 @@
  */
 import {
   Activity,
+  Bell,
   ChartColumn,
   ChartNoAxesCombined,
   Database,
@@ -63,6 +64,15 @@ export const NAV_ITEMS = [
     section: "workspace",
     anyPermission: DATA_AREAS,
     keywords: ["today", "morning", "summary", "figures"],
+  },
+  {
+    to: "/alerts",
+    label: "Alerts",
+    icon: Bell,
+    section: "workspace",
+    // No rule watches HR records: people are not alerts.
+    anyPermission: ["sales:read", "finance:read", "operations:read", "inventory:read"],
+    keywords: ["watch", "low stock", "overdue", "notifications"],
   },
   {
     to: "/insights",

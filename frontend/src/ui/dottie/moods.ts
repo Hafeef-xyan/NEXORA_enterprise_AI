@@ -6,7 +6,7 @@ interface Arm {
 
 type Eyes = "open" | "wide" | "up" | "down" | "aside" | "narrow" | "happy" | "shut";
 type Mouth = "grin" | "talk" | "smile" | "flat" | "sad" | "none";
-type Prop = "thought" | "pen" | "sparks" | "question" | "puddle" | "halt" | "snore";
+type Prop = "thought" | "pen" | "sparks" | "question" | "puddle" | "halt" | "snore" | "taps";
 
 export interface Pose {
   /** What the mood says, in words, for the kit and for status text. */
@@ -22,6 +22,8 @@ export interface Pose {
   tilt?: number;
   /** The free arm waves. */
   waving?: boolean;
+  /** She taps on the glass, towards the person. */
+  tapping?: boolean;
   /** The eyeshade comes down. */
   visorDown?: boolean;
 }
@@ -115,6 +117,16 @@ export const POSES = {
     brows: ["M82 124l28 10", "M158 124l-28 10"],
     prop: "halt",
     visorDown: true,
+  },
+  noticed: {
+    label: "Noticed something",
+    left: LEFT_DOWN,
+    right: { path: "M182 172Q216 166 206 122", hand: [206, 122] },
+    eyes: "wide",
+    mouth: "smile",
+    brows: RAISED_BROWS,
+    prop: "taps",
+    tapping: true,
   },
   discreet: {
     label: "Discreet",
