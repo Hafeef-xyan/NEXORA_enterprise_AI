@@ -41,7 +41,7 @@ def _messages(item: dict) -> list:
     return messages
 
 
-def _outcome(result: dict, failure_text: str) -> tuple[str, list[str], str, list[str]]:
+def _outcome(result: dict, failure_texts: tuple[str, ...]) -> tuple[str, list[str], str, list[str]]:
     """(outcome, agents, strategy, order) of one routing result."""
 
     plan = result.get("execution_plan") or {}
@@ -51,13 +51,13 @@ def _outcome(result: dict, failure_text: str) -> tuple[str, list[str], str, list
         return "clarify", [], "none", []
     if agents:
         return "agents", agents, plan.get("strategy", ""), list(plan.get("execution_order") or [])
-    if result.get("final_response") == failure_text:
+    if result.get("final_response") in failure_texts:
         return "error", [], "none", []
     return "unsupported", [], "none", []
 
 
 async def evaluate(dataset: Path) -> dict:
-    from app.agents.supervisor import ROUTING_FAILURE_RESPONSE, route_request
+    from app.agents.supervisor import MODEL_DOWN_RESPONSE, ROUTING_FAILURE_RESPONSE, route_request
 
     items = json.loads(await asyncio.to_thread(dataset.read_text, encoding="utf-8"))
     results = []
@@ -72,7 +72,9 @@ async def evaluate(dataset: Path) -> dict:
                 "permissions": sorted(ALL_PERMISSIONS),
             }
         )
-        outcome, agents, strategy, order = _outcome(routed, ROUTING_FAILURE_RESPONSE)
+        outcome, agents, strategy, order = _outcome(
+            routed, (ROUTING_FAILURE_RESPONSE, MODEL_DOWN_RESPONSE)
+        )
 
         expected_outcome = item.get("outcome", "agents")
         correct = outcome == expected_outcome and (
