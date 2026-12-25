@@ -5,10 +5,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from starlette.concurrency import run_in_threadpool
 
 from app.api.deps import client_ip, get_current_user
-from app.api.schemas.insights import InsightsOverview
+from app.api.schemas.insights import Briefing, InsightsOverview
 from app.auth.context import UserContext
 from app.auth.rbac import domain_permission
-from app.services import audit_service, insights_service
+from app.services import audit_service, briefing_service, insights_service
 
 logger = logging.getLogger(__name__)
 
@@ -77,3 +77,29 @@ async def insights_overview(
         ip_address=client_ip(request),
     )
     return InsightsOverview(**result)
+
+
+@router.get("/briefing", response_model=Briefing)
+async def daily_briefing(
+    request: Request,
+    user: UserContext = Depends(require_any_data_domain),
+) -> Briefing:
+    """The daily briefing: a few figures for each area the caller's role
+    can read, limited to their branches. No model is involved."""
+
+    result = await run_in_threadpool(briefing_service.briefing, user, scope=user.branch_scope)
+    await run_in_threadpool(
+        audit_service.record_event,
+        action="insights_view",
+        status=audit_service.SUCCESS,
+        user=user,
+        resource="insights/briefing",
+        detail={
+            "start_date": result["start_date"],
+            "end_date": result["as_of"],
+            "sections": result["areas"],
+            "branch_scope": user.branch_scope.to_claim(),
+        },
+        ip_address=client_ip(request),
+    )
+    return Briefing(**result)

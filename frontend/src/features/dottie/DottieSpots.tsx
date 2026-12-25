@@ -85,6 +85,16 @@ function Greeter({ mood }: { mood: DottieMood }) {
   );
 }
 
+/** Showing someone around, in the welcome tour. Full only. */
+export function DottieGuide({ mood, agents }: { mood: DottieMood; agents?: readonly AgentId[] }) {
+  if (useDottieMode() !== "full") return null;
+  return (
+    <div className="mx-auto w-24 sm:w-32">
+      <Dottie size="stage" mood={mood} agents={agents} />
+    </div>
+  );
+}
+
 /** Beside the question box, with the box as children. */
 export function DottieBeside({
   mood,

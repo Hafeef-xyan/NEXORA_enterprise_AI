@@ -9,11 +9,12 @@ import { ADMIN, fakeApi, PASSWORD, QUESTION, type FakeApi } from "./fake-api";
  * real colours, so axe checks colour contrast here too.
  */
 
-const test = base.extend<{ signedOut: boolean; api: FakeApi; csp: void }>({
+const test = base.extend<{ signedOut: boolean; newcomer: boolean; api: FakeApi; csp: void }>({
   signedOut: [false, { option: true }],
+  newcomer: [false, { option: true }],
   api: [
-    async ({ page, signedOut }, use) => {
-      const api = await fakeApi(page, { signedIn: !signedOut });
+    async ({ page, signedOut, newcomer }, use) => {
+      const api = await fakeApi(page, { signedIn: !signedOut, newcomer });
       await use(api);
       expect(api.unexpected, "API calls the fake does not answer").toEqual([]);
     },
@@ -54,6 +55,7 @@ async function expectAccessible(page: Page) {
 
 const SCREENS = [
   ["/", "Assistant"],
+  ["/briefing", "Daily briefing"],
   ["/insights", "Insights"],
   ["/documents", "Document search"],
   ["/account", "Account"],
@@ -71,6 +73,22 @@ async function open(page: Page, path: string) {
   await page.goto(path);
   await page.waitForLoadState("networkidle");
 }
+
+test.describe("on a first visit", () => {
+  test.use({ newcomer: true });
+
+  test("shows the newcomer around, once", async ({ page }) => {
+    await open(page, "/");
+    await expect(page.getByRole("dialog", { name: "Welcome to NEXORA" })).toBeVisible();
+    await expectAccessible(page);
+    for (let card = 1; card < 5; card++) await page.getByRole("button", { name: "Next" }).click();
+    await page.getByRole("button", { name: "Start", exact: true }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByRole("textbox", { name: "Ask NEXORA" })).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+});
 
 test.describe("signed out", () => {
   test.use({ signedOut: true });

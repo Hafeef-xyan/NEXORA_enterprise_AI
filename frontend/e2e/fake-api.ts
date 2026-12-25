@@ -135,6 +135,21 @@ const ACCESS_OPTIONS: Schema<"AccessOptions"> = {
 /** A test password for this fake only. */
 export const PASSWORD = "e2e-password-123";
 
+const BRIEFING: Schema<"Briefing"> = {
+  as_of: "2018-08-31",
+  up_to_date: false,
+  start_date: "2018-08-01",
+  previous_start: "2018-07-01",
+  previous_end: "2018-07-31",
+  branches_covered: "all branches",
+  areas: ["sales", "inventory"],
+  figures: [
+    { area: "sales", key: "revenue", unit: "inr", value: 19_902_539.72, previous: 16_192_294.11 },
+    { area: "sales", key: "orders", unit: "count", value: 315, previous: 294 },
+    { area: "inventory", key: "stock_units", unit: "count", value: 81_842 },
+  ],
+};
+
 /** What the fake server hears in any recording. */
 export const SPOKEN = "How many leave days do I get?";
 export const QUESTION = "Compare Kochi and Mumbai revenue with current stock";
@@ -272,10 +287,25 @@ export interface FakeApi {
 
 export async function fakeApi(
   page: Page,
-  { signedIn = true, user = ADMIN }: { signedIn?: boolean; user?: Schema<"UserProfile"> } = {},
+  {
+    signedIn = true,
+    user = ADMIN,
+    newcomer = false,
+  }: {
+    signedIn?: boolean;
+    user?: Schema<"UserProfile">;
+    /** Never signed in on this browser: the welcome tour opens. */
+    newcomer?: boolean;
+  } = {},
 ): Promise<FakeApi> {
   const state = { signedIn, unexpected: [] as string[], asked: [] as string[] };
   const conversations: StoredConversation[] = [];
+  if (!newcomer) {
+    await page.addInitScript(
+      (id) => localStorage.setItem(`nexora.tour.${id}`, "done"),
+      user.user_id,
+    );
+  }
 
   const tokens = (): Schema<"TokenResponse"> => ({
     access_token: TOKEN,
@@ -326,6 +356,9 @@ export async function fakeApi(
     }
     if (call === "POST /api/v1/speech/transcribe") {
       return json(route, { text: SPOKEN });
+    }
+    if (call === "GET /api/v1/insights/briefing") {
+      return json(route, BRIEFING);
     }
     if (call === "GET /api/v1/insights/overview") {
       const months = ["2017-01", "2017-02", "2017-03"];

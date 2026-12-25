@@ -11,6 +11,7 @@ import {
   FileSearch,
   FileStack,
   MessagesSquare,
+  Newspaper,
   ScrollText,
   ThumbsUp,
   UserRound,
@@ -39,6 +40,14 @@ export interface NavItem {
   keywords?: readonly string[];
 }
 
+const DATA_AREAS = [
+  "sales:read",
+  "finance:read",
+  "operations:read",
+  "inventory:read",
+  "hr:read",
+] as const satisfies readonly Permission[];
+
 export const NAV_ITEMS = [
   {
     to: "/",
@@ -48,11 +57,19 @@ export const NAV_ITEMS = [
     keywords: ["home", "ask", "chat"],
   },
   {
+    to: "/briefing",
+    label: "Daily briefing",
+    icon: Newspaper,
+    section: "workspace",
+    anyPermission: DATA_AREAS,
+    keywords: ["today", "morning", "summary", "figures"],
+  },
+  {
     to: "/insights",
     label: "Insights",
     icon: ChartNoAxesCombined,
     section: "workspace",
-    anyPermission: ["sales:read", "finance:read", "operations:read", "inventory:read", "hr:read"],
+    anyPermission: DATA_AREAS,
     keywords: ["dashboard", "kpi", "revenue", "figures", "report"],
   },
   {

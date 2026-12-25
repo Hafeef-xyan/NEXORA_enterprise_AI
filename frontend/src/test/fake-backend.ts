@@ -1,6 +1,7 @@
 import { http, HttpResponse } from "msw";
 
 import type { UserProfile } from "@/features/auth/session";
+import { markToured } from "@/features/tour/toured";
 
 import { server } from "./server";
 
@@ -91,6 +92,14 @@ export function fakeBackend({
   function endSession() {
     state.session = null;
     state.validTokens.clear();
+  }
+
+  // Everyone here has been shown around; tour tests forget it.
+  for (const { user_id } of [
+    ...accounts.map((entry) => entry.user),
+    ...(signedInAs ? [signedInAs] : []),
+  ]) {
+    markToured(user_id);
   }
 
   const notAuthenticated = () => apiError(401, "unauthorized", "Not authenticated.");
