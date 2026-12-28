@@ -1,0 +1,68 @@
+# The setup job: prepares the database, applies migrations and indexes the
+# documents. Run it before the first deploy and before every new version;
+# it skips what is already done. envsubst fills in the ${NAMES}.
+apiVersion: run.googleapis.com/v1
+kind: Job
+metadata:
+  name: nexora-setup
+  labels:
+    cloud.googleapis.com/location: ${REGION}
+spec:
+  template:
+    metadata:
+      annotations:
+        run.googleapis.com/execution-environment: gen2
+        run.googleapis.com/cloudsql-instances: ${SQL_INSTANCE}
+    spec:
+      taskCount: 1
+      template:
+        spec:
+          serviceAccountName: ${SERVICE_ACCOUNT}
+          maxRetries: 0
+          timeoutSeconds: 3600
+          containers:
+            - image: ${REPO}/nexora-backend:${TAG}
+              args: [docker/setup.sh]
+              env:
+                - { name: ENVIRONMENT, value: production }
+                - { name: LOG_JSON, value: "true" }
+                - { name: PREPARE_DATABASE, value: "true" }
+                - { name: LLM_PROVIDER, value: groq }
+                - { name: SPEECH_PROVIDER, value: groq }
+                - { name: EMBEDDING_PROVIDER, value: cohere }
+                - { name: RERANKER_PROVIDER, value: cohere }
+                - { name: DB_HOST, value: "/cloudsql/${SQL_INSTANCE}" }
+                - { name: DB_PORT, value: "5432" }
+                - { name: DB_NAME, value: nexora }
+                - { name: DB_USER, value: nexora }
+                - name: DATABASE_URL
+                  value: postgresql+psycopg://nexora@/nexora?host=/cloudsql/${SQL_INSTANCE}
+                - name: DATABASE_PASSWORD
+                  valueFrom: { secretKeyRef: { name: nexora-db-password, key: latest } }
+                - name: GROQ_API_KEY
+                  valueFrom: { secretKeyRef: { name: nexora-groq-key, key: latest } }
+                - name: COHERE_API_KEY
+                  valueFrom: { secretKeyRef: { name: nexora-cohere-key, key: latest } }
+                # Only for docker/set-logins.sh.
+                - name: LOGIN_PASSWORD
+                  valueFrom: { secretKeyRef: { name: nexora-login-password, key: latest } }
+              resources:
+                limits: { cpu: "2", memory: 2Gi }
+              volumeMounts:
+                # Both: a document the job can't see leaves the search index.
+                - { name: uploads, mountPath: /nexora/knowledge_base/uploads }
+                - { name: documents, mountPath: /nexora/documents-source }
+          volumes:
+            - name: uploads
+              csi:
+                driver: gcsfuse.run.googleapis.com
+                volumeAttributes:
+                  bucketName: ${UPLOADS_BUCKET}
+                  mountOptions: uid=10001,gid=10001
+            - name: documents
+              csi:
+                driver: gcsfuse.run.googleapis.com
+                readOnly: true
+                volumeAttributes:
+                  bucketName: ${DOCUMENTS_BUCKET}
+                  mountOptions: uid=10001,gid=10001

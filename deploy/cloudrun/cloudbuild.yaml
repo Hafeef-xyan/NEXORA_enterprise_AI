@@ -1,0 +1,19 @@
+# Builds NEXORA's two images and stores them in Artifact Registry.
+# Run from the repository root; see README.md in this folder.
+steps:
+  - id: backend
+    name: gcr.io/cloud-builders/docker
+    env: [DOCKER_BUILDKIT=1]
+    args: [build, -f, backend/Dockerfile, -t, "${_REPO}/nexora-backend:${_TAG}", .]
+    waitFor: ["-"]
+  - id: web
+    name: gcr.io/cloud-builders/docker
+    env: [DOCKER_BUILDKIT=1]
+    args: [build, -t, "${_REPO}/nexora-web:${_TAG}", frontend]
+    waitFor: ["-"]
+images:
+  - ${_REPO}/nexora-backend:${_TAG}
+  - ${_REPO}/nexora-web:${_TAG}
+options:
+  logging: CLOUD_LOGGING_ONLY
+timeout: 3600s

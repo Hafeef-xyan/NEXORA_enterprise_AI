@@ -18,6 +18,9 @@
   development-only setting (a well-known password, plain-HTTP links,
   local mail), naming every one.
 
+For Google Cloud Run instead of a server, see
+[cloudrun/README.md](cloudrun/README.md).
+
 Alert handling is in [monitoring/RUNBOOK.md](../monitoring/RUNBOOK.md):
 one section per alert.
 

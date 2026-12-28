@@ -40,3 +40,6 @@ knowledge_base/uploads/
 backend/evaluation/candidates/
 # Full eval reports: they quote the company documents.
 backend/evaluation/reports/
+
+# Cloud Run settings of one deployment (deploy/cloudrun/).
+deploy/cloudrun/settings.sh
