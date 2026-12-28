@@ -45,6 +45,14 @@ rolled back ([deploy/README.md](deploy/README.md#roll-back)).
 - Answers refused for the person's role are marked `denied` in the chat
   API (`strategy`), so the screen can tell them apart.
 
+### Fixed
+
+- The backup model now takes over when Ollama is running but can't serve
+  a model (missing, out of memory or a broken install). Before, every
+  question failed.
+- When no model is available, the reply says so instead of asking the
+  person to rephrase.
+
 ## [1.0.0] - 2026-12-23
 
 The first production release.

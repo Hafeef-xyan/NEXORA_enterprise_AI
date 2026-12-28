@@ -8,6 +8,7 @@ from langchain_core.runnables import Runnable
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_google_genai.chat_models import GoogleAPIError, GoogleRateLimitError
 from langchain_ollama import ChatOllama
+from ollama import ResponseError as OllamaResponseError
 from pydantic import BaseModel, ValidationError
 
 from app.core.config import settings
@@ -61,6 +62,9 @@ def _build_gemini(model_name: str, role: str):
         google_api_key=settings.GEMINI_API_KEY,
         temperature=settings.LLM_TEMPERATURE,
         timeout=settings.LLM_TIMEOUT_SECONDS,
+        # One retry (the library counts the first try). Its default of six
+        # tries keeps someone waiting for minutes when Gemini is overloaded.
+        max_retries=2,
         callbacks=[LLMMetricsCallback(role, "gemini", model_name)],
     )
 
@@ -107,9 +111,12 @@ _PARSE_ERRORS = (
     ValidationError,
 )
 
-# Transient connection failures and parse failures trigger fallback.
-_FALLBACK_ERRORS = (
-    *_PARSE_ERRORS,
+# The model couldn't be reached or couldn't answer at all.
+MODEL_DOWN_ERRORS = (
+    # Ollama runs but can't serve the model: not installed, out of
+    # memory, or a broken install. It accepts the connection, so none of
+    # the connection errors below cover it.
+    OllamaResponseError,
     TimeoutError,
     ConnectionError,
     httpx.TimeoutException,
@@ -119,6 +126,9 @@ _FALLBACK_ERRORS = (
     GoogleAPIError,
     GoogleRateLimitError,
 )
+
+# Both kinds send the call to the fallback model.
+_FALLBACK_ERRORS = (*_PARSE_ERRORS, *MODEL_DOWN_ERRORS)
 
 
 def get_llm(

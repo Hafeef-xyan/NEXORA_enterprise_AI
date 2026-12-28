@@ -13,7 +13,7 @@ from app.agents.small_talk import SMALL_TALK_STRATEGY, small_talk_reply
 from app.agents.state import RESET_STATE_KEY, AgentState
 from app.auth.rbac import domain_permission
 from app.core.config import settings
-from app.llm.factory import get_llm
+from app.llm.factory import MODEL_DOWN_ERRORS, get_llm
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +36,13 @@ ROUTING_FAILURE_RESPONSE = (
     "I couldn't work out how to handle that request. "
     "Please rephrase it, for example by naming the business area, "
     "branch or date range you are interested in."
+)
+
+# The question was never read, so rephrasing it would not help.
+MODEL_DOWN_RESPONSE = (
+    "The AI model that reads questions isn't available right now, so I "
+    "couldn't look at yours. Please try again in a few minutes. If it keeps "
+    "happening, tell your administrator."
 )
 
 Domain = Literal[
@@ -688,7 +695,7 @@ async def route_request(
             resolved_query,
             _format_history(messages),
         )
-    except Exception:
+    except Exception as exc:
         # Model unavailable, invalid output after retries and fallback,
         # or an invalid plan: answer gracefully instead of failing the
         # whole request. Pending clarification state is left unchanged.
@@ -700,7 +707,11 @@ async def route_request(
                 "strategy": "none",
                 "reasoning": "Routing failed.",
             },
-            "final_response": ROUTING_FAILURE_RESPONSE,
+            "final_response": (
+                MODEL_DOWN_RESPONSE
+                if isinstance(exc, MODEL_DOWN_ERRORS)
+                else ROUTING_FAILURE_RESPONSE
+            ),
         }
 
     standalone_query = decision.standalone_query.strip() or resolved_query
