@@ -25,7 +25,11 @@ from app.auth.context import UserContext
 from app.auth.rbac import AUDIT_READ
 from app.core.config import settings
 from app.database.connection import engine
+from app.llm import groq_status
 from app.llm.versions import digest_mismatches, installed_model_digests, serving_models
+from app.rag import cohere
+from app.rag.embeddings import LOCAL_MODEL, MODEL_NAME
+from app.rag.retrieval.reranker import reranker_name
 from app.rag.vector_store import TABLE_NAME
 
 router = APIRouter(prefix="/health", tags=["Health"])
@@ -51,10 +55,24 @@ def _check_pgvector() -> dict[str, Any]:
         if version is None:
             raise RuntimeError("pgvector extension is not installed")
 
-        chunks = conn.execute(text(f'SELECT count(*) FROM "public"."{TABLE_NAME}"')).scalar()
+        # Chunks from before the column existed came from the local model.
+        chunks, stale = conn.execute(
+            text(
+                "SELECT count(*), count(*) FILTER "
+                "(WHERE COALESCE(embedding_model, :local) <> :current) "
+                f'FROM "public"."{TABLE_NAME}"'
+            ),
+            {"local": LOCAL_MODEL, "current": MODEL_NAME},
+        ).one()
 
     if not chunks:
         raise RuntimeError("document index is empty; run the ingestion pipeline")
+    # Vectors of two models can't be compared: search would find nonsense.
+    if stale:
+        raise RuntimeError(
+            f"{stale} of {chunks} chunks were indexed with another embedding model; "
+            "run the ingestion pipeline"
+        )
     return {"version": version, "chunks": chunks}
 
 
@@ -68,6 +86,40 @@ async def _check_ollama() -> dict[str, Any]:
     if changed:
         raise RuntimeError("; ".join(changed))
     return {"models": sorted(_required_ollama_models())}
+
+
+async def _check_groq() -> dict[str, Any]:
+    needed = set(serving_models().values()) if settings.LLM_PROVIDER == "groq" else set()
+    if settings.SPEECH_PROVIDER == "groq":
+        needed.add(settings.GROQ_SPEECH_MODEL)
+    missing = sorted(needed - await groq_status.available_models())
+    if missing:
+        raise RuntimeError(f"models not offered by Groq: {', '.join(missing)}")
+    return {"models": sorted(needed)}
+
+
+async def _check_cohere() -> dict[str, Any]:
+    if problem := cohere.last_problem():
+        raise RuntimeError(problem)
+    models = []
+    if settings.EMBEDDING_PROVIDER == "cohere":
+        models.append(settings.COHERE_EMBEDDING_MODEL)
+    if settings.RERANKER_PROVIDER == "cohere":
+        models.append(settings.COHERE_RERANKER_MODEL)
+    return {"models": models}
+
+
+def _model_checks() -> dict[str, Callable[[], Awaitable[dict[str, Any]]]]:
+    """One check for each model provider in use."""
+
+    checks: dict[str, Callable[[], Awaitable[dict[str, Any]]]] = {}
+    if settings.LLM_PROVIDER == "ollama":
+        checks["ollama"] = _check_ollama
+    if "groq" in (settings.LLM_PROVIDER, settings.SPEECH_PROVIDER):
+        checks["groq"] = _check_groq
+    if "cohere" in (settings.EMBEDDING_PROVIDER, settings.RERANKER_PROVIDER):
+        checks["cohere"] = _check_cohere
+    return checks
 
 
 def _check_redis() -> dict[str, Any]:
@@ -91,7 +143,7 @@ async def _check_mcp(request: Request) -> dict[str, Any]:
 async def _check_rag(request: Request) -> dict[str, Any]:
     if getattr(request.app.state, "rag_service", None) is None:
         raise RuntimeError("not started")
-    return {"reranker": settings.RAG_RERANKER_MODEL}
+    return {"reranker": reranker_name()}
 
 
 async def _run(check: Callable[[], Awaitable[dict[str, Any]]]) -> dict[str, Any]:
@@ -118,10 +170,10 @@ async def readiness(
     request: Request,
     user: UserContext | None = Depends(get_optional_user),
 ):
-    checks = {
+    checks: dict[str, Callable[[], Awaitable[dict[str, Any]]]] = {
         "database": lambda: asyncio.to_thread(_check_database),
         "pgvector": lambda: asyncio.to_thread(_check_pgvector),
-        "ollama": _check_ollama,
+        **_model_checks(),
         "mcp": lambda: _check_mcp(request),
         "rag": lambda: _check_rag(request),
         "redis": lambda: asyncio.to_thread(_check_redis),

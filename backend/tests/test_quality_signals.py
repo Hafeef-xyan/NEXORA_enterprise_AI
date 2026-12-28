@@ -216,9 +216,13 @@ def test_a_new_embedding_model_re_embeds_the_document(one_document, old_model):
 
 def test_each_chunk_records_its_embedding_model(monkeypatch, tmp_path):
     from langchain_core.documents import Document
+    from langchain_core.embeddings import FakeEmbeddings
 
-    added: list[Document] = []
-    store = SimpleNamespace(add_documents=lambda documents, ids: added.extend(documents))
+    added: list[dict] = []
+    store = SimpleNamespace(
+        add_embeddings=lambda texts, embeddings, metadatas, ids: added.extend(metadatas)
+    )
+    monkeypatch.setattr(pipeline, "get_embedding_model", lambda: FakeEmbeddings(size=4))
     monkeypatch.setattr(pipeline, "load_pdf", lambda path, document_hash: (["page"], {}))
     monkeypatch.setattr(
         pipeline,
@@ -231,7 +235,7 @@ def test_each_chunk_records_its_embedding_model(monkeypatch, tmp_path):
     monkeypatch.setattr(pipeline, "relative_source_path", lambda path: "hr/leave_policy.pdf")
 
     assert pipeline._store_document(store, tmp_path / "leave_policy.pdf", "hash-1") == 1
-    assert {doc.metadata["embedding_model"] for doc in added} == {EMBEDDING_MODEL}
+    assert {metadata["embedding_model"] for metadata in added} == {EMBEDDING_MODEL}
 
 
 # --- Reindex record and its retrieval check --------------------------------

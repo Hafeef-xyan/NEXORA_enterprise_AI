@@ -2,7 +2,7 @@
 
 Unit tests need nothing running. Tests marked `db` use the seeded
 PostgreSQL database from .env and are skipped when it is unreachable.
-No test calls Ollama or Gemini: the chat end-to-end tests replace the
+No test calls Ollama, Gemini, Groq or Cohere: the chat end-to-end tests replace the
 models with scripted ones.
 
     pytest                 # everything
@@ -14,6 +14,13 @@ import os
 # Before the app is imported: no SQL echo, no tracing from tests.
 os.environ["DEBUG"] = "false"
 os.environ["LANGFUSE_ENABLED"] = "false"
+# Nor may a test spend a real API's quota, whatever .env says.
+os.environ["LLM_PROVIDER"] = "ollama"
+os.environ["EMBEDDING_PROVIDER"] = "local"
+os.environ["RERANKER_PROVIDER"] = "local"
+os.environ["SPEECH_PROVIDER"] = "local"
+os.environ["GROQ_API_KEY"] = ""
+os.environ["COHERE_API_KEY"] = ""
 
 import pytest
 from sqlalchemy import text

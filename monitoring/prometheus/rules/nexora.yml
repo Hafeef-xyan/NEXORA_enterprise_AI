@@ -216,17 +216,17 @@ groups:
           summary: "Questions wait {{ $value | humanizeDuration }} (p95) for a free model slot"
           runbook: monitoring/RUNBOOK.md#nexoramodelqueueslow
 
-      - alert: NexoraLocalModelErrors
+      - alert: NexoraModelErrors
         expr: |
-          provider:nexora_llm_errors:ratio_rate10m{provider="ollama"} > 0.1
-            and sum by (provider) (increase(nexora_llm_requests_total{provider="ollama"}[10m])) >= 5
+          provider:nexora_llm_errors:ratio_rate10m{provider=~"ollama|groq"} > 0.1
+            and sum by (provider) (increase(nexora_llm_requests_total{provider=~"ollama|groq"}[10m])) >= 5
         for: 5m
         labels:
           severity: critical
         annotations:
-          summary: "{{ $value | humanizePercentage }} of local model calls fail"
-          description: "Ollama is down, overloaded, or missing a model."
-          runbook: monitoring/RUNBOOK.md#nexoralocalmodelerrors
+          summary: "{{ $value | humanizePercentage }} of model calls to {{ $labels.provider }} fail"
+          description: "The model server is down, over its limit, or missing a model."
+          runbook: monitoring/RUNBOOK.md#nexoramodelerrors
 
       # Every call to Gemini sends questions and ERP data to Google.
       - alert: NexoraCloudFallbackInUse

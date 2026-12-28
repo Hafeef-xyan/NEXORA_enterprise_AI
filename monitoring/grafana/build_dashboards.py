@@ -289,9 +289,9 @@ sel = 'role=~"$role", provider=~"$provider"'
 p = [row(L, "Right now")]
 p += [
     stat(L, "Calls/min", f"sum(rate(nexora_llm_requests_total{{{sel}}}[5m])) * 60", decimals=1),
-    stat(L, "Local errors", 'max(provider:nexora_llm_errors:ratio_rate10m{provider="ollama"}) or vector(0)', "percentunit",
+    stat(L, "Model errors", 'max(provider:nexora_llm_errors:ratio_rate10m{provider=~"ollama|groq"}) or vector(0)', "percentunit",
          thresholds=[(0.02, "orange"), (0.1, "red")]),
-    stat(L, "Cloud calls (24h)", 'sum(increase(nexora_llm_requests_total{provider="gemini"}[24h])) or vector(0)', decimals=0,
+    stat(L, "Gemini calls (24h)", 'sum(increase(nexora_llm_requests_total{provider="gemini"}[24h])) or vector(0)', decimals=0,
          thresholds=[(1, "orange")], desc="Each one sent a question and ERP data to Google."),
     stat(L, "1st token p95", "nexora:llm_time_to_first_token_seconds:p95_10m", "s", thresholds=[(10, "orange"), (20, "red")]),
     stat(L, "Tokens out/s", f'sum(rate(nexora_llm_tokens_total{{{sel}, kind="output"}}[5m]))', decimals=1),

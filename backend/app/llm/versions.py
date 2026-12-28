@@ -12,6 +12,7 @@ code: editing a prompt changes its hash with no version number to bump.
 Model versions are the Ollama model digests, read from Ollama at
 startup; a model re-pulled under the same name gets a new digest.
 OLLAMA_MODEL_DIGESTS pins the expected digests (see check_model_digests).
+Groq publishes no digests, so its models are recorded by name only.
 """
 
 import asyncio
@@ -40,11 +41,11 @@ def _hash(text: str) -> str:
 
 
 def serving_models() -> dict[str, str]:
-    """The local (Ollama) model of each role that answers users."""
+    """The primary model of each role that answers users."""
 
-    from app.llm.factory import _ROLE_SETTINGS
+    from app.llm.factory import role_models
 
-    return {role: _ROLE_SETTINGS[role][0] for role in SERVING_ROLES}
+    return {role: role_models(role)[0] for role in SERVING_ROLES}
 
 
 def prompt_texts() -> dict[str, str]:
@@ -138,6 +139,9 @@ async def load_model_digests() -> None:
     Best effort: without Ollama the API still starts (the readiness
     check reports it) and answers record model names without digests.
     """
+
+    if settings.LLM_PROVIDER != "ollama":
+        return
 
     try:
         digests = await installed_model_digests()

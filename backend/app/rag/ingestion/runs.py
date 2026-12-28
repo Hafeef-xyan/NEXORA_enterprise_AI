@@ -5,7 +5,8 @@ Every reindex (the setup job, `python -m app.cli.documents sync`,
 
 1. run the ingestion pipeline;
 2. run the retrieval eval over the questions whose documents are in
-   the index, so a reindex that hurts search is caught at once;
+   the index, so a reindex that hurts search is caught at once
+   (not with Cohere: it would spend two calls a question);
 3. store both in app_document_index_runs.
 
 The API reports the latest run as Prometheus metrics (app.core.metrics),
@@ -16,6 +17,7 @@ import logging
 from datetime import UTC, datetime
 from typing import Any
 
+from app.core.config import settings
 from app.database.connection import SessionLocal
 from app.database.models import DocumentIndexRun
 from app.rag.embeddings import MODEL_NAME as EMBEDDING_MODEL
@@ -71,10 +73,18 @@ def index_and_record(rebuild: bool = False) -> IngestionResult:
 
     started_at = datetime.now(UTC)
     result = run_ingestion_pipeline(rebuild=rebuild)
-    retrieval = retrieval_check()
+    # The setup job indexes on every start, so with Cohere this check would
+    # use up a trial key's monthly calls.
+    uses_cohere = "cohere" in (settings.EMBEDDING_PROVIDER, settings.RERANKER_PROVIDER)
+    retrieval = None if uses_cohere else retrieval_check()
     record_run(result, started_at, retrieval)
 
-    if retrieval is None:
+    if uses_cohere:
+        print(
+            "Retrieval check: skipped, to save Cohere calls. Run it with: "
+            "python -m app.rag.evaluation.retrieval_evaluator"
+        )
+    elif retrieval is None:
         print("Retrieval check: could not run (see the log).")
     elif retrieval["questions"] == 0:
         print(

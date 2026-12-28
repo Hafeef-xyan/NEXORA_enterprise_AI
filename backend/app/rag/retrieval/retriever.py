@@ -1,13 +1,13 @@
 """Hybrid retrieval over the chunks a user may read.
 
-1. Vector search (Qwen3 embeddings, HNSW) and keyword search (Postgres
+1. Vector search (HNSW) and keyword search (Postgres
    full text) each return candidates. The keyword query matches ANY of
    the question's words, ranked by how many match and how often: the
    library's own full-text half requires EVERY word, so natural
    questions almost never matched.
 2. Both lists are fused with reciprocal rank fusion (RRF): a chunk
    found by both rises; one found by only one search still competes.
-3. A cross-encoder reranks the fused candidates. The best min_k
+3. A reranker scores the fused candidates. The best min_k
    chunks are always kept, and further chunks while they score above
    the relevance threshold, up to top_k. The reranker scores short or
    informal questions ("office timings?") very low even for the right
@@ -17,8 +17,13 @@
 
 Both searches put the access filter in their SQL, so chunks the user
 may not read are never fetched.
+
+When Cohere does the embedding or ranking and can't (over its limit, or
+unreachable), search carries on with what is left: keyword search only,
+or the fused order without scores.
 """
 
+import logging
 from collections.abc import Iterable
 from typing import Any
 
@@ -29,7 +34,8 @@ from app.core.metrics import RAG_DURATION
 from app.core.tracing import observe
 from app.database.connection import engine as db_engine
 from app.rag.access import retrieval_filter
-from app.rag.retrieval.reranker import DocumentReranker
+from app.rag.cohere import CohereError
+from app.rag.retrieval.reranker import build_reranker
 from app.rag.vector_store import (
     DENSE_CANDIDATES,
     METADATA_COLUMN_NAMES,
@@ -38,6 +44,8 @@ from app.rag.vector_store import (
     TSV_LANG,
     get_vector_store,
 )
+
+logger = logging.getLogger(__name__)
 
 RRF_K = 60
 
@@ -122,7 +130,7 @@ class DocumentRetriever:
         min_k: int = 3,
     ):
         self.vector_store = get_vector_store()
-        self.reranker = DocumentReranker()
+        self.reranker = build_reranker()
 
         self.top_k = top_k
         self.dense_k = min(max(dense_k, top_k), DENSE_CANDIDATES)
@@ -158,10 +166,13 @@ class DocumentRetriever:
         if access_filter is None:
             return []
 
-        return reciprocal_rank_fusion(
-            self.dense_search(query, access_filter),
-            self.keyword_search(query, allowed),
-        )
+        try:
+            dense = self.dense_search(query, access_filter)
+        except CohereError as error:
+            logger.warning("Searching by keywords only: %s", error)
+            dense = []
+
+        return reciprocal_rank_fusion(dense, self.keyword_search(query, allowed))
 
     # Stage 2 ---------------------------------------------------------
 
@@ -197,7 +208,15 @@ class DocumentRetriever:
             candidates = self.candidates(query, permissions)[: self.rerank_k]
 
             with observe("rerank", "span", {"candidates": _describe(candidates)}) as ranked:
-                scored = self.reranker.rerank_with_scores(query=query, documents=candidates)
+                try:
+                    scored = self.reranker.rerank_with_scores(query=query, documents=candidates)
+                except CohereError as error:
+                    logger.warning("Documents were not ranked: %s", error)
+                    # Best guess first already; no scores to select by.
+                    selected = candidates[: self.top_k]
+                    ranked({"not_ranked": str(error)})
+                    found(_describe(selected))
+                    return selected
                 ranked(
                     [
                         {**_describe([document])[0], "score": round(score, 4)}

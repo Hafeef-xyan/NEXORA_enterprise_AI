@@ -5,6 +5,7 @@
 #   - every password and key in Docker secrets (deploy/secrets/), none in
 #     an env file;
 #   - a real mail server for users' emails and for alerts; no Mailpit;
+#   - the models at Groq and Cohere, none on this machine;
 #   - ENVIRONMENT=production, so the API refuses to start with any
 #     setting that is only safe on a developer's machine.
 #
@@ -20,6 +21,11 @@ x-prod-backend: &prod-backend
   # compose.yaml sets for these are removed.
   environment:
     ENVIRONMENT: production
+    # The keys are the GROQ_API_KEY and COHERE_API_KEY secrets.
+    LLM_PROVIDER: ${LLM_PROVIDER:-groq}
+    EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-cohere}
+    RERANKER_PROVIDER: ${RERANKER_PROVIDER:-cohere}
+    SPEECH_PROVIDER: ${SPEECH_PROVIDER:-groq}
     # The password comes from the DATABASE_PASSWORD secret.
     DATABASE_URL: postgresql+psycopg://nexora@db:5432/nexora
     DB_PASSWORD: !reset null
@@ -39,6 +45,8 @@ x-prod-backend: &prod-backend
     - source: POSTGRES_PASSWORD
       target: DATABASE_PASSWORD
     - JWT_SECRET_KEY
+    - GROQ_API_KEY
+    - COHERE_API_KEY
     - SMTP_PASSWORD
     - LANGFUSE_PUBLIC_KEY
     - LANGFUSE_SECRET_KEY
@@ -224,6 +232,10 @@ secrets:
     file: deploy/secrets/POSTGRES_PASSWORD
   JWT_SECRET_KEY:
     file: deploy/secrets/JWT_SECRET_KEY
+  GROQ_API_KEY:
+    file: deploy/secrets/GROQ_API_KEY
+  COHERE_API_KEY:
+    file: deploy/secrets/COHERE_API_KEY
   SMTP_PASSWORD:
     file: deploy/secrets/SMTP_PASSWORD
   GRAFANA_ADMIN_PASSWORD:

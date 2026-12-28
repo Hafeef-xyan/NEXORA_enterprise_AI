@@ -70,6 +70,36 @@ class Settings(BaseSettings):
     # so a runaway query can't hold a connection. 0 turns it off.
     DB_STATEMENT_TIMEOUT_MS: int = 30000
 
+    # Who runs the models. The defaults run on this machine, for
+    # development; compose.prod.yaml uses the external APIs, which are
+    # sent the questions, ERP data and document text they work on.
+    #   LLM_PROVIDER        supervisor, agents and document answers
+    #   EMBEDDING_PROVIDER  finding documents (a change re-indexes them)
+    #   RERANKER_PROVIDER   ranking the documents found
+    # Hold-to-talk has SPEECH_PROVIDER, below.
+    LLM_PROVIDER: Literal["ollama", "groq"] = "ollama"
+    EMBEDDING_PROVIDER: Literal["local", "cohere"] = "local"
+    RERANKER_PROVIDER: Literal["local", "cohere"] = "local"
+
+    # Groq (LLM_PROVIDER=groq, SPEECH_PROVIDER=groq). Its limits are
+    # counted per model, so the work is spread over three models, and
+    # each falls back to one that isn't its own.
+    GROQ_API_KEY: str = ""
+    GROQ_SUPERVISOR_MODEL: str = "openai/gpt-oss-20b"
+    GROQ_SUPERVISOR_FALLBACK_MODEL: str = "openai/gpt-oss-120b"
+    GROQ_AGENT_MODEL: str = "openai/gpt-oss-120b"
+    GROQ_AGENT_FALLBACK_MODEL: str = "openai/gpt-oss-20b"
+    GROQ_RAG_MODEL: str = "qwen/qwen3.8-27b"
+    GROQ_RAG_FALLBACK_MODEL: str = "openai/gpt-oss-120b"
+    GROQ_SPEECH_MODEL: str = "whisper-large-v3-turbo"
+
+    # Cohere (EMBEDDING_PROVIDER=cohere, RERANKER_PROVIDER=cohere).
+    COHERE_API_KEY: str = ""
+    COHERE_EMBEDDING_MODEL: str = "embed-v5.0-fast"
+    COHERE_RERANKER_MODEL: str = "rerank-v5.0-fast"
+
+    # Ollama (LLM_PROVIDER=ollama), with Gemini as its fallback when
+    # there is a key.
     GEMINI_API_KEY: str = ""
     OLLAMA_BASE_URL: str = "http://localhost:11434"
 
@@ -138,9 +168,10 @@ class Settings(BaseSettings):
     RAG_REQUEST_TIMEOUT_SECONDS: float = 180.0
 
     # Speech to text for hold-to-talk (app/services/speech_service.py).
-    # "local" runs Whisper on the processor, for development; "off"
-    # hides the button. An external provider for production goes there.
-    SPEECH_PROVIDER: Literal["local", "off"] = "local"
+    # "local" runs Whisper on the processor, for development; "groq"
+    # sends the recording to Groq (GROQ_SPEECH_MODEL); "off" hides the
+    # button.
+    SPEECH_PROVIDER: Literal["local", "groq", "off"] = "local"
     # A faster-whisper model (Hugging Face name, or a folder). Exact
     # rather than quick: 7-10 s a sentence on a laptop processor.
     SPEECH_MODEL: str = "mobiuslabsgmbh/faster-whisper-large-v3-turbo"
@@ -310,6 +341,26 @@ class Settings(BaseSettings):
             url = make_url(self.DATABASE_URL).set(password=self.DATABASE_PASSWORD)
             self.DATABASE_URL = url.render_as_string(hide_password=False)
         return self
+
+
+def missing_api_keys(settings: Settings) -> list[str]:
+    """Keys the chosen model providers need and don't have."""
+
+    needed = {
+        "GROQ_API_KEY": "groq" in (settings.LLM_PROVIDER, settings.SPEECH_PROVIDER),
+        "COHERE_API_KEY": "cohere" in (settings.EMBEDDING_PROVIDER, settings.RERANKER_PROVIDER),
+    }
+    return [name for name, used in needed.items() if used and not getattr(settings, name).strip()]
+
+
+def check_model_keys(settings: Settings) -> None:
+    """Refuse to start without them: every question would fail."""
+
+    if missing := missing_api_keys(settings):
+        raise RuntimeError(
+            f"Missing {' and '.join(missing)}: add it to .env, or set the *_PROVIDER "
+            "settings back to the local models (see .env.example)."
+        )
 
 
 settings = Settings()

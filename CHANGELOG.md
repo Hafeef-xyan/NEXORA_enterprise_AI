@@ -19,6 +19,12 @@ rolled back ([deploy/README.md](deploy/README.md#roll-back)).
   words from a fixed script, and nothing beside HR answers, contact
   details, errors or refusals. A dot flies from her to each agent as it
   starts, and back when it delivers.
+- **Groq and Cohere**: every model can run at an external API instead of
+  on this machine, chosen by `LLM_PROVIDER`, `EMBEDDING_PROVIDER`,
+  `RERANKER_PROVIDER` and `SPEECH_PROVIDER`. Production uses them by
+  default and needs the `GROQ_API_KEY` and `COHERE_API_KEY` secrets. The
+  first start re-indexes every document. When Cohere can't answer,
+  search falls back to keywords or to unranked results.
 - **Small talk**: greetings, thanks and "what can you do?" get an instant
   reply from fixed text, with no model, agent or business data. The list
   of what to ask shows only what the person's role allows.
