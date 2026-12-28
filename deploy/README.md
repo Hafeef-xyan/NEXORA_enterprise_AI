@@ -27,9 +27,10 @@ one section per alert.
 - Ports 80 and 443 open to the internet, for Let's Encrypt and users.
 - DNS: `<domain>`, `grafana.<domain>` and `langfuse.<domain>` pointing
   at the server.
-- Ollama with the models pulled (README, "Before the first start"), on
-  this server or a GPU machine it can reach (`OLLAMA_BASE_URL`). The
-  load test sizes it: [loadtest/README.md](../loadtest/README.md).
+- A Groq API key (chat models and hold-to-talk) and a Cohere API key
+  (document search). No GPU or Ollama. Questions, ERP data, document text
+  and recordings are sent to them: check their terms, and that the plan's
+  limits fit your users, before putting real company data in.
 - A mail server that accepts STARTTLS on 587, with an account for NEXORA.
 - Memory: the stack used 3.6 GB idle without the model (Langfuse's
   ClickHouse is the largest part). Allow 8 GB for load and the models the
@@ -45,7 +46,8 @@ All commands run from the repository root on the server.
    `chmod 600 .env`.
 2. **Secrets.** `python3 deploy/make_secrets.py` writes a random value
    for each one, into a folder open only to you. Put the mail account's
-   password in `deploy/secrets/SMTP_PASSWORD`. Copy the folder somewhere
+   password in `deploy/secrets/SMTP_PASSWORD`, and the API keys in
+   `deploy/secrets/GROQ_API_KEY` and `deploy/secrets/COHERE_API_KEY`. Copy the folder somewhere
    safe too, such as a password manager: without it, Langfuse's
    encrypted data and the database can't be opened.
 3. **Documents.** Put the company documents and their `manifest.json` in
@@ -58,7 +60,7 @@ All commands run from the repository root on the server.
    ```
 
    On the first start the setup job loads the ERP data, applies the
-   migrations, indexes the documents and downloads the reranker. That
+   migrations and indexes the documents. That
    takes a few minutes. Caddy gets the certificates once DNS resolves.
 5. **The first administrator.** Production makes no shared accounts.
    Pick the administrator's ERP user and give it a password:
@@ -170,6 +172,7 @@ containers.
 | `POSTGRES_PASSWORD` | See below. |
 | `GRAFANA_ADMIN_PASSWORD` | `docker compose up -d --wait --force-recreate grafana`, then `docker compose exec grafana sh -c 'grafana cli admin reset-admin-password --password-from-stdin < /run/secrets/GRAFANA_ADMIN_PASSWORD'` |
 | `SMTP_PASSWORD` | Change it at the mail provider, write it to the file, then `docker compose up -d --wait --force-recreate api maintenance alertmanager`. |
+| `GROQ_API_KEY`, `COHERE_API_KEY` | Make a new key at the provider, write it to the file, `docker compose up -d --wait --force-recreate api maintenance`, then delete the old key. |
 | `LANGFUSE_REDIS_PASSWORD` | `docker compose up -d --wait --force-recreate langfuse-redis langfuse-web langfuse-worker` |
 | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | Make a new key pair in Langfuse (project settings, API keys), write both files, then `docker compose up -d --wait --force-recreate api maintenance` and delete the old pair in Langfuse. |
 | `LANGFUSE_ADMIN_PASSWORD` | Change it in Langfuse, signed in, and write it to the file for the next person. |

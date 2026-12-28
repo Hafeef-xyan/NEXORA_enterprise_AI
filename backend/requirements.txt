@@ -37,6 +37,9 @@ langgraph==1.2.25
 langgraph-checkpoint-postgres==3.2.1
 langchain-ollama==1.1.0
 langchain-google-genai==4.4.3
+# 1.2.1 needs a newer langchain-core.
+langchain-groq==1.2.0
+groq==1.7.0
 mcp==2.3.0
 # LLMOps: traces, scores and datasets in the self-hosted Langfuse.
 langfuse==5.3.0

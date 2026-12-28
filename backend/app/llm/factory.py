@@ -2,17 +2,20 @@ import logging
 from collections.abc import Sequence
 from typing import Any
 
+import groq
 import httpx
 from langchain_core.exceptions import OutputParserException
-from langchain_core.runnables import Runnable
+from langchain_core.runnables import Runnable, RunnableLambda
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_google_genai.chat_models import GoogleAPIError, GoogleRateLimitError
+from langchain_groq import ChatGroq
 from langchain_ollama import ChatOllama
 from ollama import ResponseError as OllamaResponseError
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, SecretStr, ValidationError
 
 from app.core.config import settings
 from app.llm.metrics import LLMMetricsCallback
+from app.llm.strict_schema import parser, response_format
 
 logger = logging.getLogger(__name__)
 
@@ -51,6 +54,63 @@ _ROLE_SETTINGS = {
         settings.RAG_FALLBACK_MODEL,
     ),
 }
+
+
+def role_models(role: str) -> tuple[str, str]:
+    """A role's (primary, fallback) models, at the provider in use."""
+
+    ollama_models = _ROLE_SETTINGS[role]
+    if settings.LLM_PROVIDER == "ollama":
+        return ollama_models
+    if role == "supervisor":
+        return settings.GROQ_SUPERVISOR_MODEL, settings.GROQ_SUPERVISOR_FALLBACK_MODEL
+    if role == "rag":
+        return settings.GROQ_RAG_MODEL, settings.GROQ_RAG_FALLBACK_MODEL
+    return settings.GROQ_AGENT_MODEL, settings.GROQ_AGENT_FALLBACK_MODEL
+
+
+def _build_groq(model_name: str, role: str, max_retries: int) -> ChatGroq:
+    # Reasoning counts towards Groq's token limits, so keep it short, and
+    # never let it into an answer. The two families spell that differently.
+    reasoning: dict[str, Any] = (
+        {"reasoning_effort": "low", "model_kwargs": {"include_reasoning": False}}
+        if model_name.startswith("openai/gpt-oss")
+        else {"reasoning_effort": "none", "reasoning_format": "hidden"}
+    )
+    return ChatGroq(
+        model=model_name,
+        # Building a model must work without a key (tests, the CLI);
+        # check_model_keys stops the API from starting without one.
+        api_key=SecretStr(settings.GROQ_API_KEY.strip() or "not-set"),
+        temperature=settings.LLM_TEMPERATURE,
+        timeout=settings.LLM_TIMEOUT_SECONDS,
+        max_retries=max_retries,
+        callbacks=[LLMMetricsCallback(role, "groq", model_name)],
+        **reasoning,
+    )
+
+
+def _get_groq_llm(
+    role: str,
+    tools: list[Any] | None,
+    structured_output: type[BaseModel] | None,
+) -> Runnable:
+    """A role's Groq model, backed by a second one with limits of its own."""
+
+    def configure(model: ChatGroq) -> Runnable:
+        if structured_output is not None:
+            return model.bind(response_format=response_format(structured_output)) | RunnableLambda(
+                parser(structured_output)
+            )
+        return model.bind_tools(tools) if tools else model
+
+    primary, fallback = role_models(role)
+    # Over its limit, the first model hands over at once rather than wait;
+    # the second waits as long as Groq asks, since nothing comes after it.
+    return configure(_build_groq(primary, role, max_retries=0)).with_fallbacks(
+        [configure(_build_groq(fallback, role, max_retries=2))],
+        exceptions_to_handle=_FALLBACK_ERRORS,
+    )
 
 
 def _build_gemini(model_name: str, role: str):
@@ -117,6 +177,8 @@ MODEL_DOWN_ERRORS = (
     # memory, or a broken install. It accepts the connection, so none of
     # the connection errors below cover it.
     OllamaResponseError,
+    # Groq: over a limit, unreachable, a wrong key, or a request it refused.
+    groq.APIError,
     TimeoutError,
     ConnectionError,
     httpx.TimeoutException,
@@ -141,13 +203,17 @@ def get_llm(
     role = role.strip().lower()
 
     try:
-        primary_model, fallback_model = _ROLE_SETTINGS[role]
+        primary_model, fallback_model = role_models(role)
     except KeyError as exc:
         available_roles = ", ".join(sorted(_ROLE_SETTINGS))
 
         raise ValueError(f"Unknown LLM role {role!r}. Available roles: {available_roles}") from exc
 
     tool_list = list(tools) if tools else None
+
+    if settings.LLM_PROVIDER == "groq":
+        return _get_groq_llm(role, tool_list, structured_output)
+
     num_ctx = num_ctx_for(role, primary_model)
 
     def configure_model(model: Any) -> Any:

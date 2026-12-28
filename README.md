@@ -33,6 +33,12 @@ secrets and real email, see [deploy/README.md](deploy/README.md).
    evals also use `qwen2.5:14b-instruct-q4_K_M` (9.0 GB) as their judge.
    To use an Ollama elsewhere, set `OLLAMA_BASE_URL` (see Settings).
 
+   **Or no local models at all:** put a Groq and a Cohere API key in
+   `.env` and set the four `*_PROVIDER` settings (`.env.example`). Groq
+   then runs the supervisor, the agents, document answers and
+   hold-to-talk, and Cohere finds and ranks documents. Your questions and
+   data are sent to them. Production does this by default.
+
 3. **Company documents (optional).** Without them the stack indexes
    eight fictional sample documents from `knowledge_base/samples/`. To
    index the real ones, set `NEXORA_DOCUMENTS_DIR` in `.env` to their

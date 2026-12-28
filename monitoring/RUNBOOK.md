@@ -120,7 +120,7 @@ the API's connections are named `nexora-api` and the checkpointer's
 More than 20% of chat turns errored or timed out in 15 minutes.
 
 1. _Models (LLMOps)_ → **Errors by provider**. If the local model is
-   failing, see [NexoraLocalModelErrors](#nexoralocalmodelerrors).
+   failing, see [NexoraModelErrors](#nexoramodelerrors).
 2. **Agent runs** shows which agent fails. Its errors are in the API log,
    tagged with the request ID.
 3. Timeouts: compare **Chat answer time** with
@@ -170,9 +170,19 @@ seconds, before the model even starts on a question.
    **GPU memory**) or a tool keeps failing (**Tool loops stopped**).
 3. Steady load: see NexoraModelBusy, step 3.
 
-## NexoraLocalModelErrors
+## NexoraModelErrors
 
-More than 10% of calls to Ollama fail.
+More than 10% of calls to Groq or Ollama fail. The alert says which.
+
+**Groq**
+
+1. **System health** says whether the key is refused or a model is gone.
+2. Over a limit (`429` in the API log)? The Groq console shows the limits
+   and today's use. Limits are per model: move a role to another one with
+   the `GROQ_*_MODEL` settings, or raise the plan.
+3. Otherwise check Groq's status page.
+
+**Ollama**
 
 1. Is Ollama running on the host? Run `ollama ps`. Can the containers
    reach `OLLAMA_BASE_URL`?
@@ -202,7 +212,9 @@ compete for GPU memory.
 Document search (hybrid search plus rerank) has been over 5 seconds
 (p95) for 10 minutes.
 
-1. The reranker runs on the API's CPU. Check the API container's CPU.
+1. A local reranker runs on the API's CPU: check the API container's
+   CPU. With Cohere, look for "Documents were not ranked" or "Searching
+   by keywords only" in the API log.
 2. A very large document library makes the vector search slower. Check
    **Database size** and run `ANALYZE` on the chunk table.
 
