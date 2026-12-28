@@ -5,4 +5,4 @@ pytest==9.2.0
 # Code standards (also run by pre-commit and backend CI).
 ruff==0.17.8
 mypy==2.5.0
-pre-commit==4.6.2
+pre-commit==4.7.0
