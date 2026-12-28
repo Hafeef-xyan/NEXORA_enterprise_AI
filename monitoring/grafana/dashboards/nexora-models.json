@@ -183,7 +183,7 @@
     {
       "type": "stat",
       "id": 3,
-      "title": "Local errors",
+      "title": "Model errors",
       "description": "",
       "datasource": {
         "type": "prometheus",
@@ -201,7 +201,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max(provider:nexora_llm_errors:ratio_rate10m{provider=\"ollama\"}) or vector(0)",
+          "expr": "max(provider:nexora_llm_errors:ratio_rate10m{provider=~\"ollama|groq\"}) or vector(0)",
           "legendFormat": "__auto",
           "refId": "A"
         }
@@ -249,7 +249,7 @@
     {
       "type": "stat",
       "id": 4,
-      "title": "Cloud calls (24h)",
+      "title": "Gemini calls (24h)",
       "description": "Each one sent a question and ERP data to Google.",
       "datasource": {
         "type": "prometheus",

@@ -8,6 +8,8 @@ export const COMPONENTS = {
   database: { label: "Database", about: "PostgreSQL with the ERP data and the app's own tables" },
   pgvector: { label: "Vector store", about: "pgvector, holding the document index" },
   ollama: { label: "Language models", about: "Ollama, running the agents' and the answer models" },
+  groq: { label: "Language models (Groq)", about: "Groq, running the agents and hold-to-talk" },
+  cohere: { label: "Search models (Cohere)", about: "Cohere, finding and ranking documents" },
   mcp: { label: "MCP server", about: "The tools the agents query the ERP with" },
   rag: { label: "Document search", about: "Retrieval and the reranker" },
   redis: { label: "Shared store", about: "Rate limits and the sign-in throttle" },
@@ -47,6 +49,8 @@ function factsOf(name: string, info: Record<string, unknown>): string[] {
       facts.push(count(info.chunks, "document chunk", "document chunks"));
       break;
     case "ollama":
+    case "groq":
+    case "cohere":
       if (Array.isArray(info.models)) facts.push(...info.models.map(text));
       break;
     case "mcp":

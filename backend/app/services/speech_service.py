@@ -6,11 +6,9 @@ recording and gets words back. SPEECH_PROVIDER picks who does the work:
 local  Whisper on this machine's processor (the GPU belongs to the
        answer models). For development. The model is never downloaded
        while the API runs: `python -m app.cli.speech download`.
+groq   Whisper on Groq's API. Recordings leave your infrastructure, so
+       say so to the people using it.
 off    no speech; the app shows no talk button.
-
-To use an external API in production, add a class with the same
-`transcribe` and name it in `_build`. Recordings then leave your
-infrastructure, so say so to the people using it.
 
 A recording lives in memory for the length of the request. Neither it
 nor its words are stored or logged here; the question is only kept once
@@ -24,6 +22,7 @@ import wave
 from functools import lru_cache
 from typing import Any, Protocol
 
+import groq
 import numpy as np
 
 from app.auth.branch_access import BranchScope, branch_names
@@ -95,6 +94,16 @@ def read_wav(data: bytes) -> np.ndarray:
     return samples
 
 
+def write_wav(samples: np.ndarray) -> bytes:
+    """The WAV that read_wav reads."""
+
+    out = io.BytesIO()
+    with wave.open(out, "wb") as recording:
+        recording.setparams((1, SAMPLE_BYTES, SAMPLE_RATE, 0, "NONE", ""))
+        recording.writeframes((samples * 32767).astype("<i2").tobytes())
+    return out.getvalue()
+
+
 class LocalWhisper:
     """Whisper through CTranslate2, one recording at a time."""
 
@@ -132,6 +141,41 @@ class LocalWhisper:
             self._lock.release()
 
 
+class GroqWhisper:
+    """Whisper on Groq's API."""
+
+    # Quieter than this (of 1) is an empty recording: no call needed.
+    SILENCE = 0.01
+    # Whisper's own sign that it is making words up from noise.
+    NO_SPEECH = 0.6
+
+    def __init__(self, client: groq.Groq):
+        self._client = client
+
+    def transcribe(self, samples: np.ndarray, names: list[str]) -> str:
+        if np.abs(samples).max(initial=0) < self.SILENCE:
+            return ""
+        try:
+            answer = self._client.audio.transcriptions.create(
+                file=("question.wav", write_wav(samples)),
+                model=settings.GROQ_SPEECH_MODEL,
+                language="en",
+                prompt=_hint(names),
+                temperature=0,
+                response_format="verbose_json",
+            )
+        except groq.RateLimitError as error:
+            raise SpeechBusyError from error
+        segments = answer.model_dump().get("segments")
+        if segments is None:
+            return answer.text.strip()
+        return " ".join(
+            segment["text"].strip()
+            for segment in segments
+            if (segment.get("no_speech_prob") or 0) < self.NO_SPEECH
+        ).strip()
+
+
 def _hint(names: list[str]) -> str:
     """Names Whisper would otherwise spell by ear ("Ka Chi")."""
 
@@ -141,6 +185,18 @@ def _hint(names: list[str]) -> str:
 
 @lru_cache(maxsize=1)
 def _build() -> Transcriber:
+    if settings.SPEECH_PROVIDER == "groq":
+        if not settings.GROQ_API_KEY.strip():
+            raise SpeechUnavailableError("GROQ_API_KEY is empty")
+        # No retries: the person is waiting, and can press the button again.
+        return GroqWhisper(
+            groq.Groq(
+                api_key=settings.GROQ_API_KEY.strip(),
+                timeout=settings.SPEECH_MAX_WAIT_SECONDS,
+                max_retries=0,
+            )
+        )
+
     from faster_whisper.utils import download_model
 
     try:

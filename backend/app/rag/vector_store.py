@@ -28,10 +28,10 @@ from sqlalchemy import text
 
 from app.core.config import settings
 from app.database.connection import engine as db_engine
-from app.rag.embeddings import get_embedding_model
+from app.rag.embeddings import DIMENSIONS, get_embedding_model
 
 TABLE_NAME = "nexora_document_chunks"
-VECTOR_SIZE = 1024
+VECTOR_SIZE = DIMENSIONS
 TSV_COLUMN = "content_tsv"
 TSV_LANG = "pg_catalog.english"
 TSV_INDEX_NAME = f"{TABLE_NAME}_tsv_idx"

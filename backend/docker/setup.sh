@@ -30,10 +30,10 @@ else
   echo "[setup] Create one with: python -m app.cli.documents manifest <folder>"
 fi
 
-echo "[setup] 4/6 Reranker model (downloaded once, kept on a volume)"
-python -c "from app.core.config import settings; from app.rag.retrieval.reranker import get_reranker; get_reranker(settings.RAG_RERANKER_MODEL)"
+echo "[setup] 4/6 Reranker model (local only: downloaded once, kept on a volume)"
+python -c "from app.rag.retrieval.reranker import build_reranker; build_reranker()"
 
-echo "[setup] 5/6 Speech model (downloaded once, kept on a volume)"
+echo "[setup] 5/6 Speech model (local only: downloaded once, kept on a volume)"
 # Only for the talk button: without it, the app works and hides that.
 python -m app.cli.speech download || echo "[setup] No speech model: the talk button stays hidden."
 

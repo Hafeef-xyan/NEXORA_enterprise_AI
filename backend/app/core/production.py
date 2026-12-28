@@ -100,7 +100,22 @@ def production_warnings(settings: Settings) -> list[str]:
 
     warnings: list[str] = []
 
-    if settings.GEMINI_API_KEY.strip():
+    if settings.LLM_PROVIDER == "groq":
+        warnings.append(
+            "LLM_PROVIDER is groq: questions, ERP data, document passages and "
+            "personal details are sent to Groq."
+        )
+
+    if settings.SPEECH_PROVIDER == "groq":
+        warnings.append("SPEECH_PROVIDER is groq: voice recordings are sent to Groq.")
+
+    if "cohere" in (settings.EMBEDDING_PROVIDER, settings.RERANKER_PROVIDER):
+        warnings.append(
+            "Document search uses Cohere: questions and the text of every indexed "
+            "document are sent to Cohere."
+        )
+
+    if settings.LLM_PROVIDER == "ollama" and settings.GEMINI_API_KEY.strip():
         warnings.append(
             "GEMINI_API_KEY is set: when a local model fails, questions, ERP data "
             "and personal details are sent to Google's Gemini API."

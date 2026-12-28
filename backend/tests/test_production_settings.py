@@ -90,6 +90,9 @@ def test_every_problem_is_reported_at_once():
     ("change", "mentions"),
     [
         ({"GEMINI_API_KEY": "key"}, "Gemini"),
+        ({"LLM_PROVIDER": "groq"}, "sent to Groq"),
+        ({"SPEECH_PROVIDER": "groq"}, "voice recordings"),
+        ({"EMBEDDING_PROVIDER": "cohere"}, "sent to Cohere"),
         ({**TRACED, "LANGFUSE_HOST": "https://cloud.langfuse.com"}, "Langfuse's cloud"),
         ({**TRACED, "LANGFUSE_MASK_CONTACT_DETAILS": False}, "MASK_CONTACT"),
         ({"SMTP_STARTTLS": False}, "STARTTLS"),

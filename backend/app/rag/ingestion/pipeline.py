@@ -27,6 +27,7 @@ from sqlalchemy import text
 from app.database.connection import engine as db_engine
 from app.rag.access import access_for_category
 from app.rag.embeddings import MODEL_NAME as EMBEDDING_MODEL
+from app.rag.embeddings import get_embedding_model
 from app.rag.ingestion.chunker import chunk_document
 from app.rag.ingestion.loader import (
     category_for,
@@ -42,8 +43,6 @@ from app.rag.vector_store import (
 )
 
 logger = logging.getLogger(__name__)
-
-BATCH_SIZE = 16
 
 
 @dataclass
@@ -109,15 +108,19 @@ def _store_document(vector_store, pdf_path, document_hash: str) -> int:
     for chunk in chunks:
         chunk.metadata["embedding_model"] = EMBEDDING_MODEL
 
-    # Replace the document: delete every old chunk first.
-    _delete_documents([source_path])
+    # Embed before deleting anything: when the embedding API fails, the
+    # version stored before stays searchable.
+    texts = [chunk.page_content for chunk in chunks]
+    embeddings = get_embedding_model().embed_documents(texts)
 
-    for start in range(0, len(chunks), BATCH_SIZE):
-        batch = chunks[start : start + BATCH_SIZE]
-        vector_store.add_documents(
-            documents=batch,
-            ids=[chunk.metadata["chunk_id"] for chunk in batch],
-        )
+    # Replace the document: every old chunk goes.
+    _delete_documents([source_path])
+    vector_store.add_embeddings(
+        texts=texts,
+        embeddings=embeddings,
+        metadatas=[chunk.metadata for chunk in chunks],
+        ids=[chunk.metadata["chunk_id"] for chunk in chunks],
+    )
     return len(chunks)
 
 

@@ -83,8 +83,27 @@ tests:
               description: "The local model failed and data left the building."
               runbook: monitoring/RUNBOOK.md#nexoracloudfallbackinuse
       - eval_time: 20m
-        alertname: NexoraLocalModelErrors
+        alertname: NexoraModelErrors
         exp_alerts: []
+
+  # Groq refusing calls (over its limit, a revoked key).
+  - interval: 1m
+    input_series:
+      - series: 'nexora_llm_requests_total{role="sales", provider="groq", model="openai/gpt-oss-120b", outcome="ok"}'
+        values: "0+5x30"
+      - series: 'nexora_llm_requests_total{role="sales", provider="groq", model="openai/gpt-oss-120b", outcome="error"}'
+        values: "0+5x30"
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: NexoraModelErrors
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              provider: groq
+            exp_annotations:
+              summary: "50% of model calls to groq fail"
+              description: "The model server is down, over its limit, or missing a model."
+              runbook: monitoring/RUNBOOK.md#nexoramodelerrors
 
   - interval: 1m
     input_series:

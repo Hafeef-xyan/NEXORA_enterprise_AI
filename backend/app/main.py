@@ -11,7 +11,7 @@ from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from app.api.errors import register_error_handlers
 from app.api.middleware import RequestContextMiddleware, compile_route_templates
 from app.api.routes import admin, auth, chat, data, documents, health, insights, rag, speech, users
-from app.core.config import settings
+from app.core.config import check_model_keys, settings
 from app.core.logging import setup_logging
 from app.core.metrics import init_label_sets, track_db_pool, track_document_index
 from app.core.production import check_production_settings
@@ -56,6 +56,8 @@ async def runtime_lifespan(app: FastAPI) -> AsyncIterator[None]:
     check_production_settings(settings)
     # Refuse to start without a usable JWT secret.
     check_auth_configuration()
+    # And without the keys of the model APIs in use.
+    check_model_keys(settings)
     configure_tracing()
     # The model digests every answer records (app.llm.versions).
     await load_model_digests()

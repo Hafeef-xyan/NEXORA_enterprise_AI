@@ -4,8 +4,8 @@
     python deploy/make_secrets.py --rotate NAME [NAME ...]
 
 Every secret is random hex (URL-safe, so it can go inside a connection
-URL) except SMTP_PASSWORD, which comes from your mail provider: an empty
-file is created for you to fill in. Existing files are never changed
+URL) except the ones you are given: SMTP_PASSWORD, GROQ_API_KEY and
+COHERE_API_KEY. An empty file is created for you to fill in. Existing files are never changed
 unless named with --rotate. Values are never printed.
 
 The folder is open only to you (0700). The files inside are 0644: the
@@ -39,7 +39,12 @@ GENERATED = {
     "LANGFUSE_PUBLIC_KEY": lambda: "pk-lf-" + secrets.token_hex(16),
     "LANGFUSE_SECRET_KEY": lambda: "sk-lf-" + secrets.token_hex(24),
 }
-SUPPLIED = ("SMTP_PASSWORD",)
+# name -> what to put in the file.
+SUPPLIED = {
+    "SMTP_PASSWORD": "your mail server's password",
+    "GROQ_API_KEY": "your Groq API key",
+    "COHERE_API_KEY": "your Cohere API key",
+}
 
 # Changing these after first start needs more than a restart: the data
 # was created or encrypted with the old value (deploy/README.md,
@@ -95,11 +100,11 @@ def main() -> int:
         ) else ""
         print(f"{action:8} {name}{note}")
 
-    for name in SUPPLIED:
+    for name, what in SUPPLIED.items():
         path = SECRETS_DIR / name
         if not path.exists():
             write(path, "")
-            print(f"created  {name} (empty: put your mail server's password in it)")
+            print(f"created  {name} (empty: put {what} in it)")
 
     print(f"Secrets are in {SECRETS_DIR}")
     return 0
