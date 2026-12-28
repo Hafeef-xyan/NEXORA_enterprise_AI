@@ -54,7 +54,7 @@ COPY data_generation/erp_schema.sql data_generation/generate_python_generator.py
 # The release version, shared with the frontend (VERSION, CHANGELOG.md).
 COPY VERSION /nexora/VERSION
 COPY backend/ /nexora/backend/
-RUN chmod +x docker/entrypoint.sh docker/setup.sh
+RUN chmod +x docker/entrypoint.sh docker/setup.sh docker/set-logins.sh
 
 USER nexora
 EXPOSE 8000

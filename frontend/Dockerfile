@@ -19,8 +19,14 @@ FROM nginx:1.30.7-alpine3.24@sha256:caf4e1e032a20f9c3c5e28fc7f25ffd768ad8677b497
 # it is rebuilt: apply them (Trivy checks the result in CI).
 RUN apk upgrade --no-cache \
  && sed -i -e '/^user /d' -e 's|^pid .*|pid /tmp/nginx.pid;|' /etc/nginx/nginx.conf
+# The start-up script writes the filled-in configuration here, as uid 101.
+RUN chown -R 101:101 /etc/nginx/conf.d
 USER 101
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+# Where the API is: compose's name for it. On Cloud Run both containers
+# share one address (deploy/cloudrun/service.yaml).
+ENV API_UPSTREAM=http://api:8000 \
+    NGINX_ENVSUBST_FILTER=^API_UPSTREAM$
+COPY nginx.conf /etc/nginx/templates/default.conf.template
 COPY security-headers.conf /etc/nginx/security-headers.conf
 COPY --from=build /app/dist /usr/share/nginx/html
 # 8081: stub_status for the metrics exporter, internal only.

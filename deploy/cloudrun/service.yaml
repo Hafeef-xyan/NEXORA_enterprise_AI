@@ -1,0 +1,90 @@
+# NEXORA on Cloud Run: the web and API containers in one service, so they
+# share one address and the API is reachable only through the web server.
+# envsubst fills in the ${NAMES} from settings.sh; see README.md.
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: nexora
+  labels:
+    cloud.googleapis.com/location: ${REGION}
+spec:
+  template:
+    metadata:
+      annotations:
+        # One instance, always on. Request limits and the model queue are
+        # kept in the API's memory: more instances need Redis (REDIS_URL).
+        autoscaling.knative.dev/minScale: "1"
+        autoscaling.knative.dev/maxScale: "1"
+        # Emails are sent after the reply: keep the CPU on between requests.
+        run.googleapis.com/cpu-throttling: "false"
+        run.googleapis.com/startup-cpu-boost: "true"
+        run.googleapis.com/execution-environment: gen2
+        run.googleapis.com/cloudsql-instances: ${SQL_INSTANCE}
+        # The web server starts once the API answers its startup probe.
+        run.googleapis.com/container-dependencies: '{"web":["api"]}'
+    spec:
+      serviceAccountName: ${SERVICE_ACCOUNT}
+      # Long answers stream for minutes.
+      timeoutSeconds: 900
+      containers:
+        - name: web
+          image: ${REPO}/nexora-web:${TAG}
+          ports:
+            - containerPort: 8080
+          env:
+            - name: API_UPSTREAM
+              value: http://127.0.0.1:8000
+          resources:
+            limits: { cpu: "1", memory: 512Mi }
+        - name: api
+          image: ${REPO}/nexora-backend:${TAG}
+          env:
+            - { name: ENVIRONMENT, value: production }
+            - { name: LOG_JSON, value: "true" }
+            - { name: APP_PUBLIC_URL, value: "${APP_URL}" }
+            - { name: CORS_ORIGINS, value: "[]" }
+            - { name: REFRESH_COOKIE_SECURE, value: "true" }
+            # The web container, and Google's front end before it: the
+            # address in front of those is the user's own.
+            - { name: FORWARDED_ALLOW_IPS, value: "127.0.0.1,169.254.0.0/16" }
+            - { name: LLM_PROVIDER, value: groq }
+            - { name: SPEECH_PROVIDER, value: groq }
+            - { name: EMBEDDING_PROVIDER, value: cohere }
+            - { name: RERANKER_PROVIDER, value: cohere }
+            - { name: LANGFUSE_ENABLED, value: "false" }
+            - { name: SMTP_HOST, value: "${SMTP_HOST}" }
+            - { name: SMTP_PORT, value: "${SMTP_PORT}" }
+            - { name: SMTP_USERNAME, value: "${SMTP_USERNAME}" }
+            - { name: SMTP_STARTTLS, value: "true" }
+            - { name: MAIL_FROM, value: "${MAIL_FROM}" }
+            # A small Cloud SQL instance takes few connections.
+            - { name: DB_POOL_SIZE, value: "5" }
+            - { name: DB_MAX_OVERFLOW, value: "10" }
+            - name: DATABASE_URL
+              value: postgresql+psycopg://nexora@/nexora?host=/cloudsql/${SQL_INSTANCE}
+            - name: DATABASE_PASSWORD
+              valueFrom: { secretKeyRef: { name: nexora-db-password, key: latest } }
+            - name: JWT_SECRET_KEY
+              valueFrom: { secretKeyRef: { name: nexora-jwt-secret, key: latest } }
+            - name: GROQ_API_KEY
+              valueFrom: { secretKeyRef: { name: nexora-groq-key, key: latest } }
+            - name: COHERE_API_KEY
+              valueFrom: { secretKeyRef: { name: nexora-cohere-key, key: latest } }
+            - name: SMTP_PASSWORD
+              valueFrom: { secretKeyRef: { name: nexora-smtp-password, key: latest } }
+          resources:
+            limits: { cpu: "2", memory: 2Gi }
+          startupProbe:
+            httpGet: { path: /api/v1/health, port: 8000 }
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 24
+          volumeMounts:
+            - { name: uploads, mountPath: /nexora/knowledge_base/uploads }
+      volumes:
+        - name: uploads
+          csi:
+            driver: gcsfuse.run.googleapis.com
+            volumeAttributes:
+              bucketName: ${UPLOADS_BUCKET}
+              mountOptions: uid=10001,gid=10001

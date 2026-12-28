@@ -25,6 +25,10 @@ rolled back ([deploy/README.md](deploy/README.md#roll-back)).
   default and needs the `GROQ_API_KEY` and `COHERE_API_KEY` secrets. The
   first start re-indexes every document. When Cohere can't answer,
   search falls back to keywords or to unranked results.
+- **Google Cloud Run**: NEXORA runs there with Cloud SQL, Cloud Storage and
+  Secret Manager (`deploy/cloudrun/`). The web container's API address is a
+  setting (`API_UPSTREAM`), and `PREPARE_DATABASE=true` sets up an empty
+  managed database.
 - **Small talk**: greetings, thanks and "what can you do?" get an instant
   reply from fixed text, with no model, agent or business data. The list
   of what to ask shows only what the person's role allows.

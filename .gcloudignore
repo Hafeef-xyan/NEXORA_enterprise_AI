@@ -1,0 +1,8 @@
+# What `gcloud builds submit` must not upload: everything Git ignores
+# (.env files, keys, company documents), and what the images don't need.
+.git
+.claude/
+#!include:.gitignore
+deploy/secrets/
+node_modules/
+frontend/dist/

@@ -8,6 +8,20 @@ set -eu
 if [ -s /run/secrets/DATABASE_PASSWORD ]; then
   DB_PASSWORD=$(cat /run/secrets/DATABASE_PASSWORD)
   export DB_PASSWORD
+elif [ -n "${DATABASE_PASSWORD:-}" ]; then
+  export DB_PASSWORD="$DATABASE_PASSWORD"
+fi
+
+# A managed database (Cloud SQL) starts empty: the Postgres container's
+# init scripts, which make the vector extension and the ERP tables, never
+# ran there. PREPARE_DATABASE=true does the same, only when they're missing.
+if [ "${PREPARE_DATABASE:-false}" = "true" ]; then
+  echo "[setup] Preparing the database"
+  export PGHOST="$DB_HOST" PGPORT="$DB_PORT" PGDATABASE="$DB_NAME" PGUSER="$DB_USER" PGPASSWORD="$DB_PASSWORD"
+  psql -q -v ON_ERROR_STOP=1 -f docker/postgres-init.sql
+  if [ "$(psql -tA -v ON_ERROR_STOP=1 -c "select to_regclass('public.users') is null")" = "t" ]; then
+    psql -q -v ON_ERROR_STOP=1 --single-transaction -o /dev/null -f /nexora/data_generation/erp_schema.sql
+  fi
 fi
 
 echo "[setup] 1/6 ERP sample data"
