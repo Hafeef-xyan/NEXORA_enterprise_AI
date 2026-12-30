@@ -13,6 +13,8 @@ rolled back ([deploy/README.md](deploy/README.md#roll-back)).
 
 ### Added
 
+- **Backups off the server**: `deploy/backup-to-s3.sh` copies them to a
+  private S3 bucket every day.
 - **Employees screen** for HR: search, add and edit people, record who is
   leaving, and bring someone back.
 - **Employee records** (`/api/v1/employees`, database migration 0014): HR adds

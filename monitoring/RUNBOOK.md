@@ -413,7 +413,8 @@ models (downloaded again), metrics, logs and Langfuse traces
 **Copy backups off this machine.** A backup on the same disk as the
 database does not survive losing the disk. Point `NEXORA_BACKUP_DIR` at
 a folder that is synced elsewhere (a NAS, an encrypted cloud drive), or
-copy the files every day. Each backup is three files with the same name:
+copy the files every day: on AWS, `deploy/backup-to-s3.sh` does
+([how to set it up](../deploy/README.md#copy-backups-to-s3)). Each backup is three files with the same name:
 `.dump`, `.tar.gz` and `.json`. They hold personal data: keep the copy
 encrypted and access-controlled like the database itself.
 

@@ -90,6 +90,52 @@ Prometheus and Alertmanager listen only on the server's own
 127.0.0.1:9090 and :9093. Reach them through an SSH tunnel:
 `ssh -L 9090:127.0.0.1:9090 <server>`.
 
+## Copy backups to S3
+
+Backups are made every day, but on the server's own disk. On AWS, copy
+them to a private S3 bucket. No access key is stored: the server gets a
+role that can add files to this one bucket and can't read or delete them.
+
+1. **S3 → Create bucket**, in the server's region. Keep "Block all public
+   access" on. Then in **Management → Lifecycle rules**, expire objects
+   after 30 days.
+2. **IAM → Policies → Create policy → JSON** (put your bucket's name in):
+
+   ```json
+   {
+     "Version": "2012-10-17",
+     "Statement": [
+       {
+         "Effect": "Allow",
+         "Action": "s3:ListBucket",
+         "Resource": "arn:aws:s3:::BUCKET"
+       },
+       {
+         "Effect": "Allow",
+         "Action": "s3:PutObject",
+         "Resource": "arn:aws:s3:::BUCKET/backups/*"
+       }
+     ]
+   }
+   ```
+
+3. **IAM → Roles → Create role**: AWS service, EC2, with that policy. Then
+   **EC2 → the instance → Actions → Security → Modify IAM role**.
+4. On the server, from the repository folder:
+
+   ```sh
+   sudo snap install aws-cli --classic
+   sudo ./deploy/backup-to-s3.sh BUCKET
+   echo "30 3 * * * root $PWD/deploy/backup-to-s3.sh BUCKET 2>&1 | logger -t nexora-s3" | sudo tee /etc/cron.d/nexora-s3
+   ```
+
+   The second command copies now; the third repeats it every day at 03:30.
+   `journalctl -t nexora-s3` shows how it went.
+
+To restore on a new server, download the three files of one backup from
+the bucket into the backup folder, then follow
+[Restore from a backup](../monitoring/RUNBOOK.md#restore-from-a-backup).
+
 ## Deploy a new version
 
 1. Read the release notes (CHANGELOG.md) for steps of their own.
