@@ -2,7 +2,8 @@
 
 Every release of NEXORA. Backend and frontend share one version, in
 [VERSION](VERSION); a release is the tag `v<version>`, made as described in
-[RELEASING.md](RELEASING.md).
+[RELEASING.md](RELEASING.md). Each version also has a page saying why it
+exists and what it can do: [docs/releases](docs/releases/README.md).
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions follow [Semantic Versioning](https://semver.org/). Each
@@ -10,6 +11,15 @@ release says whether it has database migrations, which decide how it is
 rolled back ([deploy/README.md](deploy/README.md#roll-back)).
 
 ## [Unreleased]
+
+## [1.1.0] - 2026-12-30
+
+NEXORA runs without a graphics card, and records staff changes and sales.
+Why, and what it can do now: [docs/releases/1.1.0.md](https://github.com/Hafeef-xyan/NEXORA_enterprise_AI/blob/main/docs/releases/1.1.0.md).
+
+**Migrations:** 0014 to 0016, applied by the setup job. Production now
+needs the `GROQ_API_KEY` and `COHERE_API_KEY` secrets, unless it is set to
+local models.
 
 ### Added
 
@@ -88,7 +98,7 @@ rolled back ([deploy/README.md](deploy/README.md#roll-back)).
 
 ## [1.0.0] - 2026-12-23
 
-The first production release.
+The first production release. More: [docs/releases/1.0.0.md](docs/releases/1.0.0.md).
 
 **Migrations:** 0001 to 0013, all applied by the setup job on first start.
 
@@ -134,5 +144,5 @@ The first production release.
   HIGH or CRITICAL vulnerability. Every image in the stack is pinned by
   version and digest.
 
-[Unreleased]: https://github.com/Hafeef-xyan/NEXORA_enterprise_AI/compare/v1.0.0...HEAD
-[1.0.0]: https://github.com/Hafeef-xyan/NEXORA_enterprise_AI/releases/tag/v1.0.0
+[Unreleased]: https://github.com/Hafeef-xyan/NEXORA_enterprise_AI/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/Hafeef-xyan/NEXORA_enterprise_AI/releases/tag/v1.1.0

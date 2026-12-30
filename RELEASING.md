@@ -27,6 +27,10 @@ every backup's manifest.
      `## [Unreleased]` above it, and add the link at the bottom.
    - Say whether it has migrations (`**Migrations:** none`, or which):
      that decides how it is rolled back.
+   - Write the version's page, `docs/releases/X.Y.Z.md`: why it exists, what
+     it solves and how, and what NEXORA can do now. Copy the newest page's
+     headings, and add it to the list in
+     [docs/releases/README.md](docs/releases/README.md).
    - `python scripts/release.py check` passes. Open the pull request and
      merge it once CI is green.
 3. **Tag** the merge commit on `main`:
