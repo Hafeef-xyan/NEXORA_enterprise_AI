@@ -55,7 +55,7 @@ services:
     restart: unless-stopped
 
   grafana:
-    image: grafana/grafana:13.3.3@sha256:0446304a3080a17bd1a795e37471547791d04ca3a72f40279013202e04a61e64
+    image: grafana/grafana:13.4.1@sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7
     profiles: [monitoring]
     environment:
       GF_SECURITY_ADMIN_USER: admin
@@ -137,7 +137,7 @@ services:
   # Reads the web container's connection counts (stub_status on its
   # internal port 8081, see frontend/nginx.conf).
   nginx-exporter:
-    image: nginx/nginx-prometheus-exporter:1.5.4@sha256:a29a3292b9b539cdc21fae4d7d143fa337341e5891fd619c328086850b85cfbc
+    image: nginx/nginx-prometheus-exporter:1.5.5@sha256:11200f6b6b38eafa02976ef5b9685ed55e295c4352aa023e404614d37ffb6f90
     profiles: [monitoring]
     command: ["--nginx.scrape-uri=http://web:8081/stub_status"]
     depends_on:
@@ -147,7 +147,7 @@ services:
   # CPU, memory, network and disk of every container. It needs to read
   # the host's cgroups, hence privileged and the host mounts (read-only).
   cadvisor:
-    image: ghcr.io/google/cadvisor:v0.61.1@sha256:4929b70e82079d001d0028b85d6a4dd25ad4666b719455c9542b983489963916
+    image: ghcr.io/google/cadvisor:v0.62.0@sha256:9147ad910480c9e00cc47cd5519b9477de2e91c643faa9f85f1226cb3a23d8f3
     profiles: [monitoring]
     privileged: true
     devices:
