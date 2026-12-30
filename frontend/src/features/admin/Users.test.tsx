@@ -155,4 +155,66 @@ describe("the Users screen", () => {
     ).not.toBeInTheDocument();
     expect(within(panel).queryByLabelText("Level")).not.toBeInTheDocument();
   });
+
+  it("gives a new hire a role before inviting them", async () => {
+    const hire = person(20, "zoe.d.20", {
+      role: "none",
+      suggested_role: "sales",
+      status: "no_login",
+      active_sessions: 0,
+    });
+    const { user, fake } = await openUsers("/admin/users?person=20", { people: [hire] });
+
+    const panel = await screen.findByRole("dialog", { name: "Zoe D" });
+    expect(within(panel).getByRole("button", { name: "Send invitation" })).toBeDisabled();
+    expect(await within(panel).findByLabelText("What they can do")).toHaveValue("sales");
+    expect(await axeViolations(panel)).toEqual([]);
+    await user.click(within(panel).getByRole("button", { name: "Save role" }));
+
+    expect(await screen.findByText("Zoe D’s role is now Sales.")).toBeInTheDocument();
+    expect(fake.calls.details).toEqual([{ role: "sales" }]);
+    await user.click(within(panel).getByRole("button", { name: "Send invitation" }));
+    expect(fake.calls.actions).toEqual(["invite:20"]);
+  });
+
+  it("never suggests making someone an administrator", async () => {
+    const hire = person(20, "zoe.d.20", { role: "none", status: "no_login" });
+    await openUsers("/admin/users?person=20", { people: [hire] });
+
+    const panel = await screen.findByRole("dialog", { name: "Zoe D" });
+    expect(await within(panel).findByLabelText("What they can do")).toHaveValue("");
+    expect(within(panel).getByRole("button", { name: "Save role" })).toBeDisabled();
+  });
+
+  it("changes an email, and says when it's taken", async () => {
+    const { user, fake } = await openUsers("/admin/users?person=11");
+
+    const panel = await screen.findByRole("dialog", { name: "Asha K" });
+    await user.click(within(panel).getByRole("button", { name: "Edit email" }));
+    const field = within(panel).getByLabelText("Email address");
+    await user.clear(field);
+    await user.type(field, "ravi.m.12@nexora.test");
+    await user.click(within(panel).getByRole("button", { name: "Save email" }));
+    expect(
+      await within(panel).findByText("Someone else already has this email."),
+    ).toBeInTheDocument();
+
+    await user.clear(field);
+    await user.type(field, "asha@company.test");
+    await user.click(within(panel).getByRole("button", { name: "Save email" }));
+    expect(await screen.findByText("Email saved for Asha K.")).toBeInTheDocument();
+    expect(fake.calls.details).toHaveLength(2);
+    expect(within(panel).getByText("asha@company.test")).toBeInTheDocument();
+  });
+
+  it("leaves someone who left alone", async () => {
+    await openUsers("/admin/users?person=21", {
+      people: [person(21, "leo.p.21", { status: "left", active_sessions: 0 })],
+    });
+
+    const panel = await screen.findByRole("dialog", { name: "Leo P" });
+    for (const name of ["Edit email", "Save role", "Enable sign-in", "Send invitation"]) {
+      expect(within(panel).queryByRole("button", { name })).not.toBeInTheDocument();
+    }
+  });
 });

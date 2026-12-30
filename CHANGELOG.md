@@ -20,6 +20,9 @@ rolled back ([deploy/README.md](deploy/README.md#roll-back)).
   still decide who gets access. Headcount leaves out people who left; past
   payroll, attendance and hiring keep them. Emails and usernames are now unique.
   `BUSINESS_TIMEZONE` says when a day is over.
+- **Role and email on the Users screen**: an administrator picks a new hire's
+  role, with the usual one for their department suggested, then invites them.
+  Changing an email cancels links already sent and tells the old address.
 - **Dottie**, NEXORA's character: she acts out what the assistant is
   doing, beside the question box and on empty and error screens. Shown in
   full, quiet (a still face) or off, on the Account page. She says a few

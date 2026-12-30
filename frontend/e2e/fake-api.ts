@@ -82,6 +82,7 @@ function person(
       all_branches: false,
       branches: [branch],
     },
+    suggested_role: null,
   };
 }
 
@@ -124,6 +125,7 @@ const ACCESS_OPTIONS: Schema<"AccessOptions"> = {
     { id: "branch_manager", label: "Branch Manager" },
     { id: "employee", label: "Employee" },
   ],
+  roles: ["admin", "sales", "fin", "ops", "buyer", "cs", "hr"],
   regions: [
     { id: 1, name: "Kerala", branch_ids: [1, 2] },
     { id: 2, name: "South", branch_ids: [3, 4, 5] },

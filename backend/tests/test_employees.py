@@ -11,7 +11,7 @@ from app.auth.departures import today
 from app.cli import dev_logins
 from app.database.connection import SessionLocal, engine
 from app.main import API_PREFIX
-from app.services import employee_service, hr_service
+from app.services import employee_service, hr_service, user_admin_service
 from tests.test_accounts import (
     AUTH,
     NEW_PASSWORD,
@@ -404,7 +404,7 @@ def test_cancelling_a_planned_departure_keeps_access(client, staff, hr, day):  #
 
 
 def test_the_last_administrator_can_not_leave(client, staff, hr, day, monkeypatch):  # noqa: F811
-    monkeypatch.setattr(employee_service, "_other_administrators", lambda db, user_id: 0)
+    monkeypatch.setattr(employee_service, "other_administrators", lambda db, user_id: 0)
     refused = _leave(client, hr, staff[ADMIN], day)
     assert refused.status_code == 409
     assert "administrator" in _message(refused)
@@ -412,14 +412,14 @@ def test_the_last_administrator_can_not_leave(client, staff, hr, day, monkeypatc
     assert _leave(client, hr, staff[SELLER], day).status_code == 200
 
 
-def test_other_administrators_counts_who_can_sign_in(client, staff, hr, day):  # noqa: F811
+def testother_administrators_counts_who_can_sign_in(client, staff, hr, day):  # noqa: F811
     seller, admin = _user_id(SELLER), _user_id(ADMIN)
     with SessionLocal() as db:
-        before = employee_service._other_administrators(db, seller)
-        assert employee_service._other_administrators(db, admin) == before - 1
+        before = employee_service.other_administrators(db, seller)
+        assert employee_service.other_administrators(db, admin) == before - 1
     service.set_active(ADMIN, False)
     with SessionLocal() as db:
-        assert employee_service._other_administrators(db, seller) == before - 1
+        assert employee_service.other_administrators(db, seller) == before - 1
 
 
 @pytest.mark.parametrize("offset", [-10000, 400])
@@ -482,3 +482,94 @@ def test_demo_logins_skip_people_who_left(staff):
     finally:
         with engine.begin() as conn:
             conn.execute(text("DELETE FROM app_employee_departures WHERE recorded_by = 0"))
+
+
+# --- The administrator's part: email, role and invitation -------------------
+
+
+def test_an_administrator_lets_a_new_hire_in(client, staff, hr, outbox):  # noqa: F811
+    with engine.connect() as conn:
+        sales = conn.execute(
+            text(
+                "SELECT d.id FROM departments d JOIN departments mine"
+                " ON mine.branch_id = d.branch_id AND mine.id = :d WHERE d.name = 'Sales'"
+            ),
+            {"d": _department(HR)},
+        ).scalar_one()
+    added = client.post(EMPLOYEES, json=_new_hire(department_id=sales), headers=hr).json()
+    admin, person = bearer(client, ADMIN), f"{USERS}/{_user_id(added['username'])}"
+    assert client.get(person, headers=admin).json()["suggested_role"] == "sales"
+
+    chosen = client.post(f"{person}/role", json={"role": "sales"}, headers=admin)
+    assert (chosen.status_code, chosen.json()["role"]) == (200, "sales")
+    assert chosen.json()["suggested_role"] is None
+    assert client.post(f"{person}/invite", headers=admin).status_code == 200
+    used = client.post(
+        f"{AUTH}/password-link/use",
+        json={"token": token_from(outbox[0]), "new_password": NEW_PASSWORD},
+    )
+    assert used.status_code == 204
+    me = client.get(
+        f"{AUTH}/me",
+        headers={
+            "Authorization": "Bearer "
+            + login(client, f"zoe@{MAIL}", NEW_PASSWORD).json()["access_token"]
+        },
+    ).json()
+    assert "sales:read" in me["permissions"]
+
+
+def test_changing_an_email_moves_resets_and_tells_the_old_address(client, staff, outbox):  # noqa: F811
+    client.post(f"{AUTH}/forgot-password", json={"email": f"{SELLER}@{MAIL}"})
+    reset = token_from(outbox.pop())
+    admin, person = bearer(client, ADMIN), f"{USERS}/{_user_id(SELLER)}"
+
+    changed = client.post(f"{person}/email", json={"email": f"new@{MAIL}"}, headers=admin)
+    assert (changed.status_code, changed.json()["email"]) == (200, f"new@{MAIL}")
+    assert client.post(f"{AUTH}/password-link", json={"token": reset}).status_code == 410
+    notice = outbox.pop()
+    assert notice.to == f"{SELLER}@{MAIL}"
+    assert f"new@{MAIL}" not in notice.text + notice.html
+
+    client.post(f"{AUTH}/forgot-password", json={"email": f"new@{MAIL}"})
+    assert [m.to for m in outbox] == [f"new@{MAIL}"]
+
+
+def test_an_email_change_survives_a_dead_old_address(client, staff, outbox, monkeypatch):  # noqa: F811
+    def broken(_message):
+        raise OSError("no such mailbox")
+
+    monkeypatch.setattr(user_admin_service.email_service, "send", broken)
+    admin = bearer(client, ADMIN)
+    changed = client.post(
+        f"{USERS}/{_user_id(SELLER)}/email", json={"email": f"new@{MAIL}"}, headers=admin
+    )
+    assert changed.status_code == 200
+
+
+def test_email_and_role_changes_are_checked(client, staff, hr, day):  # noqa: F811
+    admin = bearer(client, ADMIN)
+    seller, own = f"{USERS}/{_user_id(SELLER)}", f"{USERS}/{_user_id(ADMIN)}"
+
+    def status(url, body, headers=admin):
+        return client.post(url, json=body, headers=headers).status_code
+
+    assert status(f"{seller}/email", {"email": f"{HR}@{MAIL}".upper()}) == 409
+    assert status(f"{seller}/email", {"email": "nope"}) == 400
+    assert status(f"{seller}/role", {"role": "none"}) == 400
+    assert status(f"{seller}/role", {"role": "boss"}) == 400
+    # Not your own, and not HR's to do.
+    assert status(f"{own}/email", {"email": f"mine@{MAIL}"}) == 409
+    assert status(f"{own}/role", {"role": "sales"}) == 409
+    assert status(f"{seller}/email", {"email": f"x@{MAIL}"}, hr) == 403
+    assert status(f"{seller}/role", {"role": "admin"}, hr) == 403
+    # Nor for someone who left.
+    _leave(client, hr, staff[SELLER], day - timedelta(days=1))
+    assert status(f"{seller}/email", {"email": f"x@{MAIL}"}) == 409
+    assert status(f"{seller}/role", {"role": "admin"}) == 409
+
+
+def test_a_new_role_applies_to_open_sessions(client, staff):  # noqa: F811
+    seller, admin = bearer(client, SELLER), bearer(client, ADMIN)
+    client.post(f"{USERS}/{_user_id(SELLER)}/role", json={"role": "fin"}, headers=admin)
+    assert "finance:read" in client.get(f"{AUTH}/me", headers=seller).json()["permissions"]

@@ -56,6 +56,9 @@ export const usersSearch = z.object({
 
 export type UsersSearch = z.infer<typeof usersSearch>;
 
+/** `role` of someone HR added, until an administrator picks one. */
+export const NO_ROLE = "none";
+
 /** "aarav.iyer.63" → "Aarav Iyer". ERP users have no name fields. */
 export function displayName(username: string): string {
   const words = username
@@ -208,8 +211,47 @@ export function usePersonAction() {
   });
 }
 
-export function useSetAccess() {
+/** Put the server's answer in the list, so the screen shows it at once. */
+function usePersonUpdate() {
   const queryClient = useQueryClient();
+  return (person: Person) =>
+    queryClient.setQueryData<Schema<"PeoplePage">>(userKeys.all, (page) =>
+      page
+        ? { ...page, people: page.people.map((p) => (p.user_id === person.user_id ? person : p)) }
+        : page,
+    );
+}
+
+export function useSetEmail() {
+  const onSuccess = usePersonUpdate();
+  return useMutation({
+    mutationFn: ({ userId, email }: { userId: number; email: string }) =>
+      unwrap(
+        api.POST("/api/v1/admin/users/{user_id}/email", {
+          params: { path: { user_id: userId } },
+          body: { email },
+        }),
+      ),
+    onSuccess,
+  });
+}
+
+export function useSetRole() {
+  const onSuccess = usePersonUpdate();
+  return useMutation({
+    mutationFn: ({ userId, role }: { userId: number; role: string }) =>
+      unwrap(
+        api.POST("/api/v1/admin/users/{user_id}/role", {
+          params: { path: { user_id: userId } },
+          body: { role },
+        }),
+      ),
+    onSuccess,
+  });
+}
+
+export function useSetAccess() {
+  const onSuccess = usePersonUpdate();
   return useMutation({
     mutationFn: ({
       userId,
@@ -230,12 +272,6 @@ export function useSetAccess() {
               params: { path: { user_id: userId } },
             }),
           ),
-    onSuccess: (person) => {
-      queryClient.setQueryData<Schema<"PeoplePage">>(userKeys.all, (page) =>
-        page
-          ? { ...page, people: page.people.map((p) => (p.user_id === person.user_id ? person : p)) }
-          : page,
-      );
-    },
+    onSuccess,
   });
 }

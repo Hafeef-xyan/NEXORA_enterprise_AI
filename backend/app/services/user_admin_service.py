@@ -12,11 +12,13 @@ access, so nobody locks themselves out by mistake.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import text, update
+from sqlalchemy.exc import IntegrityError
 
 from app.auth import links
 from app.auth.branch_access import (
@@ -28,9 +30,12 @@ from app.auth.branch_access import (
 )
 from app.auth.context import UserContext
 from app.auth.departures import ACCESS_ENDED_SQL, access_ended, tz_param
+from app.auth.rbac import DEPARTMENT_ROLES, NO_ROLE, ROLE_PERMISSIONS
 from app.database.connection import SessionLocal
 from app.database.models import AuthSession, UserAccess, UserCredential
-from app.services import access_service, audit_service
+from app.services import access_service, audit_service, email_service, employee_service
+
+logger = logging.getLogger(__name__)
 
 NO_LOGIN = "no_login"
 INVITED = "invited"
@@ -85,6 +90,8 @@ class Person:
     region: str | None
     all_branches: bool
     branches: list[tuple[int, str]] = field(default_factory=list)
+    # Offered first when they have no role yet; None when there is no usual one.
+    suggested_role: str | None = None
 
 
 def _status(row: Any, now: datetime) -> str:
@@ -124,6 +131,7 @@ def _person(db: Any, row: Any, now: datetime) -> Person:
         region=profile.region_name,
         all_branches=profile.scope.all_branches,
         branches=branch_refs(db, profile.scope),
+        suggested_role=DEPARTMENT_ROLES.get(row.department or "") if row.role == NO_ROLE else None,
     )
 
 
@@ -273,6 +281,87 @@ def sign_out_everywhere(user_id: int, actor: UserContext, ip_address: str | None
         db.commit()
     _audit("sessions_revoked", actor, person, ip_address, sessions=count)
     return count
+
+
+def _lock_person(db: Any, user_id: int) -> Any:
+    """The person's row, locked. Refuses someone who left."""
+
+    row = db.execute(
+        text("SELECT id, username, email, role FROM users WHERE id = :id FOR UPDATE"),
+        {"id": user_id},
+    ).first()
+    if row is None:
+        raise LookupError("No such user.")
+    if access_ended(db, user_id):
+        raise links.AccountStateError(
+            f"{row.username} has left the company. HR has to bring them back first."
+        )
+    return row
+
+
+def set_email(
+    user_id: int, email: str, actor: UserContext, ip_address: str | None = None
+) -> Person:
+    """Change where someone's invitations and password resets go.
+
+    Links already sent stop working. Someone with a password is told at
+    their old address, so a change they didn't expect gets noticed.
+    """
+
+    _not_self(user_id, actor, "change the email of")
+    email = employee_service.clean_email(email)
+    with SessionLocal() as db:
+        row = _lock_person(db, user_id)
+        if email == row.email:
+            return get_person(user_id)
+        if employee_service.email_taken(db, email, user_id):
+            raise links.AccountStateError(employee_service.EMAIL_TAKEN)
+        try:
+            db.execute(
+                text("UPDATE users SET email = :email WHERE id = :id"),
+                {"email": email, "id": user_id},
+            )
+        except IntegrityError as exc:
+            raise links.AccountStateError(employee_service.EMAIL_TAKEN) from exc
+        links._cancel_open_links(db, user_id, datetime.now(UTC))
+        tell = links.has_password(db.get(UserCredential, user_id))
+        db.commit()
+
+    if tell and email_service.is_configured():
+        try:
+            email_service.send(email_service.email_changed_email(row.email, row.username))
+        except Exception:
+            # The change stands: an old address that no longer works is
+            # often the reason for it.
+            logger.exception("Could not tell the old address about an email change")
+    person = get_person(user_id)
+    _audit("email_changed", actor, person, ip_address, **{"from": row.email, "to": email})
+    return person
+
+
+def set_role(user_id: int, role: str, actor: UserContext, ip_address: str | None = None) -> Person:
+    """Choose what someone's job lets them do. Applies from their next request."""
+
+    _not_self(user_id, actor, "change the role of")
+    if role not in ROLE_PERMISSIONS:
+        raise ValueError("No such role.")
+    with SessionLocal() as db:
+        employee_service.lock_administrators(db)
+        row = _lock_person(db, user_id)
+        if role == row.role:
+            return get_person(user_id)
+        if row.role.lower() == "admin" and not employee_service.other_administrators(db, user_id):
+            raise links.AccountStateError(
+                "This is the last administrator who can sign in. Give someone else "
+                "administrator access first."
+            )
+        db.execute(
+            text("UPDATE users SET role = :role WHERE id = :id"), {"role": role, "id": user_id}
+        )
+        db.commit()
+    person = get_person(user_id)
+    _audit("role_changed", actor, person, ip_address, **{"from": row.role, "to": role})
+    return person
 
 
 def set_access(

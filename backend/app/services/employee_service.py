@@ -53,7 +53,7 @@ _MAX_SALARY = Decimal("100000000")
 _EMAIL = re.compile(r"[^@\s<>,;:\"()\[\]\\]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+")
 # One at a time, so two requests can't each take away the other's last
 # administrator.
-_DEPARTURE_LOCK = 7_014_001
+_ADMINISTRATORS_LOCK = 7_014_001
 
 
 class EmployeeConflictError(ValueError):
@@ -460,7 +460,13 @@ def edit_employee(
     return after
 
 
-def _other_administrators(db: Any, user_id: int) -> int:
+def lock_administrators(db: Any) -> None:
+    """Take turns, until commit, with other changes that may remove one."""
+
+    db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": _ADMINISTRATORS_LOCK})
+
+
+def other_administrators(db: Any, user_id: int) -> int:
     """Administrators who can sign in and aren't leaving, besides this one."""
 
     return int(
@@ -504,7 +510,7 @@ def record_departure(
     """
 
     with SessionLocal() as db:
-        db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": _DEPARTURE_LOCK})
+        lock_administrators(db)
         employee = _lock_for_change(db, employee_id, actor)
         if last_day < employee.hire_date:
             raise ValueError("The last working day can't be before the start date.")
@@ -513,7 +519,7 @@ def record_departure(
         role = db.execute(
             text("SELECT lower(role) FROM users WHERE id = :id"), {"id": employee.user_id}
         ).scalar()
-        if role == "admin" and _other_administrators(db, employee.user_id) == 0:
+        if role == "admin" and other_administrators(db, employee.user_id) == 0:
             raise EmployeeConflictError(
                 "This is the last administrator who can sign in. Give someone else "
                 "administrator access first."

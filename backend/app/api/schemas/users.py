@@ -40,6 +40,8 @@ class Person(BaseModel):
     invite_expires_at: datetime | None
     locked_until: datetime | None
     access: PersonAccess
+    # For someone with no role yet: the usual one for their department.
+    suggested_role: str | None
 
 
 class PeoplePage(BaseModel):
@@ -57,6 +59,8 @@ class AccessOptions(BaseModel):
     """What the access editor offers."""
 
     levels: list[dict[str, str]]
+    # Role codes an administrator can give.
+    roles: list[str]
     regions: list[Region]
     branches: list[BranchRef]
 
@@ -67,6 +71,14 @@ class SetAccessRequest(BaseModel):
     region_id: int | None = None
     # branch_manager: at most one; employee: any (none: their own branch).
     branch_ids: list[int] = Field(default_factory=list, max_length=100)
+
+
+class SetEmailRequest(BaseModel):
+    email: str = Field(max_length=254)
+
+
+class SetRoleRequest(BaseModel):
+    role: str = Field(max_length=16)
 
 
 class LinkSent(BaseModel):
