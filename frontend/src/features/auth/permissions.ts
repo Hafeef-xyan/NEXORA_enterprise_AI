@@ -11,6 +11,7 @@ import type { UserProfile } from "./session";
 export type Permission =
   | "sales:read"
   | "sales:record"
+  | "sales:refund"
   | "finance:read"
   | "operations:read"
   | "inventory:read"
@@ -42,7 +43,8 @@ export const AGENT_PERMISSION: Record<AgentId, Permission> = {
  * the account page lists them. */
 export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
   "sales:read": "Ask about sales: revenue by branch, orders and top-selling products",
-  "sales:record": "Record sales, with their stock, invoice and accounts",
+  "sales:record": "Record sales, with their stock, invoice and accounts, and cancel them that day",
+  "sales:refund": "Refund goods customers bring back",
   "finance:read": "Ask about finance: invoices, bills, payments and journal entries",
   "operations:read": "Ask about operations: purchase orders, vendors and production",
   "inventory:read": "Ask about inventory: stock by product and warehouse, and stock movements",

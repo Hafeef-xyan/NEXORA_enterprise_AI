@@ -15,6 +15,11 @@ rolled back ([deploy/README.md](deploy/README.md#roll-back)).
 
 - **Backups off the server**: `deploy/backup-to-s3.sh` copies them to a
   private S3 bucket every day.
+- **Cancelling and refunding a sale** (database migration 0016). The sales
+  team cancels a sale on the day it was recorded; Finance refunds returned
+  goods, all or some, and never a sale they recorded themselves
+  (`sales:refund`). Stock, invoice, payment and journal entries follow, and
+  revenue is reported less refunds.
 - **Sales screen** for the sales team: recording a sale also takes the stock,
   makes the invoice and payment, and posts the journal entries, all or
   nothing. `SALE_MAX_DISCOUNT_PERCENT` limits discounts. The AI still can't

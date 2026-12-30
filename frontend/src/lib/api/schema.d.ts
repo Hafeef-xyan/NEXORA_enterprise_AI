@@ -948,6 +948,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sales/{order_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Sale
+         * @description One recorded sale: its products, refunds, and what the caller may do.
+         */
+        get: operations["get_sale_api_v1_sales__order_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales/{order_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Sale
+         * @description Cancel a sale recorded by mistake, on the same day.
+         */
+        post: operations["cancel_sale_api_v1_sales__order_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales/{order_id}/refunds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refund Sale
+         * @description Refund goods the customer returned, all of them or some.
+         */
+        post: operations["refund_sale_api_v1_sales__order_id__refunds_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/documents": {
         parameters: {
             query?: never;
@@ -1422,6 +1482,11 @@ export interface components {
             previous?: number | null;
             /** Name */
             name?: string | null;
+        };
+        /** CancelSaleRequest */
+        CancelSaleRequest: {
+            /** Reason */
+            reason: string;
         };
         /** ChangePasswordRequest */
         ChangePasswordRequest: {
@@ -2084,6 +2149,22 @@ export interface components {
             /** Refresh Token */
             refresh_token?: string | null;
         };
+        /** RefundSaleRequest */
+        RefundSaleRequest: {
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
+            /** Items */
+            items: components["schemas"]["ReturnedItemRequest"][];
+            /** Restock */
+            restock: boolean;
+            /** Reason */
+            reason: string;
+            /** Expected Amount */
+            expected_amount: number | string;
+        };
         /** Region */
         Region: {
             /** Id */
@@ -2092,6 +2173,13 @@ export interface components {
             name: string;
             /** Branch Ids */
             branch_ids: number[];
+        };
+        /** ReturnedItemRequest */
+        ReturnedItemRequest: {
+            /** Product Id */
+            product_id: number;
+            /** Quantity */
+            quantity: number;
         };
         /** RoleUsage */
         RoleUsage: {
@@ -2132,6 +2220,10 @@ export interface components {
              * Format: date-time
              */
             recorded_at: string;
+            /** Cancelled */
+            cancelled: boolean;
+            /** Refunded */
+            refunded: number;
         };
         /** SaleCustomer */
         SaleCustomer: {
@@ -2143,6 +2235,26 @@ export interface components {
             phone: string;
             /** Email */
             email: string;
+        };
+        /** SaleDetail */
+        SaleDetail: {
+            sale: components["schemas"]["Sale"];
+            /** Items */
+            items: components["schemas"]["SoldItem"][];
+            /** Refunds */
+            refunds: components["schemas"]["SaleRefund"][];
+            /** Paid */
+            paid: number;
+            /** Payment Method */
+            payment_method: string | null;
+            /** Cancelled By */
+            cancelled_by: string;
+            /** Cancel Reason */
+            cancel_reason: string | null;
+            /** Can Cancel */
+            can_cancel: boolean;
+            /** Can Refund */
+            can_refund: boolean;
         };
         /** SaleItemRequest */
         SaleItemRequest: {
@@ -2190,6 +2302,26 @@ export interface components {
             price: number;
             /** In Stock */
             in_stock: number;
+        };
+        /** SaleRefund */
+        SaleRefund: {
+            /** Order Id */
+            order_id: number;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Amount */
+            amount: number;
+            /** Units */
+            units: number;
+            /** Reason */
+            reason: string;
+            /** Restocked */
+            restocked: boolean;
+            /** Refunded By */
+            refunded_by: string;
         };
         /** SalesInsights */
         SalesInsights: {
@@ -2241,6 +2373,21 @@ export interface components {
         SetRoleRequest: {
             /** Role */
             role: string;
+        };
+        /** SoldItem */
+        SoldItem: {
+            /** Product Id */
+            product_id: number;
+            /** Name */
+            name: string;
+            /** Unit Price */
+            unit_price: number;
+            /** Quantity */
+            quantity: number;
+            /** Charged */
+            charged: number;
+            /** Returned */
+            returned: number;
         };
         /** SpeechStatus */
         SpeechStatus: {
@@ -3947,6 +4094,107 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SaleProduct"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_sale_api_v1_sales__order_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaleDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_sale_api_v1_sales__order_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelSaleRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaleDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    refund_sale_api_v1_sales__order_id__refunds_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RefundSaleRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaleDetail"];
                 };
             };
             /** @description Validation Error */

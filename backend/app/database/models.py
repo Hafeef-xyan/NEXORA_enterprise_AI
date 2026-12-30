@@ -569,5 +569,29 @@ class RecordedSale(Base):
     request_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
     recorded_by: Mapped[int] = mapped_column(Integer, nullable=False)
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    # All three are set when the sale was cancelled.
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cancelled_by: Mapped[int | None] = mapped_column(Integer)
+    cancel_reason: Mapped[str | None] = mapped_column(String(200))
 
     __table_args__ = (UniqueConstraint("request_id", name="uq_app_recorded_sales_request"),)
+
+
+class SaleRefund(Base):
+    """A refund of a recorded sale. The money and goods are ERP rows: a
+    'returned' order with negative quantities and its credit note."""
+
+    __tablename__ = "app_sale_refunds"
+
+    return_order_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    sales_order_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    request_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    reason: Mapped[str] = mapped_column(String(200), nullable=False)
+    restocked: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    refunded_by: Mapped[int] = mapped_column(Integer, nullable=False)
+    refunded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("request_id", name="uq_app_sale_refunds_request"),
+        Index("ix_app_sale_refunds_sales_order_id", "sales_order_id"),
+    )

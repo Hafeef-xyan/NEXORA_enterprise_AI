@@ -2698,6 +2698,170 @@
         }
       }
     },
+    "/api/v1/sales/{order_id}": {
+      "get": {
+        "tags": [
+          "Sales"
+        ],
+        "summary": "Get Sale",
+        "description": "One recorded sale: its products, refunds, and what the caller may do.",
+        "operationId": "get_sale_api_v1_sales__order_id__get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Order Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaleDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sales/{order_id}/cancel": {
+      "post": {
+        "tags": [
+          "Sales"
+        ],
+        "summary": "Cancel Sale",
+        "description": "Cancel a sale recorded by mistake, on the same day.",
+        "operationId": "cancel_sale_api_v1_sales__order_id__cancel_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Order Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelSaleRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaleDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sales/{order_id}/refunds": {
+      "post": {
+        "tags": [
+          "Sales"
+        ],
+        "summary": "Refund Sale",
+        "description": "Refund goods the customer returned, all of them or some.",
+        "operationId": "refund_sale_api_v1_sales__order_id__refunds_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Order Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefundSaleRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaleDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/documents": {
       "get": {
         "tags": [
@@ -3946,6 +4110,21 @@
           "value"
         ],
         "title": "BriefingFigure"
+      },
+      "CancelSaleRequest": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 3,
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "title": "CancelSaleRequest"
       },
       "ChangePasswordRequest": {
         "properties": {
@@ -5836,6 +6015,55 @@
         "type": "object",
         "title": "RefreshRequest"
       },
+      "RefundSaleRequest": {
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Request Id"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReturnedItemRequest"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Items"
+          },
+          "restock": {
+            "type": "boolean",
+            "title": "Restock"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 3,
+            "title": "Reason"
+          },
+          "expected_amount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Expected Amount"
+          }
+        },
+        "type": "object",
+        "required": [
+          "request_id",
+          "items",
+          "restock",
+          "reason",
+          "expected_amount"
+        ],
+        "title": "RefundSaleRequest"
+      },
       "Region": {
         "properties": {
           "id": {
@@ -5861,6 +6089,26 @@
           "branch_ids"
         ],
         "title": "Region"
+      },
+      "ReturnedItemRequest": {
+        "properties": {
+          "product_id": {
+            "type": "integer",
+            "title": "Product Id"
+          },
+          "quantity": {
+            "type": "integer",
+            "maximum": 10000.0,
+            "minimum": 1.0,
+            "title": "Quantity"
+          }
+        },
+        "type": "object",
+        "required": [
+          "product_id",
+          "quantity"
+        ],
+        "title": "ReturnedItemRequest"
       },
       "RoleUsage": {
         "properties": {
@@ -5934,6 +6182,14 @@
             "type": "string",
             "format": "date-time",
             "title": "Recorded At"
+          },
+          "cancelled": {
+            "type": "boolean",
+            "title": "Cancelled"
+          },
+          "refunded": {
+            "type": "number",
+            "title": "Refunded"
           }
         },
         "type": "object",
@@ -5948,7 +6204,9 @@
           "units",
           "invoice_status",
           "recorded_by",
-          "recorded_at"
+          "recorded_at",
+          "cancelled",
+          "refunded"
         ],
         "title": "Sale"
       },
@@ -5979,6 +6237,78 @@
           "email"
         ],
         "title": "SaleCustomer"
+      },
+      "SaleDetail": {
+        "properties": {
+          "sale": {
+            "$ref": "#/components/schemas/Sale"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SoldItem"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "refunds": {
+            "items": {
+              "$ref": "#/components/schemas/SaleRefund"
+            },
+            "type": "array",
+            "title": "Refunds"
+          },
+          "paid": {
+            "type": "number",
+            "title": "Paid"
+          },
+          "payment_method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Method"
+          },
+          "cancelled_by": {
+            "type": "string",
+            "title": "Cancelled By"
+          },
+          "cancel_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancel Reason"
+          },
+          "can_cancel": {
+            "type": "boolean",
+            "title": "Can Cancel"
+          },
+          "can_refund": {
+            "type": "boolean",
+            "title": "Can Refund"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sale",
+          "items",
+          "refunds",
+          "paid",
+          "payment_method",
+          "cancelled_by",
+          "cancel_reason",
+          "can_cancel",
+          "can_refund"
+        ],
+        "title": "SaleDetail"
       },
       "SaleItemRequest": {
         "properties": {
@@ -6093,6 +6423,50 @@
           "in_stock"
         ],
         "title": "SaleProduct"
+      },
+      "SaleRefund": {
+        "properties": {
+          "order_id": {
+            "type": "integer",
+            "title": "Order Id"
+          },
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day"
+          },
+          "amount": {
+            "type": "number",
+            "title": "Amount"
+          },
+          "units": {
+            "type": "integer",
+            "title": "Units"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "restocked": {
+            "type": "boolean",
+            "title": "Restocked"
+          },
+          "refunded_by": {
+            "type": "string",
+            "title": "Refunded By"
+          }
+        },
+        "type": "object",
+        "required": [
+          "order_id",
+          "day",
+          "amount",
+          "units",
+          "reason",
+          "restocked",
+          "refunded_by"
+        ],
+        "title": "SaleRefund"
       },
       "SalesInsights": {
         "properties": {
@@ -6249,6 +6623,44 @@
           "role"
         ],
         "title": "SetRoleRequest"
+      },
+      "SoldItem": {
+        "properties": {
+          "product_id": {
+            "type": "integer",
+            "title": "Product Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "unit_price": {
+            "type": "number",
+            "title": "Unit Price"
+          },
+          "quantity": {
+            "type": "integer",
+            "title": "Quantity"
+          },
+          "charged": {
+            "type": "number",
+            "title": "Charged"
+          },
+          "returned": {
+            "type": "integer",
+            "title": "Returned"
+          }
+        },
+        "type": "object",
+        "required": [
+          "product_id",
+          "name",
+          "unit_price",
+          "quantity",
+          "charged",
+          "returned"
+        ],
+        "title": "SoldItem"
       },
       "SpeechStatus": {
         "properties": {

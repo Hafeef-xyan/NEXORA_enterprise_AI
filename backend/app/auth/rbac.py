@@ -43,8 +43,12 @@ USERS_MANAGE = "users:manage"
 # decide who gets access, so nobody can both create a person and let
 # them in.
 EMPLOYEES_MANAGE = "employees:manage"
-# Record a sale: order, stock, invoice and accounts. The sales team's alone.
+# Record a sale: order, stock, invoice and accounts, and cancel one the
+# day it was recorded. The sales team's alone.
 SALES_RECORD = "sales:record"
+# Refund a recorded sale. Finance's alone, so whoever sells can't also
+# send the money back (Refunds SOP).
+SALES_REFUND = "sales:refund"
 # Upload company documents for search, and remove uploaded ones.
 DOCUMENTS_MANAGE = "documents:manage"
 
@@ -63,18 +67,19 @@ ALL_PERMISSIONS = frozenset(
         USERS_MANAGE,
         EMPLOYEES_MANAGE,
         SALES_RECORD,
+        SALES_REFUND,
         DOCUMENTS_MANAGE,
     }
 )
 
 ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
     # IT administrators run the platform, but don't enter business records.
-    "admin": ALL_PERMISSIONS - {EMPLOYEES_MANAGE, SALES_RECORD},
+    "admin": ALL_PERMISSIONS - {EMPLOYEES_MANAGE, SALES_RECORD, SALES_REFUND},
     # Sales: record sales, their own numbers, stock to answer customers,
     # contacts.
     "sales": frozenset({SALES_READ, SALES_RECORD, INVENTORY_READ, KNOWLEDGE_READ, PII_READ}),
-    # Finance: the books, and sales figures for revenue.
-    "fin": frozenset({FINANCE_READ, SALES_READ, KNOWLEDGE_READ}),
+    # Finance: the books, sales figures for revenue, and refunds.
+    "fin": frozenset({FINANCE_READ, SALES_READ, SALES_REFUND, KNOWLEDGE_READ}),
     # Warehouse operations: production, procurement and stock.
     "ops": frozenset({OPERATIONS_READ, INVENTORY_READ, KNOWLEDGE_READ}),
     # Procurement: purchase orders, vendor contacts and stock.

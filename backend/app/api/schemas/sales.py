@@ -84,8 +84,65 @@ class Sale(BaseModel):
     invoice_status: str
     recorded_by: str
     recorded_at: datetime
+    cancelled: bool
+    # Of the total, given back so far.
+    refunded: float
 
 
 class SalesPage(BaseModel):
     sales: list[Sale]
     total: int
+
+
+class SoldItem(BaseModel):
+    product_id: int
+    name: str
+    unit_price: float
+    quantity: int
+    # For all of them, after the discount.
+    charged: float
+    returned: int
+
+
+class SaleRefund(BaseModel):
+    order_id: int
+    day: date
+    amount: float
+    units: int
+    reason: str
+    restocked: bool
+    refunded_by: str
+
+
+class SaleDetail(BaseModel):
+    sale: Sale
+    items: list[SoldItem]
+    refunds: list[SaleRefund]
+    paid: float
+    # How they paid, which is how a refund goes back.
+    payment_method: str | None
+    cancelled_by: str
+    cancel_reason: str | None
+    # What the caller may do with it now.
+    can_cancel: bool
+    can_refund: bool
+
+
+class CancelSaleRequest(BaseModel):
+    reason: str = Field(min_length=3, max_length=200)
+
+
+class ReturnedItemRequest(BaseModel):
+    product_id: int
+    quantity: int = Field(ge=1, le=10_000)
+
+
+class RefundSaleRequest(BaseModel):
+    # Made by the client for each refund: sending it again refunds nothing more.
+    request_id: UUID
+    items: list[ReturnedItemRequest] = Field(min_length=1, max_length=50)
+    # False for goods that can't be sold again.
+    restock: bool
+    reason: str = Field(min_length=3, max_length=200)
+    # The amount the person saw. A different one is refused.
+    expected_amount: Decimal = Field(ge=0, max_digits=14, decimal_places=2)

@@ -18,6 +18,12 @@ from app.database.connection import engine
 # Initial NEXORA sales-reporting rule:
 # completed and shipped orders count as sales.
 SALES_STATUSES = ("completed", "shipped")
+# A refund is an order of its own with this status and negative amounts,
+# dated when the money went back. It lowers revenue and units, and isn't
+# counted as an order.
+RETURNED = "returned"
+REVENUE_STATUSES = (*SALES_STATUSES, RETURNED)
+REVENUE_BASIS = "completed and shipped orders, less refunds"
 
 
 def get_branch_revenue(
@@ -50,7 +56,7 @@ def get_branch_revenue(
             b.id AS branch_id,
             b.name AS branch_name,
             COALESCE(SUM(so.total_amount), 0) AS revenue,
-            COUNT(so.id) AS order_count
+            COUNT(so.id) FILTER (WHERE so.status <> 'returned') AS order_count
         FROM branches AS b
         LEFT JOIN sales_orders AS so
             ON so.branch_id = b.id
@@ -70,7 +76,7 @@ def get_branch_revenue(
                     "branch_id": branch_id,
                     "start_date": start_date,
                     "end_date": end_date,
-                    "statuses": SALES_STATUSES,
+                    "statuses": REVENUE_STATUSES,
                 },
             )
             .mappings()
@@ -88,6 +94,7 @@ def get_branch_revenue(
         "start_date": start_date.isoformat(),
         "end_date": end_date.isoformat(),
         "included_statuses": list(SALES_STATUSES),
+        "revenue_basis": REVENUE_BASIS,
     }
 
 
@@ -124,7 +131,7 @@ def get_sales_summary(
     filters = ["so.status IN :statuses"]
 
     params: dict[str, Any] = {
-        "statuses": SALES_STATUSES,
+        "statuses": REVENUE_STATUSES,
     }
 
     if start_date is not None:
@@ -145,9 +152,13 @@ def get_sales_summary(
 
     query = text(f"""
         SELECT
-            COUNT(*) AS order_count,
+            COUNT(*) FILTER (WHERE so.status <> 'returned') AS order_count,
             COALESCE(SUM(so.total_amount), 0) AS total_revenue,
-            COALESCE(AVG(so.total_amount), 0) AS average_order_value,
+            COALESCE(
+                SUM(so.total_amount)
+                    / NULLIF(COUNT(*) FILTER (WHERE so.status <> 'returned'), 0),
+                0
+            ) AS average_order_value,
             COUNT(*) FILTER (
                 WHERE so.status = 'completed'
             ) AS completed_orders,
@@ -183,6 +194,7 @@ def get_sales_summary(
         "start_date": (start_date.isoformat() if start_date else None),
         "end_date": (end_date.isoformat() if end_date else None),
         "included_statuses": list(SALES_STATUSES),
+        "revenue_basis": REVENUE_BASIS,
     }
 
 
@@ -208,7 +220,13 @@ def get_order_details(
             b.name AS branch_name,
             c.id AS customer_id,
             c.name AS customer_name,
-            c.email AS customer_email
+            c.email AS customer_email,
+            (
+                SELECT -COALESCE(SUM(back.total_amount), 0)
+                FROM app_sale_refunds AS r
+                JOIN sales_orders AS back ON back.id = r.return_order_id
+                WHERE r.sales_order_id = so.id
+            ) AS refunded_amount
         FROM sales_orders AS so
         JOIN branches AS b
             ON b.id = so.branch_id
@@ -259,6 +277,7 @@ def get_order_details(
         "order_date": order["order_date"].isoformat(),
         "status": order["status"],
         "total_amount": float(order["total_amount"]),
+        "refunded_amount": float(order["refunded_amount"]),
         "branch": {
             "branch_id": order["branch_id"],
             "branch_name": order["branch_name"],
@@ -325,7 +344,8 @@ def get_top_selling_products(
             COALESCE(SUM(soi.quantity), 0) AS units_sold,
             COALESCE(SUM(soi.quantity * soi.unit_price), 0)
                 AS gross_sales_before_discount,
-            COUNT(DISTINCT so.id) AS order_count
+            COUNT(DISTINCT so.id) FILTER (WHERE so.status <> 'returned')
+                AS order_count
         FROM sales_order_items AS soi
         JOIN sales_orders AS so ON so.id = soi.sales_order_id
         JOIN products AS p ON p.id = soi.product_id
@@ -333,7 +353,7 @@ def get_top_selling_products(
         WHERE so.status IN :statuses
     """
 
-    params: dict[str, Any] = {"statuses": SALES_STATUSES}
+    params: dict[str, Any] = {"statuses": REVENUE_STATUSES}
     filters = []
 
     if start_date is not None:
@@ -379,6 +399,7 @@ def get_top_selling_products(
         },
         "branches_covered": covered,
         "included_statuses": list(SALES_STATUSES),
+        "revenue_basis": REVENUE_BASIS,
         "products": [
             {
                 "product_id": row["product_id"],
@@ -429,7 +450,7 @@ def compare_branch_sales(
             b.id AS branch_id,
             b.name AS branch_name,
             COALESCE(SUM(so.total_amount), 0) AS revenue,
-            COUNT(so.id) AS order_count
+            COUNT(so.id) FILTER (WHERE so.status <> 'returned') AS order_count
         FROM branches AS b
         LEFT JOIN sales_orders AS so
             ON so.branch_id = b.id
@@ -457,7 +478,7 @@ def compare_branch_sales(
     params = {
         "start_date": start_date,
         "end_date": end_date,
-        "statuses": SALES_STATUSES,
+        "statuses": REVENUE_STATUSES,
     }
 
     params.update(scope_params)
@@ -492,6 +513,7 @@ def compare_branch_sales(
         "start_date": start_date.isoformat(),
         "end_date": end_date.isoformat(),
         "included_statuses": list(SALES_STATUSES),
+        "revenue_basis": REVENUE_BASIS,
         "branches_covered": covered,
         "branches": branches,
         "branch_count": len(branches),

@@ -1,25 +1,34 @@
-"""Recording sales (sales:record), limited to the caller's branches."""
+"""Recording and cancelling sales (sales:record) and refunding them
+(sales:refund), limited to the caller's branches."""
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 
 from app.api.deps import client_ip, require_permission
 from app.api.schemas.auth import BranchRef
 from app.api.schemas.sales import (
+    CancelSaleRequest,
     RecordSaleRequest,
+    RefundSaleRequest,
     Sale,
     SaleCustomer,
+    SaleDetail,
     SaleOptions,
     SaleProduct,
+    SaleRefund,
     SalesPage,
+    SoldItem,
 )
 from app.auth.context import UserContext
-from app.auth.rbac import SALES_RECORD
+from app.auth.rbac import SALES_RECORD, SALES_REFUND
 from app.core.config import settings
 from app.services import sale_entry_service as service
+from app.services import sale_reversal_service as reversal
 
 router = APIRouter(prefix="/sales", tags=["Sales"])
 
 record_sales = require_permission(SALES_RECORD)
+refund_sales = require_permission(SALES_REFUND)
+see_sales = require_permission(SALES_RECORD, or_permission=SALES_REFUND)
 
 
 def _sale(sale: service.Sale) -> Sale:
@@ -35,6 +44,22 @@ def _sale(sale: service.Sale) -> Sale:
         invoice_status=sale.invoice_status,
         recorded_by=sale.recorded_by,
         recorded_at=sale.recorded_at,
+        cancelled=sale.cancelled,
+        refunded=float(sale.refunded),
+    )
+
+
+def _detail(found: reversal.SaleDetail) -> SaleDetail:
+    return SaleDetail(
+        sale=_sale(found.sale),
+        items=[SoldItem(**vars(item)) for item in found.items],
+        refunds=[SaleRefund(**vars(refund)) for refund in found.refunds],
+        paid=float(found.paid),
+        payment_method=found.payment_method,
+        cancelled_by=found.cancelled_by,
+        cancel_reason=found.cancel_reason,
+        can_cancel=found.can_cancel,
+        can_refund=found.can_refund,
     )
 
 
@@ -42,7 +67,7 @@ def _sale(sale: service.Sale) -> Sale:
 def list_sales(
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0, le=1_000_000),
-    actor: UserContext = Depends(record_sales),
+    actor: UserContext = Depends(see_sales),
 ):
     """Sales recorded in NEXORA, newest first."""
 
@@ -114,6 +139,67 @@ def record_sale(
                 ip_address=client_ip(request),
             )
         )
+    except service.SaleConflictError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
+@router.get("/{order_id}", response_model=SaleDetail)
+def get_sale(order_id: int, actor: UserContext = Depends(see_sales)):
+    """One recorded sale: its products, refunds, and what the caller may do."""
+
+    try:
+        return _detail(reversal.get_sale(actor, order_id))
+    except reversal.SaleNotFoundError as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+
+@router.post("/{order_id}/cancel", response_model=SaleDetail)
+def cancel_sale(
+    order_id: int,
+    body: CancelSaleRequest,
+    request: Request,
+    actor: UserContext = Depends(record_sales),
+):
+    """Cancel a sale recorded by mistake, on the same day."""
+
+    try:
+        return _detail(
+            reversal.cancel_sale(actor, order_id, reason=body.reason, ip_address=client_ip(request))
+        )
+    except reversal.SaleNotFoundError as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except service.SaleConflictError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
+@router.post("/{order_id}/refunds", response_model=SaleDetail)
+def refund_sale(
+    order_id: int,
+    body: RefundSaleRequest,
+    request: Request,
+    actor: UserContext = Depends(refund_sales),
+):
+    """Refund goods the customer returned, all of them or some."""
+
+    try:
+        return _detail(
+            reversal.refund_sale(
+                actor,
+                order_id,
+                request_id=body.request_id,
+                items=[reversal.ReturnedItem(i.product_id, i.quantity) for i in body.items],
+                restock=body.restock,
+                reason=body.reason,
+                expected_amount=body.expected_amount,
+                ip_address=client_ip(request),
+            )
+        )
+    except reversal.SaleNotFoundError as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except service.SaleConflictError as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     except ValueError as exc:

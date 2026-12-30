@@ -32,8 +32,91 @@ export function sale(overrides: Partial<Schema<"Sale">> = {}): Schema<"Sale"> {
     invoice_status: "paid",
     recorded_by: "vikram.shetty.1",
     recorded_at: "2026-12-30T08:00:00Z",
+    cancelled: false,
+    refunded: 0,
     ...overrides,
   };
+}
+
+/** Three mice sold at 5% off, by UPI. */
+export function saleDetail(overrides: Partial<Schema<"SaleDetail">> = {}): Schema<"SaleDetail"> {
+  return {
+    sale: sale({ total: 2849.97, units: 3 }),
+    items: [
+      {
+        product_id: 2,
+        name: "Aster Mouse",
+        unit_price: 999.99,
+        quantity: 3,
+        charged: 2849.97,
+        returned: 0,
+      },
+    ],
+    refunds: [],
+    paid: 2849.97,
+    payment_method: "UPI",
+    cancelled_by: "",
+    cancel_reason: null,
+    can_cancel: false,
+    can_refund: false,
+    ...overrides,
+  };
+}
+
+/** One sale's API. `refuse` answers the next change with a 409. */
+export function fakeSale(detail: Schema<"SaleDetail">, refuse?: string) {
+  let state = detail;
+  let refusal = refuse;
+  const calls = {
+    cancelled: [] as Schema<"CancelSaleRequest">[],
+    refunded: [] as Schema<"RefundSaleRequest">[],
+  };
+  const answer = (next: Schema<"SaleDetail">) => {
+    if (refusal) {
+      const message = refusal;
+      refusal = undefined;
+      return apiError(409, "conflict", message);
+    }
+    state = next;
+    return HttpResponse.json(state);
+  };
+  server.use(
+    http.get("*/api/v1/sales/:id", () => HttpResponse.json(state)),
+    http.post("*/api/v1/sales/:id/cancel", async ({ request }) => {
+      const body = (await request.json()) as Schema<"CancelSaleRequest">;
+      calls.cancelled.push(body);
+      return answer({
+        ...state,
+        sale: { ...state.sale, cancelled: true },
+        cancelled_by: "vikram.shetty.1",
+        cancel_reason: body.reason,
+        can_cancel: false,
+      });
+    }),
+    http.post("*/api/v1/sales/:id/refunds", async ({ request }) => {
+      const body = (await request.json()) as Schema<"RefundSaleRequest">;
+      calls.refunded.push(body);
+      const amount = Number(body.expected_amount);
+      const units = body.items.reduce((sum, item) => sum + item.quantity, 0);
+      return answer({
+        ...state,
+        sale: { ...state.sale, refunded: amount },
+        items: state.items.map((item) => ({ ...item, returned: units })),
+        refunds: [
+          {
+            order_id: 7960,
+            day: TODAY,
+            amount,
+            units,
+            reason: body.reason,
+            restocked: body.restock,
+            refunded_by: "priya.nair.2",
+          },
+        ],
+      });
+    }),
+  );
+  return { calls };
 }
 
 /** The Sales API in memory. `refuse` answers the next sale with a 409. */

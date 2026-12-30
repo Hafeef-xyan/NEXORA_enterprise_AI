@@ -108,6 +108,8 @@ class Sale:
     invoice_status: str
     recorded_by: str
     recorded_at: datetime
+    cancelled: bool
+    refunded: Decimal
 
 
 # --- Reading ----------------------------------------------------------------
@@ -118,7 +120,11 @@ def _like(query: str) -> str:
 
 
 def _latest(db: Any) -> date | None:
-    return db.execute(text("SELECT max(order_date) FROM sales_orders")).scalar()
+    return db.execute(
+        text(
+            "SELECT max(order_date) FROM sales_orders WHERE status NOT IN ('cancelled', 'returned')"
+        )
+    ).scalar()
 
 
 def _earliest(day: date, latest: date | None) -> date:
@@ -178,7 +184,11 @@ _SELECT = """
            b.id AS branch_id, b.name AS branch, c.name AS customer,
            so.total_amount AS total, i.status AS invoice_status,
            (SELECT sum(quantity) FROM sales_order_items WHERE sales_order_id = so.id) AS units,
-           COALESCE(u.username, '') AS recorded_by, r.recorded_at
+           COALESCE(u.username, '') AS recorded_by, r.recorded_at,
+           r.cancelled_at IS NOT NULL AS cancelled,
+           (SELECT -COALESCE(sum(back.total_amount), 0) FROM app_sale_refunds f
+            JOIN sales_orders back ON back.id = f.return_order_id
+            WHERE f.sales_order_id = so.id) AS refunded
     FROM app_recorded_sales r
     JOIN sales_orders so ON so.id = r.sales_order_id
     JOIN invoices i ON i.sales_order_id = so.id
@@ -202,6 +212,8 @@ def _sale(row: Any) -> Sale:
         invoice_status=row.invoice_status,
         recorded_by=row.recorded_by,
         recorded_at=row.recorded_at,
+        cancelled=row.cancelled,
+        refunded=row.refunded,
     )
 
 
