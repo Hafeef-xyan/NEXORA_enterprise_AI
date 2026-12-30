@@ -27,7 +27,7 @@ const EXPECTED: Record<Role, { nav: string[]; agents: string[] }> = {
     nav: [...ALL_USERS, ...ADMIN],
     agents: ["Sales", "Finance", "Operations", "Inventory", "HR", "Documents"],
   },
-  sales: { nav: ALL_USERS, agents: ["Sales", "Inventory", "Documents"] },
+  sales: { nav: [...ALL_USERS, "Sales"], agents: ["Sales", "Inventory", "Documents"] },
   fin: { nav: ALL_USERS, agents: ["Sales", "Finance", "Documents"] },
   ops: { nav: ALL_USERS, agents: ["Operations", "Inventory", "Documents"] },
   buyer: { nav: ALL_USERS, agents: ["Operations", "Inventory", "Documents"] },

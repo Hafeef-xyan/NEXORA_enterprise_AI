@@ -13,6 +13,7 @@ import {
   FileStack,
   IdCard,
   MessagesSquare,
+  ReceiptText,
   Newspaper,
   ScrollText,
   ThumbsUp,
@@ -90,6 +91,14 @@ export const NAV_ITEMS = [
     section: "workspace",
     permission: "knowledge:read",
     keywords: ["policies", "procedures", "rag"],
+  },
+  {
+    to: "/sales",
+    label: "Sales",
+    icon: ReceiptText,
+    section: "workspace",
+    permission: "sales:record",
+    keywords: ["sale", "sell", "order", "invoice", "record"],
   },
   {
     to: "/employees",

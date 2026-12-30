@@ -873,6 +873,81 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Sales
+         * @description Sales recorded in NEXORA, newest first.
+         */
+        get: operations["list_sales_api_v1_sales_get"];
+        put?: never;
+        /**
+         * Record Sale
+         * @description Record a sale: order, stock, invoice, payment and accounts, together.
+         */
+        post: operations["record_sale_api_v1_sales_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Sale Options */
+        get: operations["sale_options_api_v1_sales_options_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales/customers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Find Customers */
+        get: operations["find_customers_api_v1_sales_customers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Find Products */
+        get: operations["find_products_api_v1_sales_products_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/documents": {
         parameters: {
             query?: never;
@@ -1840,6 +1915,17 @@ export interface components {
             turns: number;
             time: components["schemas"]["Durations"] | null;
         };
+        /** NewCustomerRequest */
+        NewCustomerRequest: {
+            /** Name */
+            name: string;
+            /** Phone */
+            phone: string;
+            /** Email */
+            email: string;
+            /** Address */
+            address: string;
+        };
         /** OperationsInsights */
         OperationsInsights: {
             /** Purchase Order Count */
@@ -1969,6 +2055,30 @@ export interface components {
             /** Sources */
             sources: components["schemas"]["DocumentSource"][];
         };
+        /** RecordSaleRequest */
+        RecordSaleRequest: {
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
+            /** Branch Id */
+            branch_id: number;
+            /** Customer Id */
+            customer_id?: number | null;
+            new_customer?: components["schemas"]["NewCustomerRequest"] | null;
+            /** Items */
+            items: components["schemas"]["SaleItemRequest"][];
+            /**
+             * Sale Date
+             * Format: date
+             */
+            sale_date: string;
+            /** Payment Method */
+            payment_method?: ("cash" | "UPI" | "card" | "debit_card" | "net_banking" | "bank_transfer") | null;
+            /** Expected Total */
+            expected_total: number | string;
+        };
         /** RefreshRequest */
         RefreshRequest: {
             /** Refresh Token */
@@ -1990,6 +2100,97 @@ export interface components {
             /** Turns */
             turns: number;
         };
+        /** Sale */
+        Sale: {
+            /** Order Id */
+            order_id: number;
+            /** Invoice Id */
+            invoice_id: number;
+            /**
+             * Order Date
+             * Format: date
+             */
+            order_date: string;
+            /**
+             * Due Date
+             * Format: date
+             */
+            due_date: string;
+            branch: components["schemas"]["BranchRef"];
+            /** Customer */
+            customer: string;
+            /** Total */
+            total: number;
+            /** Units */
+            units: number;
+            /** Invoice Status */
+            invoice_status: string;
+            /** Recorded By */
+            recorded_by: string;
+            /**
+             * Recorded At
+             * Format: date-time
+             */
+            recorded_at: string;
+        };
+        /** SaleCustomer */
+        SaleCustomer: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Phone */
+            phone: string;
+            /** Email */
+            email: string;
+        };
+        /** SaleItemRequest */
+        SaleItemRequest: {
+            /** Product Id */
+            product_id: number;
+            /** Quantity */
+            quantity: number;
+            /**
+             * Discount Percent
+             * @default 0
+             */
+            discount_percent: number | string;
+        };
+        /**
+         * SaleOptions
+         * @description What the form needs: where, which days, and the discount limit.
+         */
+        SaleOptions: {
+            /** Branches */
+            branches: components["schemas"]["BranchRef"][];
+            /**
+             * Today
+             * Format: date
+             */
+            today: string;
+            /**
+             * Earliest Date
+             * Format: date
+             */
+            earliest_date: string;
+            /** Latest Sale */
+            latest_sale: string | null;
+            /** Max Discount Percent */
+            max_discount_percent: number;
+        };
+        /** SaleProduct */
+        SaleProduct: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Sku */
+            sku: string;
+            /** Price */
+            price: number;
+            /** In Stock */
+            in_stock: number;
+        };
         /** SalesInsights */
         SalesInsights: {
             /** Total Revenue */
@@ -2006,6 +2207,13 @@ export interface components {
             by_month: components["schemas"]["MonthRevenue"][];
             /** Top Products */
             top_products: components["schemas"]["TopProduct"][];
+        };
+        /** SalesPage */
+        SalesPage: {
+            /** Sales */
+            sales: components["schemas"]["Sale"][];
+            /** Total */
+            total: number;
         };
         /** SessionsEnded */
         SessionsEnded: {
@@ -3591,6 +3799,154 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Employee"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_sales_api_v1_sales_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_sale_api_v1_sales_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordSaleRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sale"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sale_options_api_v1_sales_options_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaleOptions"];
+                };
+            };
+        };
+    };
+    find_customers_api_v1_sales_customers_get: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaleCustomer"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    find_products_api_v1_sales_products_get: {
+        parameters: {
+            query: {
+                branch_id: number;
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaleProduct"][];
                 };
             };
             /** @description Validation Error */

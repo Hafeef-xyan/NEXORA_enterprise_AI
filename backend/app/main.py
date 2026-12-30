@@ -20,6 +20,7 @@ from app.api.routes import (
     health,
     insights,
     rag,
+    sales,
     speech,
     users,
 )
@@ -165,6 +166,7 @@ def create_app(lifespan: Lifespan = runtime_lifespan) -> FastAPI:
         admin.router,
         users.router,
         employees.router,
+        sales.router,
         documents.router,
         insights.router,
         speech.router,
