@@ -24,6 +24,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    Uuid,
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -553,3 +554,20 @@ class DocumentIndexRun(Base):
     retrieval: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
 
     __table_args__ = (Index("ix_app_document_index_runs_finished", "finished_at"),)
+
+
+class RecordedSale(Base):
+    """A sale entered in NEXORA: who recorded which order, and when.
+
+    request_id is the client's name for the sale, so sending it twice
+    records it once.
+    """
+
+    __tablename__ = "app_recorded_sales"
+
+    sales_order_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    request_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    recorded_by: Mapped[int] = mapped_column(Integer, nullable=False)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+    __table_args__ = (UniqueConstraint("request_id", name="uq_app_recorded_sales_request"),)

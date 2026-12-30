@@ -99,7 +99,10 @@ def test_unsigned_token_rejected():
 
 def test_admin_has_every_permission():
     # Everything but the employee records: those are HR's alone.
-    assert rbac.permissions_for_role("admin") == rbac.ALL_PERMISSIONS - {rbac.EMPLOYEES_MANAGE}
+    assert rbac.permissions_for_role("admin") == rbac.ALL_PERMISSIONS - {
+        rbac.EMPLOYEES_MANAGE,
+        rbac.SALES_RECORD,
+    }
     holders = {r for r, p in rbac.ROLE_PERMISSIONS.items() if rbac.EMPLOYEES_MANAGE in p}
     assert holders == {"hr"}
     assert rbac.permissions_for_role(rbac.NO_ROLE) == frozenset()

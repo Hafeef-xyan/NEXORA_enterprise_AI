@@ -22,7 +22,7 @@ export const ROLE_PERMISSIONS = {
     "users:manage",
     "documents:manage",
   ],
-  sales: ["sales:read", "inventory:read", "knowledge:read", "pii:read"],
+  sales: ["sales:read", "sales:record", "inventory:read", "knowledge:read", "pii:read"],
   fin: ["finance:read", "sales:read", "knowledge:read"],
   ops: ["operations:read", "inventory:read", "knowledge:read"],
   buyer: ["operations:read", "inventory:read", "knowledge:read", "pii:read"],

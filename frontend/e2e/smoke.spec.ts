@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { test as base, expect, type Page } from "@playwright/test";
 
-import { ADMIN, fakeApi, HR, PASSWORD, QUESTION, type FakeApi } from "./fake-api";
+import { ADMIN, fakeApi, HR, PASSWORD, QUESTION, SELLER, type FakeApi } from "./fake-api";
 
 /**
  * Smoke tests: the production build in a real browser, against the
@@ -12,19 +12,19 @@ import { ADMIN, fakeApi, HR, PASSWORD, QUESTION, type FakeApi } from "./fake-api
 const test = base.extend<{
   signedOut: boolean;
   newcomer: boolean;
-  asHr: boolean;
+  as: "admin" | "hr" | "seller";
   api: FakeApi;
   csp: void;
 }>({
   signedOut: [false, { option: true }],
   newcomer: [false, { option: true }],
-  asHr: [false, { option: true }],
+  as: ["admin", { option: true }],
   api: [
-    async ({ page, signedOut, newcomer, asHr }, use) => {
+    async ({ page, signedOut, newcomer, as }, use) => {
       const api = await fakeApi(page, {
         signedIn: !signedOut,
         newcomer,
-        user: asHr ? HR : ADMIN,
+        user: { admin: ADMIN, hr: HR, seller: SELLER }[as],
       });
       await use(api);
       expect(api.unexpected, "API calls the fake does not answer").toEqual([]);
@@ -53,6 +53,15 @@ const test = base.extend<{
 
 /** WCAG 2.2 level A and AA, as axe-core tests them. */
 async function expectAccessible(page: Page) {
+  // Colours part-way through a fade aren't the design's: let it finish.
+  await page.evaluate(() =>
+    Promise.allSettled(
+      document
+        .getAnimations()
+        .filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity)
+        .map((animation) => animation.finished),
+    ).then(() => undefined),
+  );
   const { violations } = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     .analyze();
@@ -160,7 +169,7 @@ for (const theme of ["light", "dark"] as const) {
 }
 
 test.describe("signed in as HR", () => {
-  test.use({ asHr: true });
+  test.use({ as: "hr" });
 
   for (const theme of ["light", "dark"] as const) {
     test(`the Employees screen passes the WCAG AA checks and fits a phone, ${theme} theme`, async ({
@@ -184,6 +193,36 @@ test.describe("signed in as HR", () => {
           );
           expect(overflow, `${path} at ${width}px`).toBeLessThanOrEqual(0);
         }
+      }
+    });
+  }
+});
+
+test.describe("signed in as a seller", () => {
+  test.use({ as: "seller" });
+
+  for (const theme of ["light", "dark"] as const) {
+    test(`the Sales screen passes the WCAG AA checks and fits a phone, ${theme} theme`, async ({
+      page,
+    }) => {
+      await page.addInitScript((value) => localStorage.setItem("nexora.theme", value), theme);
+      for (const width of [1280, 375]) {
+        await page.setViewportSize({ width, height: 812 });
+        await open(page, "/sales");
+        await expect(page).toHaveTitle("Sales · NEXORA");
+        await expectAccessible(page);
+        await page.getByRole("button", { name: "New sale" }).click();
+        await page.getByLabel("Add a product").fill("aster");
+        await expect(page.getByRole("button", { name: /Dock/ })).toBeDisabled();
+        await expectAccessible(page);
+        await page.getByRole("button", { name: /Laptop/ }).click();
+        await page.getByRole("button", { name: "Record sale" }).click();
+        await expect(page.getByText("Choose a customer.")).toBeVisible();
+        await expectAccessible(page);
+        const overflow = await page.evaluate(
+          () => document.documentElement.scrollWidth - window.innerWidth,
+        );
+        expect(overflow, `${width}px`).toBeLessThanOrEqual(0);
       }
     });
   }

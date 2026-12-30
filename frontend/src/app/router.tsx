@@ -179,6 +179,10 @@ const routeTree = rootRoute.addChildren([
       ),
     ),
     screen(
+      "/sales",
+      lazyRouteComponent(() => import("@/features/sales/SalesPage"), "SalesPage"),
+    ),
+    screen(
       "/employees",
       lazyRouteComponent(() => import("@/features/employees/EmployeesPage"), "EmployeesPage"),
     ),

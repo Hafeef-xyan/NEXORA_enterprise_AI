@@ -13,6 +13,10 @@ rolled back ([deploy/README.md](deploy/README.md#roll-back)).
 
 ### Added
 
+- **Sales screen** for the sales team: recording a sale also takes the stock,
+  makes the invoice and payment, and posts the journal entries, all or
+  nothing. `SALE_MAX_DISCOUNT_PERCENT` limits discounts. The AI still can't
+  change anything.
 - **Employees screen** for HR: search, add and edit people, record who is
   leaving, and bring someone back.
 - **Employee records** (`/api/v1/employees`, database migration 0014): HR adds
