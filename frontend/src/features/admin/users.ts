@@ -42,7 +42,8 @@ export const LEVEL_HINTS: Record<AccessLevel, string> = {
 const text = z.string().trim().min(1).optional().catch(undefined);
 
 export const usersSearch = z.object({
-  q: text,
+  // Not trimmed: the box shows it, and a space being typed must stay.
+  q: z.string().min(1).optional().catch(undefined),
   status: z
     .enum(STATUSES as [PersonStatus, ...PersonStatus[]])
     .optional()
@@ -86,7 +87,7 @@ export function matches(person: Person, search: UsersSearch): boolean {
   if (search.branch && person.branch?.id !== search.branch) return false;
   if (search.level && person.access.level !== search.level) return false;
   if (search.q) {
-    const needle = search.q.toLowerCase();
+    const needle = search.q.trim().toLowerCase();
     const haystack = [person.username, person.email, displayName(person.username)]
       .join(" ")
       .toLowerCase();

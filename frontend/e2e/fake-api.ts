@@ -134,6 +134,63 @@ const ACCESS_OPTIONS: Schema<"AccessOptions"> = {
   branches: BRANCHES,
 };
 
+export const HR: Schema<"UserProfile"> = {
+  ...ADMIN,
+  user_id: "3",
+  username: "fathima.joseph.3",
+  email: "fathima.joseph.3@nexora.example",
+  role: "hr",
+  department: "Human Resources",
+  permissions: ["employees:manage", "hr:read", "knowledge:read"],
+};
+
+const EMPLOYEE: Schema<"Employee"> = {
+  id: 1,
+  first_name: "Vikram",
+  last_name: "Shetty",
+  email: "vikram.shetty.1@nexora.example",
+  username: "vikram.shetty.1",
+  hire_date: "2016-08-12",
+  monthly_salary: 48000,
+  department_id: 1,
+  department: "Sales",
+  branch: BRANCHES[0]!,
+  status: "current",
+  last_day: null,
+  access_ended: false,
+  has_sign_in: true,
+  is_self: false,
+};
+
+const EMPLOYEES: Schema<"Employee">[] = [
+  EMPLOYEE,
+  {
+    ...EMPLOYEE,
+    id: 2,
+    first_name: "Akhil",
+    last_name: "Iyer",
+    email: "akhil.iyer.2@nexora.example",
+    status: "leaving",
+    last_day: "2027-01-15",
+  },
+  {
+    ...EMPLOYEE,
+    id: 4,
+    first_name: "Zoya",
+    last_name: "Mishra",
+    email: "zoya.mishra.4@nexora.example",
+    status: "left",
+    last_day: "2026-11-30",
+    access_ended: true,
+  },
+];
+
+const EMPLOYEE_OPTIONS: Schema<"EmployeeOptions"> = {
+  branches: BRANCHES,
+  departments: BRANCHES.map((branch) => ({ id: branch.id, name: "Sales", branch })),
+  today: "2026-12-30",
+};
+
 /** A test password for this fake only. */
 export const PASSWORD = "e2e-password-123";
 
@@ -393,6 +450,13 @@ export async function fakeApi(
     if (request.headers()["authorization"] !== `Bearer ${TOKEN}`) {
       return apiError(route, 401, "unauthorized", "Not authenticated.");
     }
+
+    if (call === "GET /api/v1/employees") {
+      return json(route, { employees: EMPLOYEES, total: EMPLOYEES.length });
+    }
+    if (call === "GET /api/v1/employees/options") return json(route, EMPLOYEE_OPTIONS);
+    const record = EMPLOYEES.find((e) => call === `GET /api/v1/employees/${e.id}`);
+    if (record) return json(route, record);
 
     if (call === "GET /api/v1/speech") {
       return json(route, { available: true, max_seconds: 30 });

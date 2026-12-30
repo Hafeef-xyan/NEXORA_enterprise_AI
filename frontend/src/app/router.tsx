@@ -178,6 +178,10 @@ const routeTree = rootRoute.addChildren([
         "DocumentSearchPage",
       ),
     ),
+    screen(
+      "/employees",
+      lazyRouteComponent(() => import("@/features/employees/EmployeesPage"), "EmployeesPage"),
+    ),
     // The admin screens load on first visit: most people never open them.
     screen(
       "/admin/usage",

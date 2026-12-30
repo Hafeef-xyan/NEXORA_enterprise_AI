@@ -11,6 +11,7 @@ import {
   Database,
   FileSearch,
   FileStack,
+  IdCard,
   MessagesSquare,
   Newspaper,
   ScrollText,
@@ -89,6 +90,14 @@ export const NAV_ITEMS = [
     section: "workspace",
     permission: "knowledge:read",
     keywords: ["policies", "procedures", "rag"],
+  },
+  {
+    to: "/employees",
+    label: "Employees",
+    icon: IdCard,
+    section: "workspace",
+    permission: "employees:manage",
+    keywords: ["hr", "hire", "staff", "salary", "leaving"],
   },
   {
     to: "/admin/usage",
