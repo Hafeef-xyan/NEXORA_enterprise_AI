@@ -144,6 +144,43 @@ export const HR: Schema<"UserProfile"> = {
   permissions: ["employees:manage", "hr:read", "knowledge:read"],
 };
 
+export const SELLER: Schema<"UserProfile"> = {
+  ...ADMIN,
+  user_id: "1",
+  username: "vikram.shetty.1",
+  email: "vikram.shetty.1@nexora.example",
+  role: "sales",
+  department: "Sales",
+  permissions: ["sales:read", "sales:record", "inventory:read", "knowledge:read", "pii:read"],
+};
+
+const SALE: Schema<"Sale"> = {
+  order_id: 7959,
+  invoice_id: 7708,
+  order_date: "2026-12-30",
+  due_date: "2027-01-29",
+  branch: BRANCHES[0]!,
+  customer: "Anjali Menon",
+  total: 131313.6,
+  units: 2,
+  invoice_status: "paid",
+  recorded_by: "vikram.shetty.1",
+  recorded_at: "2026-12-30T08:00:00Z",
+};
+
+const SALE_OPTIONS: Schema<"SaleOptions"> = {
+  branches: BRANCHES,
+  today: "2026-12-30",
+  earliest_date: "2018-07-31",
+  latest_sale: "2018-08-31",
+  max_discount_percent: 10,
+};
+
+const SALE_PRODUCTS: Schema<"SaleProduct">[] = [
+  { id: 1, name: "AsterBook 14 i5 Laptop", sku: "NX0000001", price: 72952, in_stock: 58 },
+  { id: 2, name: "AsterBook Dock", sku: "NX0000002", price: 4500, in_stock: 0 },
+];
+
 const EMPLOYEE: Schema<"Employee"> = {
   id: 1,
   first_name: "Vikram",
@@ -450,6 +487,13 @@ export async function fakeApi(
     if (request.headers()["authorization"] !== `Bearer ${TOKEN}`) {
       return apiError(route, 401, "unauthorized", "Not authenticated.");
     }
+
+    if (call === "GET /api/v1/sales") {
+      const sales = [SALE, { ...SALE, order_id: 7958, invoice_status: "pending" }];
+      return json(route, { sales, total: sales.length });
+    }
+    if (call === "GET /api/v1/sales/options") return json(route, SALE_OPTIONS);
+    if (call === "GET /api/v1/sales/products") return json(route, SALE_PRODUCTS);
 
     if (call === "GET /api/v1/employees") {
       return json(route, { employees: EMPLOYEES, total: EMPLOYEES.length });

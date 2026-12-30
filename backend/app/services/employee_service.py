@@ -50,7 +50,8 @@ LEFT = "left"
 MAX_DAYS_AHEAD = 366
 _EARLIEST_HIRE = date(1950, 1, 1)
 _MAX_SALARY = Decimal("100000000")
-_EMAIL = re.compile(r"[^@\s<>,;:\"()\[\]\\]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+")
+_EMAIL_NAME = re.compile(r"[^\s<>,;:\"()\[\]\\]+")
+_DOMAIN_LABEL = re.compile(r"[A-Za-z0-9-]+")
 # One at a time, so two requests can't each take away the other's last
 # administrator.
 _ADMINISTRATORS_LOCK = 7_014_001
@@ -236,7 +237,13 @@ def clean_email(value: str) -> str:
     email = value.strip()
     if len(email) > 120:
         raise ValueError("The email can be at most 120 characters.")
-    if not _EMAIL.fullmatch(email):
+    name, _, domain = email.partition("@")
+    labels = domain.split(".")
+    if (
+        not _EMAIL_NAME.fullmatch(name)
+        or len(labels) < 2
+        or not all(_DOMAIN_LABEL.fullmatch(label) for label in labels)
+    ):
         raise ValueError("Enter a valid email address, like name@company.com.")
     return email
 

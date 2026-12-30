@@ -5,6 +5,7 @@ compose.prod.yaml; the environment wins over them).
 See backend/.env.example for every setting with a short description.
 """
 
+from decimal import Decimal
 from pathlib import Path
 from typing import Literal, Self
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -256,6 +257,8 @@ class Settings(BaseSettings):
     INVITE_EXPIRE_HOURS: int = 72
     # The company's calendar: when a leaver's last working day is over.
     BUSINESS_TIMEZONE: str = "Asia/Kolkata"
+    # The most a seller may take off a product when recording a sale.
+    SALE_MAX_DISCOUNT_PERCENT: Decimal = Field(default=Decimal(10), ge=0, le=100)
     # Reset requests per email address per hour, and per client IP in
     # AUTH_IP_WINDOW_MINUTES. Over either, no email is sent; the reply
     # is the same, so it reveals nothing.

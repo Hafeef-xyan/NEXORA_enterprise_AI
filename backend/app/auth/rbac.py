@@ -43,6 +43,8 @@ USERS_MANAGE = "users:manage"
 # decide who gets access, so nobody can both create a person and let
 # them in.
 EMPLOYEES_MANAGE = "employees:manage"
+# Record a sale: order, stock, invoice and accounts. The sales team's alone.
+SALES_RECORD = "sales:record"
 # Upload company documents for search, and remove uploaded ones.
 DOCUMENTS_MANAGE = "documents:manage"
 
@@ -60,15 +62,17 @@ ALL_PERMISSIONS = frozenset(
         AUDIT_READ,
         USERS_MANAGE,
         EMPLOYEES_MANAGE,
+        SALES_RECORD,
         DOCUMENTS_MANAGE,
     }
 )
 
 ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
-    # IT administrators run the platform, but not the employee records.
-    "admin": ALL_PERMISSIONS - {EMPLOYEES_MANAGE},
-    # Sales: their own numbers, stock to answer customers, contacts.
-    "sales": frozenset({SALES_READ, INVENTORY_READ, KNOWLEDGE_READ, PII_READ}),
+    # IT administrators run the platform, but don't enter business records.
+    "admin": ALL_PERMISSIONS - {EMPLOYEES_MANAGE, SALES_RECORD},
+    # Sales: record sales, their own numbers, stock to answer customers,
+    # contacts.
+    "sales": frozenset({SALES_READ, SALES_RECORD, INVENTORY_READ, KNOWLEDGE_READ, PII_READ}),
     # Finance: the books, and sales figures for revenue.
     "fin": frozenset({FINANCE_READ, SALES_READ, KNOWLEDGE_READ}),
     # Warehouse operations: production, procurement and stock.
