@@ -126,6 +126,9 @@ def get_invoice_summary(
     if status is not None:
         filters.append("i.status = :status")
         params["status"] = status
+    else:
+        # Nobody owes a cancelled invoice.
+        filters.append("i.status <> 'cancelled'")
 
     where_clause = " AND ".join(filters)
 
@@ -138,7 +141,8 @@ def get_invoice_summary(
             GROUP BY invoice_id
         )
         SELECT
-            COUNT(i.id) AS invoice_count,
+            -- A credit note (negative) lowers the amounts; it is no invoice.
+            COUNT(i.id) FILTER (WHERE i.total_amount >= 0) AS invoice_count,
             COALESCE(SUM(i.total_amount), 0) AS total_invoiced,
             COALESCE(SUM(ip.paid_amount), 0) AS total_received,
             COALESCE(

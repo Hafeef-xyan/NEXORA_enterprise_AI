@@ -1,6 +1,6 @@
 /**
- * Recording sales: the server's choices, the two searches, and the sale
- * being written. The server works out the money again and refuses a
+ * Recording sales: the server's choices, the two searches, the sale
+ * being written, and undoing one. The server works out the money again and refuses a
  * total that differs from the one shown here.
  */
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -9,6 +9,9 @@ import { z } from "zod";
 import { api, unwrap, type Schema } from "@/lib/api/client";
 
 export type Sale = Schema<"Sale">;
+export type SaleDetail = Schema<"SaleDetail">;
+export type SoldItem = Schema<"SoldItem">;
+export type RefundRecord = Schema<"SaleRefund">;
 export type SaleOptions = Schema<"SaleOptions">;
 export type SaleCustomer = Schema<"SaleCustomer">;
 export type SaleProduct = Schema<"SaleProduct">;
@@ -27,7 +30,10 @@ export const PAYMENT_LABELS: Record<PaymentMethod, string> = {
 
 export const salesSearch = z.object({
   page: z.coerce.number().int().min(2).max(10_000).optional().catch(undefined),
-  open: z.literal("new").optional().catch(undefined),
+  open: z
+    .union([z.literal("new"), z.coerce.number().int().positive()])
+    .optional()
+    .catch(undefined),
 });
 
 export interface Line {
@@ -57,6 +63,20 @@ export function linePaise(line: Line): number {
   const full = Math.round(line.product.price * 100) * (Number(line.quantity) || 0);
   const hundredths = Math.round((Number(line.discount) || 0) * 100);
   return full - Math.floor((full * hundredths + 5000) / 10_000);
+}
+
+/** What `quantity` more of a sold item give back, in paise: a share of
+ * what was charged, worked out from the running total as the server does. */
+export function refundPaise(item: SoldItem, quantity: number): number {
+  const charged = Math.round(item.charged * 100);
+  const share = (units: number) =>
+    Math.floor((2 * charged * units + item.quantity) / (2 * item.quantity));
+  return share(item.returned + quantity) - share(item.returned);
+}
+
+/** The ERP's own sales may hold a method this app doesn't offer. */
+export function paymentLabel(method: string): string {
+  return (PAYMENT_LABELS as Record<string, string>)[method] ?? method;
 }
 
 const money = new Intl.NumberFormat("en-IN", {
@@ -102,6 +122,14 @@ export function useSales(page: number) {
   });
 }
 
+export function useSale(id: number) {
+  return useQuery({
+    queryKey: ["sales", "detail", id],
+    queryFn: ({ signal }) =>
+      unwrap(api.GET("/api/v1/sales/{order_id}", { signal, params: { path: { order_id: id } } })),
+  });
+}
+
 export function useSaleOptions() {
   return useQuery({
     queryKey: ["sales", "options"],
@@ -142,5 +170,34 @@ export function useRecordSale() {
     onSuccess: () => void queryClient.invalidateQueries(),
     // Refused: prices or stock aren't what the searches said.
     onError: () => void queryClient.invalidateQueries({ queryKey: ["sales", "products"] }),
+  });
+}
+
+export function useCancelSale() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, reason }: { id: number; reason: string }) =>
+      unwrap(
+        api.POST("/api/v1/sales/{order_id}/cancel", {
+          params: { path: { order_id: id } },
+          body: { reason },
+        }),
+      ),
+    // Also when refused: the sale isn't what this screen showed.
+    onSettled: () => void queryClient.invalidateQueries(),
+  });
+}
+
+export function useRefundSale() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: number; body: Schema<"RefundSaleRequest"> }) =>
+      unwrap(
+        api.POST("/api/v1/sales/{order_id}/refunds", {
+          params: { path: { order_id: id } },
+          body,
+        }),
+      ),
+    onSettled: () => void queryClient.invalidateQueries(),
   });
 }

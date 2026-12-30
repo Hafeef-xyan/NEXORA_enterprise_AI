@@ -166,6 +166,40 @@ const SALE: Schema<"Sale"> = {
   invoice_status: "paid",
   recorded_by: "vikram.shetty.1",
   recorded_at: "2026-12-30T08:00:00Z",
+  cancelled: false,
+  refunded: 0,
+};
+
+/** Both buttons, so one visit checks both; no real role has the two. */
+const SALE_DETAIL: Schema<"SaleDetail"> = {
+  sale: { ...SALE, refunded: 65656.8 },
+  items: [
+    {
+      product_id: 1,
+      name: "AsterBook 14 i5 Laptop",
+      unit_price: 72952,
+      quantity: 2,
+      charged: 131313.6,
+      returned: 1,
+    },
+  ],
+  refunds: [
+    {
+      order_id: 7960,
+      day: "2026-12-30",
+      amount: 65656.8,
+      units: 1,
+      reason: "The screen was cracked on arrival",
+      restocked: false,
+      refunded_by: "akhil.iyer.2",
+    },
+  ],
+  paid: 131313.6,
+  payment_method: "UPI",
+  cancelled_by: "",
+  cancel_reason: null,
+  can_cancel: true,
+  can_refund: true,
 };
 
 const SALE_OPTIONS: Schema<"SaleOptions"> = {
@@ -492,6 +526,7 @@ export async function fakeApi(
       const sales = [SALE, { ...SALE, order_id: 7958, invoice_status: "pending" }];
       return json(route, { sales, total: sales.length });
     }
+    if (call === "GET /api/v1/sales/7959") return json(route, SALE_DETAIL);
     if (call === "GET /api/v1/sales/options") return json(route, SALE_OPTIONS);
     if (call === "GET /api/v1/sales/products") return json(route, SALE_PRODUCTS);
 

@@ -72,9 +72,10 @@ def get_optional_user(
 def require_permission(
     permission: str,
     *,
+    or_permission: str | None = None,
     all_branches: bool = False,
 ) -> Callable[..., UserContext]:
-    """Dependency factory: the caller must hold `permission`.
+    """Dependency factory: the caller must hold `permission` (or `or_permission`).
 
     With all_branches, the caller must also see every branch: for data
     that cannot be limited to some branches (the raw table browser).
@@ -85,7 +86,7 @@ def require_permission(
         request: Request,
         user: UserContext = Depends(get_current_user),
     ) -> UserContext:
-        if not user.has(permission):
+        if not (user.has(permission) or (or_permission and user.has(or_permission))):
             audit_service.record_event(
                 action="access_denied",
                 status=audit_service.DENIED,

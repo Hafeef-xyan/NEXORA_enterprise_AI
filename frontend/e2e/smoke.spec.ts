@@ -219,6 +219,18 @@ test.describe("signed in as a seller", () => {
         await page.getByRole("button", { name: "Record sale" }).click();
         await expect(page.getByText("Choose a customer.")).toBeVisible();
         await expectAccessible(page);
+
+        await open(page, "/sales?open=7959");
+        await expect(page.getByText("Part refunded").last()).toBeVisible();
+        await expectAccessible(page);
+        await page.getByRole("button", { name: "Cancel this sale" }).click();
+        await expectAccessible(page);
+        await page.getByRole("button", { name: "Keep it" }).click();
+        await page.getByRole("button", { name: "Refund goods" }).click();
+        await page.getByLabel(/returned$/).fill("1");
+        await page.getByRole("button", { name: "Record refund" }).click();
+        await expect(page.getByText("Say why, in a few words.")).toBeVisible();
+        await expectAccessible(page);
         const overflow = await page.evaluate(
           () => document.documentElement.scrollWidth - window.innerWidth,
         );

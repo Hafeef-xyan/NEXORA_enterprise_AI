@@ -37,6 +37,8 @@ export const ACTIONS = {
   account_enabled: "Account enabled",
   account_disabled: "Account disabled",
   sale_recorded: "Sale recorded",
+  sale_cancelled: "Sale cancelled",
+  sale_refunded: "Sale refunded",
   email_changed: "Email changed",
   role_changed: "Role changed",
   employee_added: "Employee added",

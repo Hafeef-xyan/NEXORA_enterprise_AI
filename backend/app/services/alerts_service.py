@@ -44,14 +44,16 @@ def _low_stock(today: date, scope: BranchScope, units: int) -> Rows:
     rows = _rows(
         f"""
         WITH sold AS (
-            SELECT product_id, warehouse_id, SUM(quantity) AS units
+            SELECT product_id, warehouse_id,
+                   SUM(CASE transaction_type WHEN 'sale_return' THEN -quantity
+                       ELSE quantity END) AS units
             FROM inventory_transactions
-            WHERE transaction_type = 'sale_dispatch'
+            WHERE transaction_type IN ('sale_dispatch', 'sale_return')
               AND transaction_date >= :pace_from AND transaction_date < :tomorrow
             GROUP BY product_id, warehouse_id
         )
         SELECT s.id, p.name, b.name AS branch, s.quantity,
-               s.quantity * :pace_days / NULLIF(sold.units, 0) AS days_left
+               s.quantity * :pace_days / NULLIF(GREATEST(sold.units, 0), 0) AS days_left
         FROM inventory_stocks AS s
         JOIN products AS p ON p.id = s.product_id
         JOIN warehouses AS w ON w.id = s.warehouse_id
@@ -98,6 +100,7 @@ def _invoices_overdue(today: date, scope: BranchScope) -> Rows:
                 SELECT invoice_id, SUM(amount) AS amount FROM payments GROUP BY invoice_id
             ) AS paid ON paid.invoice_id = i.id
             WHERE i.due_date >= :start AND i.due_date < :today
+              AND i.status <> 'cancelled'
               AND i.total_amount - COALESCE(paid.amount, 0) > 0
               AND {where}
             ORDER BY amount DESC, i.id

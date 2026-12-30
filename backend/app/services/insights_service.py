@@ -51,11 +51,17 @@ def validate_period(start: date, end: date) -> None:
 
 
 def data_span() -> dict[str, str | None]:
-    """First and last day with sales orders: where the sample data lives."""
+    """First and last day with sales orders: where the sample data lives.
+
+    Cancelled sales and refunds don't count: neither is business done that day.
+    """
 
     with engine.connect() as connection:
         first, last = connection.execute(
-            text("SELECT MIN(order_date), MAX(order_date) FROM sales_orders")
+            text(
+                "SELECT MIN(order_date), MAX(order_date) FROM sales_orders"
+                " WHERE status NOT IN ('cancelled', 'returned')"
+            )
         ).one()
     return {
         "first": first.date().isoformat()

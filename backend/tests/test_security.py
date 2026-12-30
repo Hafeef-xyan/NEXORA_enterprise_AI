@@ -102,7 +102,11 @@ def test_admin_has_every_permission():
     assert rbac.permissions_for_role("admin") == rbac.ALL_PERMISSIONS - {
         rbac.EMPLOYEES_MANAGE,
         rbac.SALES_RECORD,
+        rbac.SALES_REFUND,
     }
+    # Whoever sells can't also send the money back.
+    refunders = {r for r, p in rbac.ROLE_PERMISSIONS.items() if rbac.SALES_REFUND in p}
+    assert refunders == {"fin"}
     holders = {r for r, p in rbac.ROLE_PERMISSIONS.items() if rbac.EMPLOYEES_MANAGE in p}
     assert holders == {"hr"}
     assert rbac.permissions_for_role(rbac.NO_ROLE) == frozenset()

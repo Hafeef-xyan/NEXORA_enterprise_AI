@@ -97,8 +97,8 @@ export const NAV_ITEMS = [
     label: "Sales",
     icon: ReceiptText,
     section: "workspace",
-    permission: "sales:record",
-    keywords: ["sale", "sell", "order", "invoice", "record"],
+    anyPermission: ["sales:record", "sales:refund"],
+    keywords: ["sale", "sell", "order", "invoice", "record", "refund", "cancel"],
   },
   {
     to: "/employees",

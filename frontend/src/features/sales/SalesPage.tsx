@@ -1,8 +1,9 @@
-import { useNavigate, useRouterState } from "@tanstack/react-router";
-import { CircleCheck, Clock, Plus, ReceiptText } from "lucide-react";
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
+import { Plus, ReceiptText } from "lucide-react";
 
+import { can } from "@/features/auth/permissions";
+import { useUser } from "@/features/auth/useSession";
 import {
-  Badge,
   Button,
   Dialog,
   DrawerContent,
@@ -20,12 +21,15 @@ import {
   useToast,
 } from "@/ui";
 
+import { SaleDetail } from "./SaleDetail";
 import { SaleForm } from "./SaleForm";
+import { SaleStatus } from "./SaleStatus";
 import {
   PAGE_SIZE,
   formatDay,
   rupees,
   salesSearch,
+  useSale,
   useSaleOptions,
   useSales,
   type Sale,
@@ -34,11 +38,12 @@ import {
 export function SalesPage() {
   const search = salesSearch.parse(useRouterState({ select: (state) => state.location.search }));
   const navigate = useNavigate();
+  const sells = can(useUser(), "sales:record");
   const page = search.page ?? 1;
   const sales = useSales(page);
   const pages = Math.max(1, Math.ceil((sales.data?.total ?? 0) / PAGE_SIZE));
 
-  function go(next: { page?: number; open?: "new" }, replace = false) {
+  function go(next: { page?: number; open?: "new" | number }, replace = false) {
     void navigate({
       to: "/sales",
       search: {
@@ -49,7 +54,7 @@ export function SalesPage() {
     });
   }
 
-  const add = (
+  const add = sells && (
     <Button
       variant="primary"
       icon={<Plus aria-hidden="true" className="size-4" />}
@@ -64,7 +69,11 @@ export function SalesPage() {
       <PageHeader
         eyebrow="Sales"
         title="Sales"
-        description="Record a sale and NEXORA updates the stock, the invoice and the accounts with it. The sales recorded here are listed below."
+        description={
+          sells
+            ? "Record a sale and NEXORA updates the stock, the invoice and the accounts with it. Open one below to cancel it on the same day."
+            : "The sales recorded in NEXORA. Open one to refund goods a customer brought back."
+        }
         actions={add}
       />
       <div className="mt-8">
@@ -95,7 +104,7 @@ export function SalesPage() {
           />
         ) : (
           <>
-            <SalesTable sales={sales.data.sales} />
+            <SalesTable sales={sales.data.sales} page={page} />
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
               <p className="text-label text-ink-3" aria-live="polite">
                 {sales.data.total} {sales.data.total === 1 ? "sale" : "sales"}
@@ -117,14 +126,33 @@ export function SalesPage() {
       </div>
 
       <Dialog
-        open={search.open === "new"}
+        open={search.open === "new" ? sells : search.open !== undefined}
         onOpenChange={(isOpen) => {
           if (!isOpen) go({ page }, true);
         }}
       >
-        {search.open === "new" && <NewSale onClose={() => go({}, true)} />}
+        {search.open === "new"
+          ? sells && <NewSale onClose={() => go({}, true)} />
+          : search.open !== undefined && <SalePanel key={search.open} id={search.open} />}
       </Dialog>
     </Page>
+  );
+}
+
+function SalePanel({ id }: { id: number }) {
+  const detail = useSale(id);
+  return (
+    <DrawerContent title={`Order ${id}`}>
+      {detail.isPending ? (
+        <Skeleton className="h-64" />
+      ) : detail.isError ? (
+        <Notice tone="trouble" title="This sale didn’t load">
+          {detail.error.message}
+        </Notice>
+      ) : (
+        <SaleDetail detail={detail.data} />
+      )}
+    </DrawerContent>
   );
 }
 
@@ -135,7 +163,7 @@ function NewSale({ onClose }: { onClose: () => void }) {
     <DrawerContent
       width="lg"
       title="New sale"
-      description="For goods the customer is taking now. Check it first: a recorded sale can’t be edited here."
+      description="For goods the customer is taking now. Check it first: a recorded sale can’t be edited, only cancelled the same day or refunded."
     >
       {options.isPending ? (
         <Skeleton className="h-64" />
@@ -165,19 +193,7 @@ function NewSale({ onClose }: { onClose: () => void }) {
   );
 }
 
-function Status({ sale }: { sale: Sale }) {
-  return sale.invoice_status === "paid" ? (
-    <Badge tone="good" icon={<CircleCheck aria-hidden="true" className="size-3.5" />}>
-      Paid
-    </Badge>
-  ) : (
-    <Badge tone="attention" icon={<Clock aria-hidden="true" className="size-3.5" />}>
-      Due {formatDay(sale.due_date)}
-    </Badge>
-  );
-}
-
-function SalesTable({ sales }: { sales: Sale[] }) {
+function SalesTable({ sales, page }: { sales: Sale[]; page: number }) {
   return (
     <Table density="compact" caption="Sales recorded in NEXORA, newest first">
       <THead>
@@ -192,7 +208,13 @@ function SalesTable({ sales }: { sales: Sale[] }) {
         {sales.map((sale) => (
           <Tr key={sale.order_id}>
             <Td className="max-w-0">
-              <span className="block truncate font-medium text-ink">{sale.customer}</span>
+              <Link
+                to="/sales"
+                search={{ ...(page > 1 ? { page } : {}), open: sale.order_id }}
+                className="block truncate rounded-sm font-medium text-ink underline-offset-4 hover:underline"
+              >
+                {sale.customer}
+              </Link>
               <span className="block truncate text-label text-ink-3">
                 Order {sale.order_id} · {formatDay(sale.order_date)}
               </span>
@@ -202,7 +224,7 @@ function SalesTable({ sales }: { sales: Sale[] }) {
               <span className="block truncate text-label text-ink-3">By {sale.recorded_by}</span>
             </Td>
             <Td className="hidden sm:table-cell">
-              <Status sale={sale} />
+              <SaleStatus sale={sale} />
             </Td>
             <Td className="text-right tabular-nums">
               <span className="block text-ink">{rupees(sale.total)}</span>

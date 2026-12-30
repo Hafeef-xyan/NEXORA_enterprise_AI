@@ -2,11 +2,11 @@ import { fireEvent, screen, within } from "@testing-library/react";
 
 import { axeViolations } from "@/test/axe";
 import { fakeBackend } from "@/test/fake-backend";
-import { fakeSales, sale } from "@/test/fake-sales";
+import { fakeSale, fakeSales, sale, saleDetail } from "@/test/fake-sales";
 import { userWithRole } from "@/test/fixtures";
 import { renderApp } from "@/test/render-app";
 
-import { lineError, linePaise, type Line } from "./sales";
+import { lineError, linePaise, refundPaise, type Line } from "./sales";
 
 async function openForm(options: Parameters<typeof fakeSales>[0] = {}) {
   fakeBackend({ signedInAs: userWithRole("sales") });
@@ -154,5 +154,108 @@ describe("the Sales screen", () => {
     expect(form.getByText(/for everyone they will move to/)).toBeInTheDocument();
     fireEvent.change(form.getByLabelText("Sale date"), { target: { value: "2018-09-01" } });
     expect(form.queryByText(/for everyone they will move to/)).not.toBeInTheDocument();
+  });
+});
+
+describe("undoing a sale", () => {
+  async function openSale(
+    role: "sales" | "fin",
+    detail: Parameters<typeof saleDetail>[0],
+    refuse?: string,
+  ) {
+    fakeBackend({ signedInAs: userWithRole(role) });
+    const whole = saleDetail(detail);
+    fakeSales({ sales: [whole.sale] });
+    const fake = fakeSale(whole, refuse);
+    const { user } = renderApp("/sales");
+    await user.click(await screen.findByRole("link", { name: "Arjun Menon" }));
+    const panel = await screen.findByRole("dialog", { name: "Order 7959" });
+    await within(panel).findByText("Aster Mouse");
+    return { user, fake, panel, view: within(panel) };
+  }
+
+  it("shares out what was charged to the paisa, however it is split", () => {
+    const item = { ...saleDetail().items[0]!, charged: 100, quantity: 3 };
+    const parts = [0, 1, 2].map((returned) => refundPaise({ ...item, returned }, 1));
+    expect(parts).toEqual([3333, 3334, 3333]);
+    expect(refundPaise(item, 3)).toBe(10000);
+  });
+
+  it("cancels a sale recorded by mistake, with a reason", async () => {
+    const { user, fake, panel, view } = await openSale("sales", { can_cancel: true });
+    expect(view.queryByRole("button", { name: "Refund goods" })).not.toBeInTheDocument();
+    expect(await axeViolations(panel)).toEqual([]);
+    await user.click(view.getByRole("button", { name: "Cancel this sale" }));
+    const dialog = await screen.findByRole("dialog", { name: "Cancel order 7959?" });
+    expect(dialog).toHaveTextContent(/2,849\.97 back by UPI/);
+    expect(await axeViolations(dialog)).toEqual([]);
+    await user.click(within(dialog).getByRole("button", { name: "Cancel sale" }));
+    expect(within(dialog).getByText("Say why, in a few words.")).toBeInTheDocument();
+    expect(fake.calls.cancelled).toEqual([]);
+
+    await user.type(within(dialog).getByLabelText("Reason"), "Entered twice");
+    await user.click(within(dialog).getByRole("button", { name: "Cancel sale" }));
+    expect(await screen.findByText("Order 7959 is cancelled.")).toBeInTheDocument();
+    expect(await view.findByText("Cancelled by vikram.shetty.1")).toBeInTheDocument();
+    expect(fake.calls.cancelled).toEqual([{ reason: "Entered twice" }]);
+    expect(view.queryByRole("button", { name: "Cancel this sale" })).not.toBeInTheDocument();
+  });
+
+  it("refunds some of the goods, damaged", async () => {
+    const { user, fake, panel, view } = await openSale("fin", { can_refund: true });
+    expect(view.queryByRole("button", { name: "Cancel this sale" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "New sale" })).not.toBeInTheDocument();
+    await user.click(view.getByRole("button", { name: "Refund goods" }));
+    await user.click(view.getByRole("button", { name: "Record refund" }));
+    expect(view.getByText("Enter how many came back.")).toBeInTheDocument();
+    const quantity = view.getByLabelText("Quantity of Aster Mouse returned");
+    await user.type(quantity, "4");
+    expect(view.getByText("Enter a whole number, up to 3.")).toBeInTheDocument();
+    await user.clear(quantity);
+    await user.type(quantity, "2");
+    await user.click(view.getByRole("checkbox", { name: /Put them back in stock/ }));
+    await user.type(view.getByLabelText("Reason"), "Broken on arrival");
+    expect(view.getByText(/1,899\.98 back by UPI, the way they paid/)).toBeInTheDocument();
+    expect(await axeViolations(panel)).toEqual([]);
+    await user.click(view.getByRole("button", { name: "Record refund" }));
+
+    expect(await screen.findByText(/^Refunded .*1,899\.98 of order 7959/)).toBeInTheDocument();
+    expect(await view.findByText("Broken on arrival")).toBeInTheDocument();
+    expect(view.getByText(/not put back in stock · By priya\.nair\.2/)).toBeInTheDocument();
+    expect(view.getByText("Part refunded")).toBeInTheDocument();
+    expect(fake.calls.refunded).toEqual([
+      {
+        request_id: expect.any(String),
+        items: [{ product_id: 2, quantity: 2 }],
+        restock: false,
+        reason: "Broken on arrival",
+        expected_amount: 1899.98,
+      },
+    ]);
+  });
+
+  it("says no money goes back for a sale nobody paid, and retries with the same id", async () => {
+    const { user, fake, view } = await openSale(
+      "fin",
+      { can_refund: true, paid: 0, payment_method: null },
+      "The sale has changed. Check the new amount, then try again.",
+    );
+    await user.click(view.getByRole("button", { name: "Refund goods" }));
+    await user.type(view.getByLabelText("Quantity of Aster Mouse returned"), "1");
+    await user.type(view.getByLabelText("Reason"), "Wrong model");
+    expect(view.getByText(/No money goes back/)).toBeInTheDocument();
+    await user.click(view.getByRole("button", { name: "Record refund" }));
+    expect(await view.findByText(/The sale has changed/)).toBeInTheDocument();
+    await user.click(view.getByRole("button", { name: "Record refund" }));
+    await screen.findByText(/^Refunded /);
+    expect(fake.calls.refunded[0]!.request_id).toBe(fake.calls.refunded[1]!.request_id);
+  });
+
+  it("doesn't open the sale form for Finance", async () => {
+    fakeBackend({ signedInAs: userWithRole("fin") });
+    fakeSales();
+    renderApp("/sales?open=new");
+    await screen.findByRole("heading", { name: "Sales", level: 1 });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });
