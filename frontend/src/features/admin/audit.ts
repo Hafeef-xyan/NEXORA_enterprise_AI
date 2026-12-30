@@ -36,6 +36,10 @@ export const ACTIONS = {
   password_set: "Password set",
   account_enabled: "Account enabled",
   account_disabled: "Account disabled",
+  employee_added: "Employee added",
+  employee_updated: "Employee record changed",
+  employee_leaving: "Employee leaving",
+  employee_returned: "Employee brought back",
 } as const satisfies Record<string, string>;
 
 export function actionLabel(action: string): string {

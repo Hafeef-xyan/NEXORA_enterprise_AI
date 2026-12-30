@@ -750,6 +750,89 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/employees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Employees */
+        get: operations["list_employees_api_v1_employees_get"];
+        put?: never;
+        /**
+         * Add Employee
+         * @description Add a new hire. They get no access until an administrator invites them.
+         */
+        post: operations["add_employee_api_v1_employees_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/employees/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Employee Options
+         * @description Branches and departments for the form, and today's date.
+         */
+        get: operations["employee_options_api_v1_employees_options_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/employees/{employee_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Employee */
+        get: operations["get_employee_api_v1_employees__employee_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Edit Employee */
+        patch: operations["edit_employee_api_v1_employees__employee_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/employees/{employee_id}/departure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record Departure
+         * @description Record or correct a last working day. NEXORA access ends after it, or now.
+         */
+        post: operations["record_departure_api_v1_employees__employee_id__departure_post"];
+        /**
+         * Bring Back
+         * @description Undo a departure. Access that ended stays off until an administrator enables it.
+         */
+        delete: operations["bring_back_api_v1_employees__employee_id__departure_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/documents": {
         parameters: {
             query?: never;
@@ -904,6 +987,24 @@ export interface components {
             regions: components["schemas"]["Region"][];
             /** Branches */
             branches: components["schemas"]["BranchRef"][];
+        };
+        /** AddEmployeeRequest */
+        AddEmployeeRequest: {
+            /** First Name */
+            first_name: string;
+            /** Last Name */
+            last_name: string;
+            /** Email */
+            email: string;
+            /** Department Id */
+            department_id: number;
+            /**
+             * Hire Date
+             * Format: date
+             */
+            hire_date: string;
+            /** Monthly Salary */
+            monthly_salary: number | string;
         };
         /** AgentUsage */
         AgentUsage: {
@@ -1306,6 +1407,27 @@ export interface components {
             /** Last */
             last: string | null;
         };
+        /** DepartmentRef */
+        DepartmentRef: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            branch: components["schemas"]["BranchRef"];
+        };
+        /** DepartureRequest */
+        DepartureRequest: {
+            /**
+             * Last Day
+             * Format: date
+             */
+            last_day: string;
+            /**
+             * End Access Now
+             * @default false
+             */
+            end_access_now: boolean;
+        };
         /**
          * DocumentFolder
          * @description A knowledge-base folder the caller may search.
@@ -1360,6 +1482,87 @@ export interface components {
             p90_ms: number;
             /** Slowest Ms */
             slowest_ms: number;
+        };
+        /**
+         * EditEmployeeRequest
+         * @description Only the fields to change.
+         */
+        EditEmployeeRequest: {
+            /** First Name */
+            first_name?: string | null;
+            /** Last Name */
+            last_name?: string | null;
+            /** Email */
+            email?: string | null;
+            /** Department Id */
+            department_id?: number | null;
+            /** Hire Date */
+            hire_date?: string | null;
+            /** Monthly Salary */
+            monthly_salary?: number | string | null;
+        };
+        /**
+         * Employee
+         * @description An employee record, as HR sees it.
+         */
+        Employee: {
+            /** Id */
+            id: number;
+            /** First Name */
+            first_name: string;
+            /** Last Name */
+            last_name: string;
+            /** Email */
+            email: string;
+            /** Username */
+            username: string;
+            /**
+             * Hire Date
+             * Format: date
+             */
+            hire_date: string;
+            /** Monthly Salary */
+            monthly_salary: number;
+            /** Department Id */
+            department_id: number;
+            /** Department */
+            department: string;
+            branch: components["schemas"]["BranchRef"];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "current" | "leaving" | "left";
+            /** Last Day */
+            last_day: string | null;
+            /** Access Ended */
+            access_ended: boolean;
+            /** Has Sign In */
+            has_sign_in: boolean;
+            /** Is Self */
+            is_self: boolean;
+        };
+        /**
+         * EmployeeOptions
+         * @description Where the caller may put people, and the company's current day.
+         */
+        EmployeeOptions: {
+            /** Branches */
+            branches: components["schemas"]["BranchRef"][];
+            /** Departments */
+            departments: components["schemas"]["DepartmentRef"][];
+            /**
+             * Today
+             * Format: date
+             */
+            today: string;
+        };
+        /** EmployeesPage */
+        EmployeesPage: {
+            /** Employees */
+            employees: components["schemas"]["Employee"][];
+            /** Total */
+            total: number;
         };
         /** FeedbackEntry */
         FeedbackEntry: {
@@ -1669,7 +1872,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "active" | "invited" | "no_login" | "locked" | "disabled";
+            status: "active" | "invited" | "no_login" | "locked" | "disabled" | "left";
             /** Last Login At */
             last_login_at: string | null;
             /** Password Changed At */
@@ -2721,7 +2924,7 @@ export interface operations {
                 /** @description Part of a username or email. */
                 q?: string | null;
                 role?: string | null;
-                status?: ("active" | "invited" | "no_login" | "locked" | "disabled") | null;
+                status?: ("active" | "invited" | "no_login" | "locked" | "disabled" | "left") | null;
                 /** @description Home branch. */
                 branch_id?: number | null;
                 level?: ("super_admin" | "ceo" | "regional_manager" | "branch_manager" | "employee") | null;
@@ -3042,6 +3245,228 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Person"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_employees_api_v1_employees_get: {
+        parameters: {
+            query?: {
+                /** @description Part of a name or email. */
+                q?: string | null;
+                status?: ("current" | "leaving" | "left") | null;
+                branch_id?: number | null;
+                department?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployeesPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_employee_api_v1_employees_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddEmployeeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Employee"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    employee_options_api_v1_employees_options_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployeeOptions"];
+                };
+            };
+        };
+    };
+    get_employee_api_v1_employees__employee_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                employee_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Employee"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_employee_api_v1_employees__employee_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                employee_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditEmployeeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Employee"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_departure_api_v1_employees__employee_id__departure_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                employee_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DepartureRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Employee"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bring_back_api_v1_employees__employee_id__departure_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                employee_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Employee"];
                 };
             };
             /** @description Validation Error */

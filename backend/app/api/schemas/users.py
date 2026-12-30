@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 
 from app.api.schemas.auth import BranchRef
 
-Status = Literal["active", "invited", "no_login", "locked", "disabled"]
+Status = Literal["active", "invited", "no_login", "locked", "disabled", "left"]
 Level = Literal["super_admin", "ceo", "regional_manager", "branch_manager", "employee"]
 
 
@@ -31,7 +31,8 @@ class Person(BaseModel):
     # The branch of their ERP department.
     branch: BranchRef | None
     # active: can sign in; invited: an invitation is open; no_login:
-    # never set up; locked: too many wrong passwords; disabled.
+    # never set up; locked: too many wrong passwords; disabled;
+    # left: HR recorded that they left the company.
     status: Status
     last_login_at: datetime | None
     password_changed_at: datetime | None

@@ -8,13 +8,14 @@ itself and are created and changed by Alembic migrations
 """
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     Index,
@@ -471,6 +472,31 @@ class UserIdentity(Base):
     __table_args__ = (
         UniqueConstraint("provider", "subject", name="uq_app_user_identities_provider_subject"),
     )
+
+
+class EmployeeDeparture(Base):
+    """Someone who left, or will leave, the company (app/auth/departures.py).
+
+    No row means the person works here. Bringing someone back deletes
+    the row; the audit log keeps what happened.
+    """
+
+    __tablename__ = "app_employee_departures"
+
+    # ERP users.id and employees.id.
+    user_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    employee_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    last_day: Mapped[date] = mapped_column(Date, nullable=False)
+    # Set when HR ended access without waiting for the last day.
+    access_ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    recorded_by: Mapped[int] = mapped_column(Integer, nullable=False)
+    recorded_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=_utcnow,
+    )
+
+    __table_args__ = (UniqueConstraint("employee_id", name="uq_app_employee_departures_employee"),)
 
 
 class DocumentUpload(Base):

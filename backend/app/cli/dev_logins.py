@@ -31,7 +31,9 @@ from app.database.models import UserCredential
 ROLES = ("admin", "sales", "fin", "ops", "buyer", "cs", "hr")
 
 _FIRST_USER_OF_ROLE = text(
-    "SELECT username FROM users WHERE lower(role) = :role ORDER BY id LIMIT 1"
+    "SELECT username FROM users u WHERE lower(role) = :role"
+    " AND NOT EXISTS (SELECT 1 FROM app_employee_departures dep WHERE dep.user_id = u.id)"
+    " ORDER BY id LIMIT 1"
 )
 
 

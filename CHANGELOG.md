@@ -13,6 +13,13 @@ rolled back ([deploy/README.md](deploy/README.md#roll-back)).
 
 ### Added
 
+- **Employee records** (`/api/v1/employees`, database migration 0014): HR adds
+  and edits employees in their branches and records who left. Access ends after
+  the last working day, or at once, and only an administrator turns it back on
+  after a return. HR alone may do this (`employees:manage`); administrators
+  still decide who gets access. Headcount leaves out people who left; past
+  payroll, attendance and hiring keep them. Emails and usernames are now unique.
+  `BUSINESS_TIMEZONE` says when a day is over.
 - **Dottie**, NEXORA's character: she acts out what the assistant is
   doing, beside the question box and on empty and error screens. Shown in
   full, quiet (a still face) or off, on the Account page. She says a few

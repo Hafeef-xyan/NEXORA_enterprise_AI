@@ -3,6 +3,7 @@ import {
   Ban,
   CircleCheck,
   CircleDashed,
+  DoorOpen,
   LockKeyhole,
   Mail,
   Search,
@@ -60,6 +61,7 @@ const STATUS_LOOK: Record<PersonStatus, { tone: BadgeTone; icon: ReactNode }> = 
   no_login: { tone: "neutral", icon: <CircleDashed aria-hidden="true" className="size-3.5" /> },
   locked: { tone: "attention", icon: <LockKeyhole aria-hidden="true" className="size-3.5" /> },
   disabled: { tone: "neutral", icon: <Ban aria-hidden="true" className="size-3.5" /> },
+  left: { tone: "neutral", icon: <DoorOpen aria-hidden="true" className="size-3.5" /> },
 };
 
 /** A person's sign-in state, never colour alone: an icon and the word. */

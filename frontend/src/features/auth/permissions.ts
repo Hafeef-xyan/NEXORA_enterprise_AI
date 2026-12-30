@@ -20,6 +20,7 @@ export type Permission =
   | "data:read"
   | "audit:read"
   | "users:manage"
+  | "employees:manage"
   | "documents:manage";
 
 export function can(user: Pick<UserProfile, "permissions">, permission: Permission): boolean {
@@ -51,6 +52,7 @@ export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
   "data:read": "Browse ERP tables in the data browser",
   "audit:read": "Review the audit log, usage, feedback and system health",
   "users:manage": "Invite people, manage their sign-in, and set their branch access",
+  "employees:manage": "Add and edit employees, and record who left",
   "documents:manage": "Upload company documents for search, and remove uploaded ones",
 };
 
@@ -71,6 +73,7 @@ const ROLE_LABELS: Record<string, string> = {
   buyer: "Procurement",
   cs: "Customer service",
   hr: "HR",
+  none: "No role yet",
 };
 
 export function roleLabel(role: string): string {

@@ -26,6 +26,7 @@ from typing import Protocol
 from sqlalchemy import text
 
 from app.auth import service
+from app.auth.departures import access_ended
 from app.database.connection import SessionLocal
 from app.database.models import UserCredential, UserIdentity
 from app.services import audit_service
@@ -115,7 +116,12 @@ def sign_in(
             db.get(UserCredential, user_id, with_for_update=True) if user_id is not None else None
         )
 
-        if row is None or credential is None or not credential.is_active:
+        if (
+            row is None
+            or credential is None
+            or not credential.is_active
+            or access_ended(db, row.id)
+        ):
             db.rollback()
             audit_service.record_event(
                 action="login",
