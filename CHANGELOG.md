@@ -13,6 +13,8 @@ rolled back ([deploy/README.md](deploy/README.md#roll-back)).
 
 ### Added
 
+- **Backups off the server**: `deploy/backup-to-s3.sh` copies them to a
+  private S3 bucket every day.
 - **Sales screen** for the sales team: recording a sale also takes the stock,
   makes the invoice and payment, and posts the journal entries, all or
   nothing. `SALE_MAX_DISCOUNT_PERCENT` limits discounts. The AI still can't
