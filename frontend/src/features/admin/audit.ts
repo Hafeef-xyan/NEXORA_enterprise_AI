@@ -36,6 +36,8 @@ export const ACTIONS = {
   password_set: "Password set",
   account_enabled: "Account enabled",
   account_disabled: "Account disabled",
+  email_changed: "Email changed",
+  role_changed: "Role changed",
   employee_added: "Employee added",
   employee_updated: "Employee record changed",
   employee_leaving: "Employee leaving",

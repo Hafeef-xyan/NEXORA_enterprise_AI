@@ -1,4 +1,4 @@
-import { Ban, KeyRound, LockKeyholeOpen, LogOut, Mail, Power } from "lucide-react";
+import { Ban, KeyRound, LockKeyholeOpen, LogOut, Mail, Pencil, Power } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 
 import { roleLabel } from "@/features/auth/permissions";
@@ -11,6 +11,7 @@ import {
   DialogContent,
   DialogTrigger,
   Field,
+  Input,
   Notice,
   Select,
   Skeleton,
@@ -20,6 +21,7 @@ import {
 import { PersonStatusBadge } from "./UsersPage";
 import {
   LEVEL_HINTS,
+  NO_ROLE,
   coverage,
   displayName,
   formatDate,
@@ -27,6 +29,8 @@ import {
   useAccessOptions,
   usePersonAction,
   useSetAccess,
+  useSetEmail,
+  useSetRole,
   type AccessLevel,
   type AccessOptions,
   type Person,
@@ -39,10 +43,11 @@ export function UserDetail({ person }: { person: Person }) {
   return (
     <div className="flex flex-col">
       <SignInSection person={person} isSelf={isSelf} />
+      <EmailSection person={person} isSelf={isSelf} />
+      <RoleSection person={person} isSelf={isSelf} />
       <AccessSection person={person} isSelf={isSelf} />
-      <Section title="From the ERP">
+      <Section title="From the employee record">
         <dl className="grid grid-cols-[8rem_1fr] gap-x-4 gap-y-2 text-ui">
-          <Row label="Role">{roleLabel(person.role)}</Row>
           <Row label="Department">{person.department ?? "Not set"}</Row>
           <Row label="Home branch">{person.branch?.name ?? "Not set"}</Row>
           <Row label="User id">
@@ -92,6 +97,7 @@ function SignInSection({ person, isSelf }: { person: Person; isSelf: boolean }) 
   const toast = useToast();
   const [pending, setPending] = useState<string | null>(null);
   const name = displayName(person.username);
+  const needsRole = person.role === NO_ROLE && person.status === "no_login";
 
   async function run(
     kind: Parameters<typeof action.mutateAsync>[0]["action"],
@@ -122,7 +128,11 @@ function SignInSection({ person, isSelf }: { person: Person; isSelf: boolean }) 
         <PersonStatusBadge status={person.status} />
         <span className="text-label text-ink-3">{statusDetail(person)}</span>
       </div>
-      <p className="mt-3 text-ui text-ink-2">{EXPLAIN[person.status]}</p>
+      <p className="mt-3 text-ui text-ink-2">
+        {needsRole
+          ? "New here, with no access yet. Choose their role below, then send an invitation."
+          : EXPLAIN[person.status]}
+      </p>
 
       {(person.status === "active" || person.status === "locked") && (
         <dl className="mt-4 grid grid-cols-[8rem_1fr] gap-x-4 gap-y-2 text-ui">
@@ -141,6 +151,7 @@ function SignInSection({ person, isSelf }: { person: Person; isSelf: boolean }) 
             variant="primary"
             icon={<Mail aria-hidden="true" className="size-4" />}
             loading={busy("invite")}
+            disabled={needsRole}
             onClick={() => void run("invite", sent)}
           >
             {person.status === "invited" ? "Resend invitation" : "Send invitation"}
@@ -262,6 +273,195 @@ function Confirm({
         }
       />
     </Dialog>
+  );
+}
+
+// --- Email and role ---------------------------------------------------------
+
+function EmailSection({ person, isSelf }: { person: Person; isSelf: boolean }) {
+  const [editing, setEditing] = useState(false);
+  const fixed = isSelf || person.status === "left";
+
+  return (
+    <Section title="Email">
+      {editing ? (
+        <EmailEditor person={person} onDone={() => setEditing(false)} />
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <span className="min-w-0 break-all text-ui text-ink">{person.email}</span>
+          {!fixed && (
+            <Button
+              size="sm"
+              icon={<Pencil aria-hidden="true" className="size-3.5" />}
+              onClick={() => setEditing(true)}
+            >
+              Edit email
+            </Button>
+          )}
+        </div>
+      )}
+      {isSelf && (
+        <p className="mt-2 text-label text-ink-3">Another administrator can change your email.</p>
+      )}
+    </Section>
+  );
+}
+
+function EmailEditor({ person, onDone }: { person: Person; onDone: () => void }) {
+  const [email, setEmail] = useState(person.email);
+  const [error, setError] = useState<string | null>(null);
+  const setPersonEmail = useSetEmail();
+  const toast = useToast();
+  const hasPassword = person.status !== "no_login" && person.status !== "invited";
+
+  async function save() {
+    setError(null);
+    try {
+      await setPersonEmail.mutateAsync({ userId: person.user_id, email: email.trim() });
+      toast({
+        tone: "good",
+        title: `Email saved for ${displayName(person.username)}.`,
+        description:
+          person.status === "invited"
+            ? "Their earlier invitation stopped working. Send a new one."
+            : undefined,
+      });
+      onDone();
+    } catch (failure) {
+      setError(toApiError(failure).message);
+    }
+  }
+
+  return (
+    <form
+      noValidate
+      className="flex flex-col gap-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void save();
+      }}
+    >
+      <Field
+        label="Email address"
+        error={error}
+        hint={
+          hasPassword
+            ? "Password resets go here. We’ll tell them at the old address."
+            : "Their invitation goes here."
+        }
+      >
+        <Input
+          type="email"
+          autoComplete="off"
+          autoFocus
+          maxLength={120}
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+        />
+      </Field>
+      <div className="flex gap-2">
+        <Button
+          type="submit"
+          variant="primary"
+          loading={setPersonEmail.isPending}
+          disabled={!email.trim() || email.trim() === person.email}
+        >
+          Save email
+        </Button>
+        <Button onClick={onDone}>Cancel</Button>
+      </div>
+    </form>
+  );
+}
+
+function RoleSection({ person, isSelf }: { person: Person; isSelf: boolean }) {
+  const options = useAccessOptions();
+  const fixed = isSelf || person.status === "left";
+
+  return (
+    <Section title="Role">
+      {fixed ? (
+        <p className="text-ui text-ink">
+          {roleLabel(person.role)}
+          {isSelf && (
+            <span className="mt-1 block text-label text-ink-3">
+              Another administrator can change your role.
+            </span>
+          )}
+        </p>
+      ) : options.isPending ? (
+        <Skeleton className="h-16" />
+      ) : options.isError ? (
+        <Notice tone="trouble" title="Roles didn’t load">
+          {options.error.message}
+        </Notice>
+      ) : (
+        <RoleEditor key={person.role} person={person} roles={options.data.roles} />
+      )}
+    </Section>
+  );
+}
+
+function RoleEditor({ person, roles }: { person: Person; roles: string[] }) {
+  const isNew = person.role === NO_ROLE;
+  const [role, setRole] = useState(isNew ? (person.suggested_role ?? "") : person.role);
+  const [error, setError] = useState<string | null>(null);
+  const setPersonRole = useSetRole();
+  const toast = useToast();
+
+  async function save() {
+    setError(null);
+    try {
+      await setPersonRole.mutateAsync({ userId: person.user_id, role });
+      toast({
+        tone: "good",
+        title: `${displayName(person.username)}’s role is now ${roleLabel(role)}.`,
+        description: isNew ? "You can invite them now." : "It applies from their next request.",
+      });
+    } catch (failure) {
+      setError(toApiError(failure).message);
+    }
+  }
+
+  return (
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void save();
+      }}
+    >
+      <Field
+        label="What they can do"
+        error={error}
+        hint={
+          role === "admin"
+            ? "Administrators see every branch’s data and manage everyone’s access."
+            : isNew && person.suggested_role
+              ? `Suggested for the ${person.department} department.`
+              : "Decides which agents and data they can use."
+        }
+      >
+        <Select value={role} onChange={(event) => setRole(event.target.value)}>
+          {!roles.includes(role) && <option value={role}>Choose a role</option>}
+          {roles.map((code) => (
+            <option key={code} value={code}>
+              {roleLabel(code)}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <div>
+        <Button
+          type="submit"
+          variant={isNew ? "primary" : "secondary"}
+          loading={setPersonRole.isPending}
+          disabled={!roles.includes(role) || role === person.role}
+        >
+          Save role
+        </Button>
+      </div>
+    </form>
   );
 }
 

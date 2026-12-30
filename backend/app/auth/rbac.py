@@ -86,6 +86,18 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
 # Not in ROLE_PERMISSIONS, so it grants nothing.
 NO_ROLE = "none"
 
+# The usual role of someone in each ERP department: what the Users screen
+# offers first for a new hire. IT has none on purpose, so making someone
+# an administrator is always a deliberate choice.
+DEPARTMENT_ROLES = {
+    "Sales": "sales",
+    "Finance": "fin",
+    "Human Resources": "hr",
+    "Procurement": "buyer",
+    "Warehouse Operations": "ops",
+    "Customer Service": "cs",
+}
+
 
 def permissions_for_role(role: str | None) -> frozenset[str]:
     """Permissions of a role; an unknown or missing role gets none."""

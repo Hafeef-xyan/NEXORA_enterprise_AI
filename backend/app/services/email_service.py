@@ -89,6 +89,24 @@ def password_reset_email(to: str, username: str, url: str, minutes: int) -> Emai
     )
 
 
+def email_changed_email(to: str, username: str) -> Email:
+    """To the old address, so a change its owner didn't expect gets noticed.
+    Doesn't name the new address."""
+
+    lines = [
+        f"An administrator changed the email address of your NEXORA account {username}.",
+        "Password reset links now go to the new address. Your password stays the same.",
+    ]
+    footer = "If you didn't expect this, tell your administrator."
+    url = settings.APP_PUBLIC_URL.rstrip("/")
+    return Email(
+        to=to,
+        subject="Your NEXORA email address was changed",
+        text="\n\n".join([*lines, f"Open NEXORA: {url}", footer]),
+        html=_html("Your email address was changed", lines, "Open NEXORA", url, footer),
+    )
+
+
 def invite_email(to: str, username: str, url: str, hours: int, invited_by: str | None) -> Email:
     who = f"{invited_by} invited you" if invited_by else "You're invited"
     lines = [

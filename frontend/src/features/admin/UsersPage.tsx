@@ -104,7 +104,7 @@ export function UsersPage() {
       <PageHeader
         eyebrow="Admin"
         title="Users"
-        description="Everyone in the company ERP. Invite people to NEXORA, look after their sign-in, and set which branches they can see."
+        description="Everyone in the company ERP. Invite people to NEXORA, look after their sign-in, and set their role and which branches they can see."
       />
 
       <div
@@ -228,7 +228,7 @@ export function UsersPage() {
             description={
               hasFilters(search)
                 ? "Try another status, or clear the search."
-                : "People come from the company ERP's users table."
+                : "People appear here when HR adds them as employees."
             }
             action={
               hasFilters(search) && (

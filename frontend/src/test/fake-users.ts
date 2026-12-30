@@ -3,7 +3,7 @@ import { http, HttpResponse } from "msw";
 import type { Schema } from "@/lib/api/client";
 
 import { apiError } from "./fake-backend";
-import { BRANCHES } from "./fixtures";
+import { BRANCHES, ROLES } from "./fixtures";
 import { server } from "./server";
 
 type Person = Schema<"Person">;
@@ -45,6 +45,7 @@ export function person(id: number, username: string, overrides: Partial<Person> 
       all_branches: false,
       branches: [BRANCHES[0]!],
     },
+    suggested_role: null,
     ...overrides,
   };
 }
@@ -55,7 +56,7 @@ export function fakeUsers({
   emailConfigured = true,
 }: { people?: Person[]; emailConfigured?: boolean } = {}) {
   const state = people.map((p) => structuredClone(p));
-  const calls = { actions: [] as string[], access: [] as unknown[] };
+  const calls = { actions: [] as string[], access: [] as unknown[], details: [] as unknown[] };
   const find = (id: string | readonly string[] | undefined) =>
     state.find((p) => String(p.user_id) === String(id));
 
@@ -64,8 +65,27 @@ export function fakeUsers({
       HttpResponse.json({ people: state, total: state.length }),
     ),
     http.get("*/api/v1/admin/users/options", () =>
-      HttpResponse.json({ levels: LEVELS, regions: REGIONS, branches: BRANCHES }),
+      HttpResponse.json({ levels: LEVELS, roles: ROLES, regions: REGIONS, branches: BRANCHES }),
     ),
+    http.post("*/api/v1/admin/users/:id/email", async ({ params, request }) => {
+      const target = find(params.id)!;
+      const { email } = (await request.json()) as { email: string };
+      calls.details.push({ email });
+      if (state.some((p) => p !== target && p.email === email)) {
+        return apiError(409, "conflict", "Someone else already has this email.");
+      }
+      target.email = email;
+      if (target.status === "invited") target.status = "no_login";
+      return HttpResponse.json(target);
+    }),
+    http.post("*/api/v1/admin/users/:id/role", async ({ params, request }) => {
+      const target = find(params.id)!;
+      const { role } = (await request.json()) as { role: string };
+      calls.details.push({ role });
+      target.role = role;
+      target.suggested_role = null;
+      return HttpResponse.json(target);
+    }),
     http.post("*/api/v1/admin/users/:id/:action", ({ params }) => {
       const target = find(params.id);
       if (!target) return apiError(404, "not_found", "No such user.");

@@ -726,6 +726,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/users/{user_id}/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set Email
+         * @description Change where their invitations and password resets go. Cancels open links.
+         */
+        post: operations["set_email_api_v1_admin_users__user_id__email_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{user_id}/role": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set Role
+         * @description Choose their role. Applies from their next request.
+         */
+        post: operations["set_role_api_v1_admin_users__user_id__role_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/users/{user_id}/access": {
         parameters: {
             query?: never;
@@ -983,6 +1023,8 @@ export interface components {
             levels: {
                 [key: string]: string;
             }[];
+            /** Roles */
+            roles: string[];
             /** Regions */
             regions: components["schemas"]["Region"][];
             /** Branches */
@@ -1884,6 +1926,8 @@ export interface components {
             /** Locked Until */
             locked_until: string | null;
             access: components["schemas"]["PersonAccess"];
+            /** Suggested Role */
+            suggested_role: string | null;
         };
         /** PersonAccess */
         PersonAccess: {
@@ -1979,6 +2023,16 @@ export interface components {
             region_id?: number | null;
             /** Branch Ids */
             branch_ids?: number[];
+        };
+        /** SetEmailRequest */
+        SetEmailRequest: {
+            /** Email */
+            email: string;
+        };
+        /** SetRoleRequest */
+        SetRoleRequest: {
+            /** Role */
+            role: string;
         };
         /** SpeechStatus */
         SpeechStatus: {
@@ -3179,6 +3233,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SessionsEnded"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_email_api_v1_admin_users__user_id__email_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetEmailRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Person"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_role_api_v1_admin_users__user_id__role_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetRoleRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Person"];
                 };
             };
             /** @description Validation Error */

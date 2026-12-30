@@ -19,11 +19,13 @@ from app.api.schemas.users import (
     Region,
     SessionsEnded,
     SetAccessRequest,
+    SetEmailRequest,
+    SetRoleRequest,
 )
 from app.auth import links
 from app.auth.branch_access import ACCESS_LEVELS, LEVEL_LABELS
 from app.auth.context import UserContext
-from app.auth.rbac import USERS_MANAGE
+from app.auth.rbac import ROLE_PERMISSIONS, USERS_MANAGE
 from app.services import email_service
 from app.services import user_admin_service as people
 
@@ -60,6 +62,7 @@ def _person(person: people.Person) -> Person:
             all_branches=person.all_branches,
             branches=[BranchRef(id=i, name=n) for i, n in person.branches],
         ),
+        suggested_role=person.suggested_role,
     )
 
 
@@ -101,6 +104,7 @@ def access_options(_: UserContext = Depends(manage_users)):
     regions, branches = people.regions()
     return AccessOptions(
         levels=[{"id": level, "label": LEVEL_LABELS[level]} for level in ACCESS_LEVELS],
+        roles=list(ROLE_PERMISSIONS),
         regions=[Region(**region) for region in regions],
         branches=[BranchRef(id=i, name=n) for i, n in branches],
     )
@@ -165,6 +169,30 @@ def sign_out_everywhere(user_id: int, request: Request, actor: UserContext = Dep
 
     count = _found(lambda: people.sign_out_everywhere(user_id, actor, client_ip(request)))
     return SessionsEnded(sessions_ended=count)
+
+
+@router.post("/{user_id}/email", response_model=Person)
+def set_email(
+    user_id: int,
+    body: SetEmailRequest,
+    request: Request,
+    actor: UserContext = Depends(manage_users),
+):
+    """Change where their invitations and password resets go. Cancels open links."""
+
+    return _person(_found(lambda: people.set_email(user_id, body.email, actor, client_ip(request))))
+
+
+@router.post("/{user_id}/role", response_model=Person)
+def set_role(
+    user_id: int,
+    body: SetRoleRequest,
+    request: Request,
+    actor: UserContext = Depends(manage_users),
+):
+    """Choose their role. Applies from their next request."""
+
+    return _person(_found(lambda: people.set_role(user_id, body.role, actor, client_ip(request))))
 
 
 @router.post("/{user_id}/access", response_model=Person)

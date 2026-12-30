@@ -1816,6 +1816,122 @@
         }
       }
     },
+    "/api/v1/admin/users/{user_id}/email": {
+      "post": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Set Email",
+        "description": "Change where their invitations and password resets go. Cancels open links.",
+        "operationId": "set_email_api_v1_admin_users__user_id__email_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "User Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetEmailRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Person"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/users/{user_id}/role": {
+      "post": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Set Role",
+        "description": "Choose their role. Applies from their next request.",
+        "operationId": "set_role_api_v1_admin_users__user_id__role_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "User Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetRoleRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Person"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/users/{user_id}/access": {
       "post": {
         "tags": [
@@ -2668,6 +2784,13 @@
             "type": "array",
             "title": "Levels"
           },
+          "roles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Roles"
+          },
           "regions": {
             "items": {
               "$ref": "#/components/schemas/Region"
@@ -2686,6 +2809,7 @@
         "type": "object",
         "required": [
           "levels",
+          "roles",
           "regions",
           "branches"
         ],
@@ -5174,6 +5298,17 @@
           },
           "access": {
             "$ref": "#/components/schemas/PersonAccess"
+          },
+          "suggested_role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested Role"
           }
         },
         "type": "object",
@@ -5190,7 +5325,8 @@
           "active_sessions",
           "invite_expires_at",
           "locked_until",
-          "access"
+          "access",
+          "suggested_role"
         ],
         "title": "Person",
         "description": "Someone in the ERP, with their NEXORA sign-in and access."
@@ -5488,6 +5624,34 @@
           "level"
         ],
         "title": "SetAccessRequest"
+      },
+      "SetEmailRequest": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "title": "Email"
+          }
+        },
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "title": "SetEmailRequest"
+      },
+      "SetRoleRequest": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "maxLength": 16,
+            "title": "Role"
+          }
+        },
+        "type": "object",
+        "required": [
+          "role"
+        ],
+        "title": "SetRoleRequest"
       },
       "SpeechStatus": {
         "properties": {
