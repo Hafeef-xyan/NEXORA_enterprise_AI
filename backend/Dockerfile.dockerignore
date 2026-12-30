@@ -11,3 +11,11 @@ backend/.env.*
 backend/**/__pycache__/
 backend/.pytest_cache/
 backend/evaluation/results/
+# Local tools and data: large, and of no use in the image.
+backend/.venv/
+backend/venv/
+backend/env/
+backend/.mypy_cache/
+backend/.ruff_cache/
+backend/evaluation/reports/
+backend/evaluation/candidates/
