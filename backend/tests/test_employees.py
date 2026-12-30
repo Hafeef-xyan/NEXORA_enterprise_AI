@@ -573,3 +573,31 @@ def test_a_new_role_applies_to_open_sessions(client, staff):  # noqa: F811
     seller, admin = bearer(client, SELLER), bearer(client, ADMIN)
     client.post(f"{USERS}/{_user_id(SELLER)}/role", json={"role": "fin"}, headers=admin)
     assert "finance:read" in client.get(f"{AUTH}/me", headers=seller).json()["permissions"]
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "",
+        "nope",
+        "@x.com",
+        "a@",
+        "a@x",
+        "a@x.",
+        "a@.com",
+        "a@b@x.com",
+        "a b@x.com",
+        "<a>@x.com",
+        "a@x_y.com",
+        "a@x.com\nBcc: b@x.com",
+        "a" * 115 + "@x.com",
+    ],
+)
+def test_bad_emails_are_refused(bad):
+    with pytest.raises(ValueError):
+        employee_service.clean_email(bad)
+
+
+@pytest.mark.parametrize("good", ["a@x.com", "first.last+tag@mail.x-y.co.in", "o'neil@x.com"])
+def test_good_emails_are_kept(good):
+    assert employee_service.clean_email(f" {good} ") == good
