@@ -13,6 +13,8 @@ rolled back ([deploy/README.md](deploy/README.md#roll-back)).
 
 ### Added
 
+- **Employees screen** for HR: search, add and edit people, record who is
+  leaving, and bring someone back.
 - **Employee records** (`/api/v1/employees`, database migration 0014): HR adds
   and edits employees in their branches and records who left. Access ends after
   the last working day, or at once, and only an administrator turns it back on

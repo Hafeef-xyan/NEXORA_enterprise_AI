@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { test as base, expect, type Page } from "@playwright/test";
 
-import { ADMIN, fakeApi, PASSWORD, QUESTION, type FakeApi } from "./fake-api";
+import { ADMIN, fakeApi, HR, PASSWORD, QUESTION, type FakeApi } from "./fake-api";
 
 /**
  * Smoke tests: the production build in a real browser, against the
@@ -9,12 +9,23 @@ import { ADMIN, fakeApi, PASSWORD, QUESTION, type FakeApi } from "./fake-api";
  * real colours, so axe checks colour contrast here too.
  */
 
-const test = base.extend<{ signedOut: boolean; newcomer: boolean; api: FakeApi; csp: void }>({
+const test = base.extend<{
+  signedOut: boolean;
+  newcomer: boolean;
+  asHr: boolean;
+  api: FakeApi;
+  csp: void;
+}>({
   signedOut: [false, { option: true }],
   newcomer: [false, { option: true }],
+  asHr: [false, { option: true }],
   api: [
-    async ({ page, signedOut, newcomer }, use) => {
-      const api = await fakeApi(page, { signedIn: !signedOut, newcomer });
+    async ({ page, signedOut, newcomer, asHr }, use) => {
+      const api = await fakeApi(page, {
+        signedIn: !signedOut,
+        newcomer,
+        user: asHr ? HR : ADMIN,
+      });
       await use(api);
       expect(api.unexpected, "API calls the fake does not answer").toEqual([]);
     },
@@ -147,6 +158,36 @@ for (const theme of ["light", "dark"] as const) {
     }
   });
 }
+
+test.describe("signed in as HR", () => {
+  test.use({ asHr: true });
+
+  for (const theme of ["light", "dark"] as const) {
+    test(`the Employees screen passes the WCAG AA checks and fits a phone, ${theme} theme`, async ({
+      page,
+    }) => {
+      await page.addInitScript((value) => localStorage.setItem("nexora.theme", value), theme);
+      for (const width of [1280, 375]) {
+        await page.setViewportSize({ width, height: 812 });
+        for (const path of [
+          "/employees",
+          "/employees?open=new",
+          "/employees?open=1",
+          "/employees?open=2",
+        ]) {
+          await open(page, path);
+          await expect(page).toHaveTitle("Employees · NEXORA");
+          await expect(page.getByRole("alert")).toHaveCount(0);
+          await expectAccessible(page);
+          const overflow = await page.evaluate(
+            () => document.documentElement.scrollWidth - window.innerWidth,
+          );
+          expect(overflow, `${path} at ${width}px`).toBeLessThanOrEqual(0);
+        }
+      }
+    });
+  }
+});
 
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });

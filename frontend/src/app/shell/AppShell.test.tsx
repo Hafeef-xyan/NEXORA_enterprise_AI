@@ -33,7 +33,10 @@ const EXPECTED: Record<Role, { nav: string[]; agents: string[] }> = {
   buyer: { nav: ALL_USERS, agents: ["Operations", "Inventory", "Documents"] },
   cs: { nav: ALL_USERS, agents: ["Sales", "Documents"] },
   // People are never alerts.
-  hr: { nav: ["Daily briefing", "Insights", "Document search"], agents: ["HR", "Documents"] },
+  hr: {
+    nav: ["Daily briefing", "Insights", "Document search", "Employees"],
+    agents: ["HR", "Documents"],
+  },
 };
 
 async function mainNavLinks() {

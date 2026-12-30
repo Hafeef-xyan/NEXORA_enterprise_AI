@@ -62,6 +62,14 @@ describe("the Users screen", () => {
     expect(rows()[0]).toHaveTextContent("Meera J");
   });
 
+  it("searches for a first and last name", async () => {
+    const { user } = await openUsers();
+    await screen.findByRole("table", { name: "People, by username" });
+    await user.type(screen.getByRole("searchbox", { name: "Search" }), "meera j");
+    expect(screen.getByRole("searchbox", { name: "Search" })).toHaveValue("meera j");
+    expect(rows()).toHaveLength(1);
+  });
+
   it("says when nothing matches", async () => {
     await openUsers("/admin/users?q=nobody");
     expect(await screen.findByText("No one matches these filters")).toBeInTheDocument();
