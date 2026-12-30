@@ -5,8 +5,9 @@
     python scripts/release.py notes 1.2.0      # the CHANGELOG section
 
 VERSION at the root is the version; the frontend's package.json and
-package-lock.json must match it, and CHANGELOG.md must have a section
-for it. With --tag (the release workflow), the tag must be "v" + VERSION.
+package-lock.json must match it, CHANGELOG.md must have a section for it,
+and docs/releases/ must have a page for it. With --tag (the release
+workflow), the tag must be "v" + VERSION.
 Standard library only.
 """
 
@@ -67,6 +68,12 @@ def problems(tag: str | None) -> list[str]:
         found.append("CHANGELOG.md has no '## [Unreleased]' section.")
     if not sections.get(ver):
         found.append(f"CHANGELOG.md has no '## [{ver}] - YYYY-MM-DD' section, or it is empty.")
+
+    page = f"docs/releases/{ver}.md"
+    if not (ROOT / page).is_file():
+        found.append(f"{page} is missing: why this version exists and what it can do.")
+    elif f"({ver}.md)" not in (ROOT / "docs/releases/README.md").read_text(encoding="utf-8"):
+        found.append(f"docs/releases/README.md doesn't list {ver}.")
 
     if tag is not None and tag != f"v{ver}":
         found.append(f"The tag is {tag!r}, but VERSION says v{ver}.")

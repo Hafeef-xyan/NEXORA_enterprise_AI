@@ -10,6 +10,8 @@ used. What a person can ask about, and see, follows their role.
 Administrators get a console: usage, the audit log, answer ratings,
 system health and a read-only data browser.
 
+What each version added, and why: [version history](docs/releases/README.md).
+
 ## Run it
 
 The whole stack (database, API, web app) starts with one command. This
