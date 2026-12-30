@@ -16,6 +16,7 @@ from sqlalchemy import text, update
 from app.auth import security
 from app.auth.branch_access import resolve_access
 from app.auth.context import UserContext
+from app.auth.departures import access_ended
 from app.auth.rbac import permissions_for_role
 from app.core.config import settings
 from app.database.connection import SessionLocal
@@ -188,7 +189,13 @@ def authenticate(
             )
             return error(reason)
 
-        if credential is None or not credential.is_active or credential.password_hash is None:
+        if (
+            row is None
+            or credential is None
+            or not credential.is_active
+            or credential.password_hash is None
+            or access_ended(db, row.id)
+        ):
             # Same hashing work as a real check, so timing does not
             # reveal which usernames exist.
             security.verify_password(password, None)
@@ -320,7 +327,12 @@ def refresh(
         row = db.execute(_FIND_BY_ID, {"user_id": user_id}).first()
         credential = db.get(UserCredential, user_id)
 
-        if row is None or credential is None or not credential.is_active:
+        if (
+            row is None
+            or credential is None
+            or not credential.is_active
+            or access_ended(db, user_id)
+        ):
             db.rollback()
             raise RefreshError("account not found or disabled")
 
@@ -391,8 +403,8 @@ def resolve_token(token: str) -> UserContext:
     """Turn a bearer token into the current user, or raise.
 
     Checked on every request: signature and expiry, that the account
-    still exists and is active, that the password has not changed
-    since the token was issued, and that its session was not ended
+    still exists and is active, that the person has not left, that the
+    password has not changed since the token was issued, and that its session was not ended
     (logout, password change, account disabled, token reuse).
     """
 
@@ -408,8 +420,9 @@ def resolve_token(token: str) -> UserContext:
         credential = db.get(UserCredential, user_id)
         session = db.get(AuthSession, str(claims["sid"]))
         user = _to_context(db, row) if row is not None else None
+        left = access_ended(db, user_id)
 
-    if row is None or user is None or credential is None or not credential.is_active:
+    if row is None or user is None or credential is None or not credential.is_active or left:
         raise security.TokenError("account not found or disabled")
 
     if claims["pwv"] != int(credential.password_changed_at.timestamp()):
@@ -488,6 +501,8 @@ def set_password(login: str, new_password: str) -> UserContext:
 
         if row is None:
             raise LookupError(f"No unique ERP user matches {login!r}.")
+        if access_ended(db, row.id):
+            raise LookupError(f"{login!r} has left the company, so they can't have a sign-in.")
 
         credential = db.get(UserCredential, row.id, with_for_update=True)
         now = _utcnow()
@@ -523,6 +538,8 @@ def set_active(login: str, active: bool) -> UserContext:
 
         if row is None:
             raise LookupError(f"No unique ERP user matches {login!r}.")
+        if active and access_ended(db, row.id):
+            raise LookupError(f"{login!r} has left the company, so they can't have a sign-in.")
 
         credential = db.get(UserCredential, row.id, with_for_update=True)
 

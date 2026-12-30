@@ -39,6 +39,10 @@ DATA_READ = "data:read"
 AUDIT_READ = "audit:read"
 # The Users screen: invite people, disable sign-in, set access levels.
 USERS_MANAGE = "users:manage"
+# Add and edit employees, and record who left. HR's alone: administrators
+# decide who gets access, so nobody can both create a person and let
+# them in.
+EMPLOYEES_MANAGE = "employees:manage"
 # Upload company documents for search, and remove uploaded ones.
 DOCUMENTS_MANAGE = "documents:manage"
 
@@ -55,13 +59,14 @@ ALL_PERMISSIONS = frozenset(
         DATA_READ,
         AUDIT_READ,
         USERS_MANAGE,
+        EMPLOYEES_MANAGE,
         DOCUMENTS_MANAGE,
     }
 )
 
 ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
-    # IT administrators run the platform.
-    "admin": ALL_PERMISSIONS,
+    # IT administrators run the platform, but not the employee records.
+    "admin": ALL_PERMISSIONS - {EMPLOYEES_MANAGE},
     # Sales: their own numbers, stock to answer customers, contacts.
     "sales": frozenset({SALES_READ, INVENTORY_READ, KNOWLEDGE_READ, PII_READ}),
     # Finance: the books, and sales figures for revenue.
@@ -72,9 +77,14 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
     "buyer": frozenset({OPERATIONS_READ, INVENTORY_READ, KNOWLEDGE_READ, PII_READ}),
     # Customer service: order lookups and customer contacts.
     "cs": frozenset({SALES_READ, KNOWLEDGE_READ, PII_READ}),
-    # HR: their people data (salaries included) and company documents.
-    "hr": frozenset({HR_READ, KNOWLEDGE_READ}),
+    # HR: their people data (salaries included), the employee records
+    # themselves, and company documents.
+    "hr": frozenset({HR_READ, EMPLOYEES_MANAGE, KNOWLEDGE_READ}),
 }
+
+# users.role of someone HR added, until an administrator chooses one.
+# Not in ROLE_PERMISSIONS, so it grants nothing.
+NO_ROLE = "none"
 
 
 def permissions_for_role(role: str | None) -> frozenset[str]:

@@ -80,7 +80,7 @@ def _found(action):
 def list_people(
     q: str | None = Query(default=None, max_length=120, description="Part of a username or email."),
     role: str | None = Query(default=None, max_length=16),
-    status_: Literal["active", "invited", "no_login", "locked", "disabled"] | None = Query(
+    status_: Literal["active", "invited", "no_login", "locked", "disabled", "left"] | None = Query(
         default=None, alias="status"
     ),
     branch_id: int | None = Query(default=None, description="Home branch."),

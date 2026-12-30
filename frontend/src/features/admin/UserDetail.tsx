@@ -84,6 +84,7 @@ const EXPLAIN: Record<Person["status"], string> = {
   no_login: "Has no NEXORA sign-in yet. Send an invitation: they choose their own password.",
   locked: "Too many wrong passwords. It unlocks by itself, or unlock it now.",
   disabled: "Sign-in is turned off. Their sessions ended and open links were cancelled.",
+  left: "HR recorded that they left the company, so they can’t sign in or be invited. If they come back, HR updates their record first.",
 };
 
 function SignInSection({ person, isSelf }: { person: Person; isSelf: boolean }) {
@@ -193,21 +194,24 @@ function SignInSection({ person, isSelf }: { person: Person; isSelf: boolean }) 
             }
           />
         )}
-        {person.status !== "disabled" && person.status !== "no_login" && !isSelf && (
-          <Confirm
-            trigger={
-              <Button variant="danger" icon={<Ban aria-hidden="true" className="size-4" />}>
-                Disable sign-in
-              </Button>
-            }
-            title={`Disable sign-in for ${name}?`}
-            description="They’re signed out on every device and can’t sign in until you enable it again. Open invitations and reset links stop working. Nothing else about them changes."
-            confirm="Disable sign-in"
-            danger
-            loading={busy("disable")}
-            onConfirm={() => run("disable", () => `Sign-in is off for ${name}.`)}
-          />
-        )}
+        {(person.status === "active" ||
+          person.status === "invited" ||
+          person.status === "locked") &&
+          !isSelf && (
+            <Confirm
+              trigger={
+                <Button variant="danger" icon={<Ban aria-hidden="true" className="size-4" />}>
+                  Disable sign-in
+                </Button>
+              }
+              title={`Disable sign-in for ${name}?`}
+              description="They’re signed out on every device and can’t sign in until you enable it again. Open invitations and reset links stop working. Nothing else about them changes."
+              confirm="Disable sign-in"
+              danger
+              loading={busy("disable")}
+              onConfirm={() => run("disable", () => `Sign-in is off for ${name}.`)}
+            />
+          )}
       </div>
       {isSelf && (
         <p className="mt-3 text-label text-ink-3">

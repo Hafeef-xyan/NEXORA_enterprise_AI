@@ -23,7 +23,7 @@ def register_hr_tools(mcp: ToolRegistrar) -> None:
     def get_headcount_summary(branch_name: str | None = None) -> dict[str, Any]:
         """
         Get the current number of employees by branch and department,
-        with average and total monthly salary.
+        with average and total monthly salary. People who left are not counted.
 
         Optionally filter by branch name. Needs no date range.
         """

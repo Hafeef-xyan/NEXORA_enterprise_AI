@@ -19,6 +19,7 @@ export const STATUSES: readonly PersonStatus[] = [
   "no_login",
   "locked",
   "disabled",
+  "left",
 ];
 
 export const STATUS_LABELS: Record<PersonStatus, string> = {
@@ -27,6 +28,7 @@ export const STATUS_LABELS: Record<PersonStatus, string> = {
   no_login: "No login",
   locked: "Locked",
   disabled: "Disabled",
+  left: "Left",
 };
 
 export const LEVEL_HINTS: Record<AccessLevel, string> = {
@@ -95,7 +97,7 @@ export function hasFilters(search: UsersSearch): boolean {
 }
 
 export function countByStatus(people: readonly Person[]): Record<PersonStatus, number> {
-  const counts = { active: 0, invited: 0, no_login: 0, locked: 0, disabled: 0 };
+  const counts = { active: 0, invited: 0, no_login: 0, locked: 0, disabled: 0, left: 0 };
   for (const person of people) counts[person.status] += 1;
   return counts;
 }
@@ -145,6 +147,8 @@ export function statusDetail(person: Person): string {
       return person.locked_until ? `Locked until ${formatMoment(person.locked_until)}` : "Locked";
     case "disabled":
       return "Can’t sign in";
+    case "left":
+      return "No longer works here";
   }
 }
 

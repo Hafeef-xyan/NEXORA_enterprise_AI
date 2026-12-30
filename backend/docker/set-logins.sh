@@ -9,7 +9,8 @@ set -eu
 export PGHOST="$DB_HOST" PGPORT="$DB_PORT" PGDATABASE="$DB_NAME" PGUSER="$DB_USER" PGPASSWORD="$DATABASE_PASSWORD"
 
 users=$(psql -tA -v ON_ERROR_STOP=1 -c "select distinct on (lower(role)) username from users
-  where lower(role) in ('admin','sales','fin','ops','buyer','cs','hr') order by lower(role), id")
+  where lower(role) in ('admin','sales','fin','ops','buyer','cs','hr')
+  and id not in (select user_id from app_employee_departures) order by lower(role), id")
 for username in $users; do
   printf '%s\n' "$LOGIN_PASSWORD" | python -m app.cli.manage_users set-password "$username" --password-stdin
 done

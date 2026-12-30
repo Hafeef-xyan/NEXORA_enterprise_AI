@@ -7,8 +7,9 @@ See backend/.env.example for every setting with a short description.
 
 from pathlib import Path
 from typing import Literal, Self
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
 
@@ -253,6 +254,8 @@ class Settings(BaseSettings):
     # Single-use links sent by email.
     PASSWORD_RESET_EXPIRE_MINUTES: int = 30
     INVITE_EXPIRE_HOURS: int = 72
+    # The company's calendar: when a leaver's last working day is over.
+    BUSINESS_TIMEZONE: str = "Asia/Kolkata"
     # Reset requests per email address per hour, and per client IP in
     # AUTH_IP_WINDOW_MINUTES. Over either, no email is sent; the reply
     # is the same, so it reveals nothing.
@@ -334,6 +337,16 @@ class Settings(BaseSettings):
         extra="ignore",
         secrets_dir=SECRETS_DIR if SECRETS_DIR.is_dir() else None,
     )
+
+    @field_validator("BUSINESS_TIMEZONE")
+    @classmethod
+    def _known_timezone(cls, value: str) -> str:
+        # Every sign-in uses it, so a typo should stop the start, not them.
+        try:
+            ZoneInfo(value)
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            raise ValueError(f"unknown time zone {value!r}") from exc
+        return value
 
     @model_validator(mode="after")
     def _database_password(self) -> Self:

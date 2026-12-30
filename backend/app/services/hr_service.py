@@ -20,6 +20,7 @@ from app.auth.branch_access import (
     coverage,
     ensure_branch_allowed,
 )
+from app.auth.departures import STILL_HERE_SQL, tz_param
 from app.database.connection import engine
 
 # Arrivals after this time count as late in the attendance summary.
@@ -80,10 +81,13 @@ def get_headcount_summary(
     *,
     scope: BranchScope,
 ) -> dict[str, Any]:
-    """Employees by branch and department, with average salary and tenure."""
+    """Current employees by branch and department, with average salary and
+    tenure. People who left, or have not started yet, are not counted."""
 
     with engine.connect() as connection:
         where, params, branch = _branch_filter(connection, scope, branch_name)
+        where += f" AND {STILL_HERE_SQL} AND e.hire_date <= (now() AT TIME ZONE :business_tz)::date"
+        params.update(tz_param())
         rows = (
             connection.execute(
                 text(f"""
@@ -334,8 +338,9 @@ def get_employee_details(
             connection.execute(
                 text(f"""
                 SELECT e.id, e.first_name, e.last_name, e.hire_date, e.salary,
-                       d.name AS department_name, b.name AS branch_name
+                       d.name AS department_name, b.name AS branch_name, dep.last_day
                 {_EMPLOYEE_JOIN}
+                LEFT JOIN app_employee_departures AS dep ON dep.user_id = u.id
                 WHERE {where}
                   AND (e.first_name || ' ' || e.last_name) ILIKE :name
                 ORDER BY e.last_name, e.first_name
@@ -398,6 +403,8 @@ def get_employee_details(
         "department_name": employee["department_name"],
         "branch_name": employee["branch_name"],
         "hire_date": employee["hire_date"].isoformat(),
+        # Null while no departure is recorded.
+        "last_working_day": employee["last_day"].isoformat() if employee["last_day"] else None,
         "monthly_salary": _money(employee["salary"]),
         "recent_payslips": [
             {

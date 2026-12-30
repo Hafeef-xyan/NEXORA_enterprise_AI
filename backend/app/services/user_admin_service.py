@@ -1,7 +1,7 @@
 """The admin Users screen: people, their sign-in state and access.
 
-People come from the ERP users table (NEXORA never adds or renames
-them). For each, NEXORA keeps a sign-in (app_user_credentials), open
+People come from the ERP users table; HR adds them and records who left
+(app/services/employee_service.py). For each, NEXORA keeps a sign-in (app_user_credentials), open
 email links (app/auth/links.py), sessions, and an access level
 (app/services/access_service.py). Every change here is audited with
 the administrator who made it.
@@ -27,6 +27,7 @@ from app.auth.branch_access import (
     resolve_access,
 )
 from app.auth.context import UserContext
+from app.auth.departures import ACCESS_ENDED_SQL, access_ended, tz_param
 from app.database.connection import SessionLocal
 from app.database.models import AuthSession, UserAccess, UserCredential
 from app.services import access_service, audit_service
@@ -36,9 +37,11 @@ INVITED = "invited"
 ACTIVE = "active"
 LOCKED = "locked"
 DISABLED = "disabled"
-STATUSES = (ACTIVE, INVITED, NO_LOGIN, LOCKED, DISABLED)
+# Left the company: HR recorded it, and only HR can undo it.
+LEFT = "left"
+STATUSES = (ACTIVE, INVITED, NO_LOGIN, LOCKED, DISABLED, LEFT)
 
-_PEOPLE = """
+_PEOPLE = f"""
     SELECT
         u.id, u.username, u.email, u.role,
         d.name AS department, d.branch_id, b.name AS branch_name,
@@ -50,11 +53,13 @@ _PEOPLE = """
           WHERE s.user_id = u.id AND s.revoked_at IS NULL AND s.expires_at > now()) AS sessions,
         (SELECT max(l.expires_at) FROM app_auth_links l
           WHERE l.user_id = u.id AND l.purpose = 'invite'
-            AND l.used_at IS NULL AND l.expires_at > now()) AS invite_expires_at
+            AND l.used_at IS NULL AND l.expires_at > now()) AS invite_expires_at,
+        {ACCESS_ENDED_SQL} AS has_left
     FROM users u
     LEFT JOIN departments d ON d.id = u.department_id
     LEFT JOIN branches b ON b.id = d.branch_id
     LEFT JOIN app_user_credentials c ON c.user_id = u.id
+    LEFT JOIN app_employee_departures dep ON dep.user_id = u.id
 """
 
 
@@ -83,6 +88,8 @@ class Person:
 
 
 def _status(row: Any, now: datetime) -> str:
+    if row.has_left:
+        return LEFT
     if row.has_credential and not row.is_active:
         return DISABLED
     if row.has_password:
@@ -131,7 +138,7 @@ def list_people(
     """Everyone in the ERP, filtered, by username."""
 
     where = ["TRUE"]
-    params: dict[str, Any] = {}
+    params: dict[str, Any] = {**tz_param()}
     if query and query.strip():
         where.append("(u.username ILIKE :q OR u.email ILIKE :q)")
         params["q"] = f"%{query.strip()}%"
@@ -159,7 +166,7 @@ def list_people(
 def get_person(user_id: int) -> Person:
     now = datetime.now(UTC)
     with SessionLocal() as db:
-        row = db.execute(text(_PEOPLE + " WHERE u.id = :id"), {"id": user_id}).first()
+        row = db.execute(text(_PEOPLE + " WHERE u.id = :id"), {"id": user_id, **tz_param()}).first()
         if row is None:
             raise LookupError("No such user.")
         return _person(db, row, now)
@@ -235,6 +242,10 @@ def set_active(
     person = get_person(user_id)
     with SessionLocal() as db:
         credential = _credential(db, user_id)
+        if active and access_ended(db, user_id):
+            raise links.AccountStateError(
+                f"{person.username} has left the company. HR has to bring them back first."
+            )
         credential.is_active = active
         if not active:
             _revoke(db, user_id, "account_disabled")

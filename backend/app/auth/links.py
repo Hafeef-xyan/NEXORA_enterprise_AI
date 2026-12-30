@@ -24,6 +24,8 @@ from sqlalchemy import text, update
 
 from app.auth import security
 from app.auth.context import UserContext
+from app.auth.departures import access_ended
+from app.auth.rbac import NO_ROLE
 from app.core.config import settings
 from app.database.connection import SessionLocal
 from app.database.models import AuthLink, AuthSession, UserCredential
@@ -76,8 +78,9 @@ def _ttl(purpose: str) -> timedelta:
     return timedelta(hours=settings.INVITE_EXPIRE_HOURS)
 
 
-def _user_by_id(db: Any, user_id: int) -> Any | None:
-    return db.execute(text(_USER + " WHERE u.id = :id"), {"id": user_id}).first()
+def _user_by_id(db: Any, user_id: int, lock: bool = False) -> Any | None:
+    query = _USER + " WHERE u.id = :id" + (" FOR UPDATE" if lock else "")
+    return db.execute(text(query), {"id": user_id}).first()
 
 
 def _user_by_email(db: Any, email: str) -> Any | None:
@@ -138,7 +141,11 @@ def request_password_reset(email: str, ip_address: str | None = None) -> None:
 
         if row is None:
             reason = "no matching account"
-        elif not has_password(credential) or not credential.is_active:
+        elif (
+            not has_password(credential)
+            or not credential.is_active
+            or access_ended(db, int(row.id))
+        ):
             reason = "no active login"
         elif not email_service.is_configured():
             reason = "email not configured"
@@ -182,9 +189,14 @@ def _send_admin_link(
         raise email_service.EmailNotConfiguredError("Email is not set up, so no link can be sent.")
 
     with SessionLocal() as db:
-        row = _user_by_id(db, user_id)
+        # Locked, so the address can't change while the email goes out.
+        row = _user_by_id(db, user_id, lock=True)
         if row is None:
             raise LookupError("No such user.")
+        if access_ended(db, user_id):
+            raise AccountStateError(f"{row.username} has left the company.")
+        if purpose == INVITE and row.role == NO_ROLE:
+            raise AccountStateError(f"Choose a role for {row.username} before inviting them.")
         credential = db.get(UserCredential, user_id, with_for_update=True)
 
         if purpose == INVITE and has_password(credential):
@@ -269,7 +281,7 @@ def inspect(token: str) -> LinkInfo:
     with SessionLocal() as db:
         link = _find_link(db, token)
         row = _user_by_id(db, link.user_id)
-        if row is None:
+        if row is None or access_ended(db, link.user_id):
             raise LinkError(LINK_UNUSABLE)
         return LinkInfo(link.purpose, row.username, row.email, link.expires_at)
 
@@ -291,7 +303,7 @@ def use(token: str, new_password: str, ip_address: str | None = None) -> LinkInf
             (link.purpose == INVITE and (credential is None or credential.is_active))
             or (link.purpose == PASSWORD_RESET and credential is not None and credential.is_active)
         )
-        if row is None or not usable:
+        if row is None or not usable or access_ended(db, link.user_id):
             raise LinkError(LINK_UNUSABLE)
 
         if credential is not None and security.verify_password(
