@@ -371,12 +371,32 @@ function FeedbackDetail({ entry }: { entry: FeedbackEntry }) {
           <dd className="font-mono text-caption">{entry.id}</dd>
           {entry.versions && (
             <>
+              {entry.versions.app && (
+                <>
+                  <dt className="text-ink-3">NEXORA</dt>
+                  <dd className="font-mono text-caption">{entry.versions.app}</dd>
+                </>
+              )}
               <dt className="text-ink-3">Prompt set</dt>
               <dd className="font-mono text-caption">{entry.versions.prompts}</dd>
-              <dt className="text-ink-3">Models</dt>
+              <dt className="text-ink-3">Models chosen</dt>
               <dd className="font-mono text-caption break-all">
                 {[...new Set(Object.values(entry.versions.models))].join(", ")}
               </dd>
+              {entry.versions.used && (
+                <>
+                  <dt className="text-ink-3">Models that replied</dt>
+                  <dd className="font-mono text-caption break-all">
+                    {Object.keys(entry.versions.used).length === 0
+                      ? "None"
+                      : Object.entries(entry.versions.used).map(([role, models]) => (
+                          <span key={role} className="block">
+                            {role}: {models.join(", then ")}
+                          </span>
+                        ))}
+                  </dd>
+                </>
+              )}
             </>
           )}
         </dl>

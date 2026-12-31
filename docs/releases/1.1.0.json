@@ -1,0 +1,193 @@
+{
+  "version": "1.1.0",
+  "prompt_set": "829161cd9e7c",
+  "prompts": {
+    "agent_finance": "f6ad5ab18a8f",
+    "agent_hr": "34ba27f329d0",
+    "agent_inventory": "751a44af00e1",
+    "agent_operations": "68fb8504f91b",
+    "agent_sales": "f9619743b83c",
+    "rag_question": "ecbb4861fe76",
+    "rag_system": "a6c83246edb5",
+    "result_synthesis": "e2201725db48",
+    "sequential_handoff": "c8497e84b2f7",
+    "supervisor": "5c522b801f55"
+  },
+  "setups": {
+    "local": {
+      "chat": "ollama",
+      "models": {
+        "supervisor": {
+          "main": "qwen3:8b",
+          "backup": "gemini-3.8-flash"
+        },
+        "sales": {
+          "main": "qwen3:8b",
+          "backup": "gemini-3.8-flash"
+        },
+        "finance": {
+          "main": "qwen3:8b",
+          "backup": "gemini-3.8-flash"
+        },
+        "operations": {
+          "main": "qwen3:8b",
+          "backup": "gemini-3.8-flash"
+        },
+        "inventory": {
+          "main": "qwen3:8b",
+          "backup": "gemini-3.8-flash"
+        },
+        "hr": {
+          "main": "qwen3:8b",
+          "backup": "gemini-3.8-flash"
+        },
+        "rag": {
+          "main": "qwen3:8b",
+          "backup": "gemini-3.8-flash"
+        }
+      },
+      "agent_context": 8192,
+      "document_context": 8192,
+      "embedding": "Qwen/Qwen3-Embedding-0.6B",
+      "reranker": "BAAI/bge-reranker-v2-m3",
+      "speech": "mobiuslabsgmbh/faster-whisper-large-v3-turbo"
+    },
+    "production": {
+      "chat": "groq",
+      "models": {
+        "supervisor": {
+          "main": "openai/gpt-oss-20b",
+          "backup": "openai/gpt-oss-120b"
+        },
+        "sales": {
+          "main": "openai/gpt-oss-120b",
+          "backup": "openai/gpt-oss-20b"
+        },
+        "finance": {
+          "main": "openai/gpt-oss-120b",
+          "backup": "openai/gpt-oss-20b"
+        },
+        "operations": {
+          "main": "openai/gpt-oss-120b",
+          "backup": "openai/gpt-oss-20b"
+        },
+        "inventory": {
+          "main": "openai/gpt-oss-120b",
+          "backup": "openai/gpt-oss-20b"
+        },
+        "hr": {
+          "main": "openai/gpt-oss-120b",
+          "backup": "openai/gpt-oss-20b"
+        },
+        "rag": {
+          "main": "qwen/qwen3.8-27b",
+          "backup": "openai/gpt-oss-120b"
+        }
+      },
+      "embedding": "embed-v5.0-fast",
+      "reranker": "rerank-v5.0-fast",
+      "speech": "whisper-large-v3-turbo"
+    }
+  },
+  "settings": {
+    "llm_temperature": 0.0,
+    "ollama_reasoning": false
+  },
+  "search": {
+    "top_k": 5,
+    "dense_k": 20,
+    "keyword_k": 20,
+    "rerank_k": 20,
+    "score_threshold": 0.5,
+    "min_k": 3,
+    "chunker": "sections-v3-rupee"
+  },
+  "last_migration": "0017",
+  "packages": {
+    "fastapi": "0.162.5",
+    "langgraph": "1.2.25",
+    "langchain-core": "1.7.7",
+    "langchain-ollama": "1.1.0",
+    "langchain-groq": "1.2.0",
+    "langchain-google-genai": "4.4.3",
+    "langchain-postgres": "0.0.19",
+    "sentence-transformers": "6.3.0",
+    "faster-whisper": "1.2.1",
+    "langfuse": "5.3.0",
+    "sqlalchemy": "2.0.58",
+    "mcp": "2.3.0"
+  },
+  "images": [
+    "axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721",
+    "caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0",
+    "cgr.dev/chainguard/minio:latest@sha256:e4d7e793dd1057d6b5c1157100022f00b3f78ca562aded06e88a6c32f75cb9a6",
+    "clickhouse/clickhouse-server:26.3.62.3@sha256:de3e47c64078aa196dae2349e048fc98ba81947f651f5c20e06e46baea8ae40a",
+    "ghcr.io/google/cadvisor:v0.61.1@sha256:4929b70e82079d001d0028b85d6a4dd25ad4666b719455c9542b983489963916",
+    "grafana/alloy:v1.23.0@sha256:b209f37fad4426ba7ce4bc9911a5b4db3d369502543558845c7d3699fd48fb74",
+    "grafana/grafana:13.3.3@sha256:0446304a3080a17bd1a795e37471547791d04ca3a72f40279013202e04a61e64",
+    "grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e",
+    "langfuse/langfuse-worker:4.101.0@sha256:870d9eda1a14f7667a13c2078a966a5968e932ac156f23651737d488a7729a85",
+    "langfuse/langfuse:4.101.0@sha256:4992628a2ba61e49224819c66a7de2aac7a0c7255ee51e1023ee492480ca0a47",
+    "nginx/nginx-prometheus-exporter:1.5.4@sha256:a29a3292b9b539cdc21fae4d7d143fa337341e5891fd619c328086850b85cfbc",
+    "oliver006/redis_exporter:v1.100.0-alpine@sha256:a6fbd5a676ba44e02261aec7796a8e3a8ac53868204133cbaf6d475bac73be77",
+    "pgvector/pgvector:0.8.7-pg18-trixie@sha256:ab49524d18df7200b74ac9a475e1db6297fc1eb57da4c214c63d10ecc4b754fa",
+    "postgres:18.7-alpine3.24@sha256:35e905948140421ac0f2eb620a4c387d3d9de12d20e6654f14917dbd2851e0df",
+    "prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36",
+    "prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c",
+    "prometheuscommunity/postgres-exporter:v0.21.1@sha256:3b8e05a84282cd1199ad2fb6c66f362738bf4c68c1547d8f4226a34a7dd6d8d7",
+    "redis:7.4.12-alpine3.22@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe",
+    "utkuozdemir/nvidia_gpu_exporter:2.2.0@sha256:f15ad30a2f0176bfe4a16f1218c9a4a1e42fbf962ed701b0ad7b1250148ef5f9"
+  ],
+  "evals": {
+    "passed": true,
+    "measured": {
+      "prompts": "829161cd9e7c",
+      "models": {
+        "supervisor": "qwen3:8b@500a1f067a9f",
+        "sales": "qwen3:8b@500a1f067a9f",
+        "finance": "qwen3:8b@500a1f067a9f",
+        "operations": "qwen3:8b@500a1f067a9f",
+        "inventory": "qwen3:8b@500a1f067a9f",
+        "hr": "qwen3:8b@500a1f067a9f",
+        "rag": "qwen3:8b@500a1f067a9f"
+      },
+      "search": {
+        "embedding": "Qwen/Qwen3-Embedding-0.6B",
+        "reranker": "BAAI/bge-reranker-v2-m3",
+        "chunker": "sections-v3-rupee"
+      },
+      "settings": {
+        "provider": "ollama",
+        "temperature": 0.0,
+        "reasoning": false,
+        "agent_context": 8192,
+        "document_context": 8192
+      }
+    },
+    "routing": {
+      "questions": 36,
+      "outcome_accuracy": 0.972,
+      "strategy_accuracy": 1.0
+    },
+    "retrieval": {
+      "questions": 17,
+      "skipped": 0,
+      "precision@5": 0.905,
+      "source_recall@5": 0.971,
+      "mrr": 1.0
+    },
+    "rag": {
+      "questions": 88,
+      "hit@5": 1.0,
+      "mrr": 0.981,
+      "chunk_precision@5": 0.784,
+      "empty_retrievals": 0,
+      "access_checks": 27,
+      "access_leaks": 0,
+      "generation_errors": 0,
+      "answer_fact_accuracy": 1.0,
+      "unanswerable_refused": "10/10",
+      "grounding_flagged": 0
+    }
+  }
+}

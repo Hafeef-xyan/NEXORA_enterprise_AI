@@ -157,15 +157,17 @@ test("streams a two-agent answer into a new conversation", async ({ page, api })
 });
 
 for (const theme of ["light", "dark"] as const) {
-  test(`every screen opens and passes the WCAG AA checks, ${theme} theme`, async ({ page }) => {
-    await page.addInitScript((value) => localStorage.setItem("nexora.theme", value), theme);
-    for (const [path, title] of SCREENS) {
+  // A test each: together they come close to one test's time limit, as
+  // the checks wait for Dottie to finish moving.
+  for (const [path, title] of SCREENS) {
+    test(`${path} opens and passes the WCAG AA checks, ${theme} theme`, async ({ page }) => {
+      await page.addInitScript((value) => localStorage.setItem("nexora.theme", value), theme);
       await open(page, path);
-      await expect(page, path).toHaveTitle(`${title} · NEXORA`);
-      await expect(page.getByRole("alert"), `${path} shows no error`).toHaveCount(0);
+      await expect(page).toHaveTitle(`${title} · NEXORA`);
+      await expect(page.getByRole("alert"), "shows no error").toHaveCount(0);
       await expectAccessible(page);
-    }
-  });
+    });
+  }
 }
 
 test.describe("signed in as HR", () => {

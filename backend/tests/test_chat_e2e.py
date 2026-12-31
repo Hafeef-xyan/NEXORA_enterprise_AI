@@ -1119,6 +1119,7 @@ def test_a_combined_answer_repeating_an_unbacked_figure_reports_it(client):
 def test_answers_keep_their_trace_and_versions_and_ratings_score_the_trace(client, monkeypatch):
     from sqlalchemy import select
 
+    from app.core.config import settings
     from app.database.connection import SessionLocal
     from app.database.models import AnswerDetails
     from app.llm.versions import answer_versions
@@ -1140,6 +1141,7 @@ def test_answers_keep_their_trace_and_versions_and_ratings_score_the_trace(clien
         row = db.scalar(select(AnswerDetails).where(AnswerDetails.message_id == body["message_id"]))
     assert row.trace_id == f"trace-{response.headers['x-request-id']}"[:32]
     assert row.versions == answer_versions()
+    assert row.versions["app"] == settings.APP_VERSION
     # The grounding check's result is a score on the trace.
     assert scores == [
         (
@@ -1159,8 +1161,6 @@ def test_answers_keep_their_trace_and_versions_and_ratings_score_the_trace(clien
     ]
 
     # The review screen links the trace and shows how the answer was made.
-    from app.core.config import settings
-
     listed = client.get("/api/v1/admin/feedback", params={"rating": "down"}).json()
     [entry] = [item for item in listed if item["message_id"] == body["message_id"]]
     assert entry["versions"] == row.versions
@@ -1213,3 +1213,83 @@ def test_a_busy_model_answers_503_with_retry_after(client, full_capacity, path):
     full_capacity.release()
     assert ask(client, "Show invoice totals for March").status_code == 200
     assert full_capacity.running == 0
+
+
+def saved_versions(message_id):
+    from sqlalchemy import select
+
+    from app.database.connection import SessionLocal
+    from app.database.models import AnswerDetails
+
+    with SessionLocal() as db:
+        return db.scalar(
+            select(AnswerDetails.versions).where(AnswerDetails.message_id == message_id)
+        )
+
+
+@pytest.fixture
+def router_on_its_backup(recorder, monkeypatch):
+    """The Supervisor's model is down; its backup does the routing."""
+
+    from langchain_core.language_models.fake_chat_models import FakeListChatModel
+
+    from app.llm.answer_models import model_metadata
+
+    class Down(FakeListChatModel):
+        def _call(self, *args, **kwargs):
+            raise ConnectionError("over its limit")
+
+        async def _astream(self, *args, **kwargs):
+            raise ConnectionError("over its limit")
+            yield
+
+    model = Down(
+        responses=["x"], metadata=model_metadata("supervisor", "first-model")
+    ).with_fallbacks(
+        [FakeListChatModel(responses=["ok"], metadata=model_metadata("supervisor", "backup-model"))]
+    )
+    scripted = supervisor.supervisor_chain
+
+    async def route(inputs):
+        await model.ainvoke("route this")
+        return await scripted.ainvoke(inputs)
+
+    monkeypatch.setattr(supervisor, "supervisor_chain", RunnableLambda(route))
+
+
+@pytest.mark.usefixtures("router_on_its_backup")
+@pytest.mark.parametrize("streamed", [False, True])
+def test_an_answer_records_the_model_that_really_replied(client, streamed):
+    sign_in(client, "admin")
+    if streamed:
+        events = stream_events(client, "Show invoice totals for March")
+        body = next(data for event, data in events if event == "answer")
+    else:
+        body = ask(client, "Show invoice totals for March").json()
+
+    assert saved_versions(body["message_id"])["used"] == {"supervisor": ["backup-model"]}
+    # How it was made is for the review screen, not for everyone.
+    assert "versions" not in body
+
+
+@pytest.mark.usefixtures("router_on_its_backup")
+def test_an_answer_that_paused_keeps_what_wrote_it(client, monkeypatch):
+    from app.core.config import settings
+
+    sign_in(client, "sales")
+    monkeypatch.setattr(settings, "APP_VERSION", "0.9.0")
+    first = ask(client, "What is the customer phone for Ravi?").json()
+    # NEXORA is updated while the answer waits for the choice.
+    monkeypatch.setattr(settings, "APP_VERSION", "0.9.1")
+    events = stream_events(client, "yes", conversation_id=first["conversation_id"], approve=True)
+    answer = next(data for event, data in events if event == "answer")
+
+    record = saved_versions(answer["message_id"])
+    assert record["app"] == "0.9.0"
+    assert record["used"] == {"supervisor": ["backup-model"]}
+
+
+def test_a_greeting_records_that_no_model_wrote_it(client):
+    sign_in(client, "sales")
+    body = ask(client, "hello").json()
+    assert saved_versions(body["message_id"])["used"] == {}

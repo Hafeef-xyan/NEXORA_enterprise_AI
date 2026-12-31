@@ -37,7 +37,8 @@ from app.database.models import AnswerDetails, AuditLog, ChatFeedback, Conversat
 from app.guardrails.grounding import check_figures
 from app.guardrails.injection import injection_signals
 from app.guardrails.output import StreamMasker, mask_sensitive
-from app.llm.versions import answer_versions, trace_versions
+from app.llm.answer_models import AnswerModels
+from app.llm.versions import answer_versions, merge_used, trace_versions
 from app.orchestration.supervisor_graph import (
     AGENT_TAG_PREFIX,
     CLARIFICATION,
@@ -320,12 +321,22 @@ class ChatService:
             conversation = db.get(Conversation, conversation_id)
             return conversation.paused_ms if conversation is not None else None
 
-    def _set_paused_ms_sync(self, conversation_id: str, paused_ms: int | None) -> None:
+    def _paused_versions_sync(self, conversation_id: str) -> dict[str, Any] | None:
+        with SessionLocal() as db:
+            conversation = db.get(Conversation, conversation_id)
+            return conversation.paused_versions if conversation is not None else None
+
+    def _set_paused_sync(
+        self, conversation_id: str, paused_ms: int | None, versions: dict[str, Any] | None
+    ) -> None:
         with SessionLocal() as db:
             conversation = db.get(Conversation, conversation_id)
 
-            if conversation is not None and conversation.paused_ms != paused_ms:
+            if conversation is not None and (
+                conversation.paused_ms != paused_ms or conversation.paused_versions != versions
+            ):
                 conversation.paused_ms = paused_ms
+                conversation.paused_versions = versions
                 db.commit()
 
     def _list_sync(self, user: UserContext, query: str | None = None) -> list[dict[str, Any]]:
@@ -384,14 +395,14 @@ class ChatService:
                 db.delete(conversation)
                 db.commit()
 
-    def _save_details_sync(self, summary: dict[str, Any]) -> None:
+    def _save_details_sync(self, summary: dict[str, Any], versions: dict[str, Any]) -> None:
         with SessionLocal() as db:
             db.merge(
                 AnswerDetails(
                     message_id=summary["message_id"],
                     conversation_id=summary["conversation_id"],
                     trace_id=_turn_trace_id(),
-                    versions=answer_versions(),
+                    versions=versions,
                     **{field: summary[field] for field in DETAIL_FIELDS},
                 )
             )
@@ -424,7 +435,7 @@ class ChatService:
                 for row in rows
             }
 
-    async def _save_details(self, summary: dict[str, Any]) -> None:
+    async def _save_details(self, summary: dict[str, Any], versions: dict[str, Any]) -> None:
         """Keep how a finished answer was produced, for reopening it.
 
         Only finished answers have a message id (a paused turn has
@@ -447,25 +458,28 @@ class ChatService:
                     score_id=f"grounding-{summary['message_id']}",
                 )
         try:
-            await asyncio.to_thread(self._save_details_sync, summary)
+            await asyncio.to_thread(self._save_details_sync, summary, versions)
         except Exception:
             logger.exception("Could not save answer details for %s", summary["conversation_id"])
 
-    async def _remember_pause(self, summary: dict[str, Any]) -> None:
-        """Keep how long an answer took before it paused for a
-        contact-details choice, so the resumed answer reports the whole
-        time; clear it once nothing waits.
+    async def _remember_pause(self, summary: dict[str, Any], versions: dict[str, Any]) -> None:
+        """Keep how long an answer took, and what wrote it, before it
+        paused for a contact-details choice, so the resumed answer reports
+        the whole of it; clear both once nothing waits.
 
         A clarifying question is its own turn (the reply starts the
         next one), so its time is not carried over.
         """
 
         interrupt = summary.get("interrupt") or {}
-        paused_ms = (
-            summary.get("duration_ms") if interrupt.get("type") == CONFIRM_SENSITIVE else None
-        )
+        paused = interrupt.get("type") == CONFIRM_SENSITIVE
         try:
-            await asyncio.to_thread(self._set_paused_ms_sync, summary["conversation_id"], paused_ms)
+            await asyncio.to_thread(
+                self._set_paused_sync,
+                summary["conversation_id"],
+                summary.get("duration_ms") if paused else None,
+                versions if paused else None,
+            )
         except Exception:
             logger.exception("Could not record the paused time for %s", summary["conversation_id"])
 
@@ -475,7 +489,8 @@ class ChatService:
         state: dict[str, Any],
         started: float,
         earlier_ms: int,
-        contact_choice: str | None = None,
+        contact_choice: str | None,
+        models: AnswerModels,
     ) -> dict[str, Any]:
         """The turn summary, with its time and details recorded."""
 
@@ -488,11 +503,17 @@ class ChatService:
         )
         if summary["message_id"]:
             summary["contact_choice"] = contact_choice
-        await self._remember_pause(summary)
-        await self._save_details(summary)
+        versions = answer_versions(models.used)
+        if contact_choice is not None:
+            # This finishes an answer that was written before the choice.
+            versions = merge_used(
+                versions, await asyncio.to_thread(self._paused_versions_sync, conversation_id)
+            )
+        await self._remember_pause(summary, versions)
+        await self._save_details(summary, versions)
         if pending is not None and pending["type"] == CLARIFICATION:
             CHAT_CLARIFICATIONS.inc()
-            await self._mark_clarification(conversation_id, state, summary)
+            await self._mark_clarification(conversation_id, state, summary, versions)
         return summary
 
     async def _mark_clarification(
@@ -500,6 +521,7 @@ class ChatService:
         conversation_id: str,
         state: dict[str, Any],
         summary: dict[str, Any],
+        versions: dict[str, Any],
     ) -> None:
         """Store details for a clarifying question, so it still reads
         as a question once the user has answered it and the
@@ -523,7 +545,8 @@ class ChatService:
                 "agent_ms": {},
                 "grounding": None,
                 "contact_choice": None,
-            }
+            },
+            versions,
         )
 
     async def list_conversations(
@@ -690,11 +713,13 @@ class ChatService:
     def _config(
         conversation_id: str,
         user: UserContext | None = None,
+        models: AnswerModels | None = None,
     ) -> dict[str, Any]:
         config: dict[str, Any] = {
             "recursion_limit": GRAPH_RECURSION_LIMIT,
             "configurable": {"thread_id": conversation_id},
         }
+        callbacks: list[Any] = [models] if models is not None else []
 
         if user is not None:
             # Shown on the Langfuse trace when tracing is on
@@ -714,10 +739,10 @@ class ChatService:
                 "langfuse_user_id": str(user.user_id),
                 "langfuse_tags": tags,
             }
-            callbacks = callbacks_for(_turn_trace_id())
-            if callbacks:
-                config["callbacks"] = callbacks
+            callbacks += callbacks_for(_turn_trace_id())
 
+        if callbacks:
+            config["callbacks"] = callbacks
         return config
 
     @staticmethod
@@ -876,6 +901,7 @@ class ChatService:
         await self._flag_injection(user, conversation_id, message)
 
         started = time.monotonic()
+        models = AnswerModels()
         turn_input, earlier_ms, contact_choice = await self._turn_input(
             user, message, conversation_id, approve
         )
@@ -884,7 +910,7 @@ class ChatService:
             state = await asyncio.wait_for(
                 self.graph.ainvoke(
                     turn_input,
-                    config=self._config(conversation_id, user),
+                    config=self._config(conversation_id, user, models),
                 ),
                 timeout=settings.CHAT_REQUEST_TIMEOUT_SECONDS,
             )
@@ -907,7 +933,9 @@ class ChatService:
             await asyncio.to_thread(self._touch_sync, conversation_id)
 
         await self._audit_turn(user, conversation_id, message, started, state)
-        return await self._finish_turn(conversation_id, state, started, earlier_ms, contact_choice)
+        return await self._finish_turn(
+            conversation_id, state, started, earlier_ms, contact_choice, models
+        )
 
     async def chat_stream(
         self,
@@ -948,7 +976,8 @@ class ChatService:
 
         yield "conversation", {"conversation_id": conversation_id}
 
-        config = self._config(conversation_id, user)
+        models = AnswerModels()
+        config = self._config(conversation_id, user, models)
         started = time.monotonic()
         deadline = started + settings.CHAT_REQUEST_TIMEOUT_SECONDS
         updates = self.graph.astream(
@@ -1005,7 +1034,7 @@ class ChatService:
             # Recorded before the answer event, so reopening the
             # conversation right away already shows the details.
             summary = await self._finish_turn(
-                conversation_id, state, started, earlier_ms, contact_choice
+                conversation_id, state, started, earlier_ms, contact_choice, models
             )
             yield "answer", summary
 

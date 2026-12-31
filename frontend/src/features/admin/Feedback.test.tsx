@@ -120,7 +120,12 @@ describe("feedback review", () => {
     const traced = feedbackEntry(13, {
       versions: {
         prompts: "829161cd9e7c",
-        models: { supervisor: "qwen3:8b@500a1f067a9f", rag: "qwen3:8b@500a1f067a9f" },
+        models: { supervisor: "openai/gpt-oss-20b", rag: "openai/gpt-oss-20b" },
+        app: "1.1.0",
+        // The Supervisor's first model was over its limit.
+        used: { supervisor: ["openai/gpt-oss-120b"], rag: ["openai/gpt-oss-20b"] },
+        search: null,
+        settings: null,
       },
       trace_url: "http://localhost:3100/project/nexora/traces/abc123",
     });
@@ -130,7 +135,10 @@ describe("feedback review", () => {
 
     const panel = await screen.findByRole("dialog", { name: "Not helpful" });
     expect(within(panel).getByText("829161cd9e7c")).toBeInTheDocument();
-    expect(within(panel).getByText("qwen3:8b@500a1f067a9f")).toBeInTheDocument();
+    expect(within(panel).getByText("1.1.0")).toBeInTheDocument();
+    expect(within(panel).getByText("openai/gpt-oss-20b")).toBeInTheDocument();
+    expect(within(panel).getByText("supervisor: openai/gpt-oss-120b")).toBeInTheDocument();
+    expect(within(panel).getByText("rag: openai/gpt-oss-20b")).toBeInTheDocument();
     expect(within(panel).getByRole("link", { name: "Open the trace in Langfuse" })).toHaveAttribute(
       "href",
       traced.trace_url,

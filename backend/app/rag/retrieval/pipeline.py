@@ -28,7 +28,8 @@ class RetrievalPipeline:
         self.retriever = DocumentRetriever(top_k=top_k)
 
     def run(self, query: str, permissions: Iterable[str]) -> dict:
-        documents = self.retriever.retrieve(query, permissions)
+        skipped: list[str] = []
+        documents = self.retriever.retrieve(query, permissions, skipped)
 
         context = "\n\n".join(document.page_content for document in documents)
 
@@ -39,4 +40,6 @@ class RetrievalPipeline:
             "context": context,
             "documents": documents,
             "sources": sources,
+            # Models search did without (Cohere over its limit or down).
+            "skipped": skipped,
         }

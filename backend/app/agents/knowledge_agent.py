@@ -14,12 +14,15 @@ Access control:
 
 from typing import Any
 
+from langchain_core.callbacks import adispatch_custom_event
 from langchain_core.messages import HumanMessage
 from langchain_core.runnables import RunnableConfig
 from langgraph.graph import END, StateGraph
 
 from app.agents.domain_agent import user_from_state
 from app.agents.state import AgentState
+from app.llm.answer_models import SEARCH_EVENT
+from app.llm.versions import search_versions
 from app.services import audit_service
 from app.services.rag_service import RAGService
 
@@ -55,6 +58,18 @@ def build_knowledge_agent(rag_service: RAGService):
             query,
             user["permissions"],
             question=question,
+            config=config,
+        )
+
+        # For the answer's version record: the search models that ran.
+        search = search_versions()
+        await adispatch_custom_event(
+            SEARCH_EVENT,
+            {
+                name: search[name]
+                for name in ("embedding", "reranker")
+                if name not in result.get("skipped", ())
+            },
             config=config,
         )
 

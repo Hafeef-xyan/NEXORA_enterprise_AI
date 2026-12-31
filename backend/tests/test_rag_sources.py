@@ -59,7 +59,7 @@ class FakeRetriever:
     def __init__(self, top_k: int = 5):
         pass
 
-    def retrieve(self, query, permissions):
+    def retrieve(self, query, permissions, skipped=None):
         return [
             Document(page_content=document.page_content, metadata=dict(document.metadata))
             for document in RANKED

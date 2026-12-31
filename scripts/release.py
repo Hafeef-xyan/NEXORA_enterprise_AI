@@ -6,7 +6,7 @@
 
 VERSION at the root is the version; the frontend's package.json and
 package-lock.json must match it, CHANGELOG.md must have a section for it,
-and docs/releases/ must have a page for it. With --tag (the release
+and docs/releases/ must have a page and a record for it. With --tag (the release
 workflow), the tag must be "v" + VERSION.
 Standard library only.
 """
@@ -18,6 +18,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+MADE_OF = "## What it is made of"
 SEMVER = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
 SECTION = re.compile(r"^## \[(?P<version>[^\]]+)\](?: - (?P<date>\d{4}-\d{2}-\d{2}))?\s*$")
 
@@ -74,6 +75,19 @@ def problems(tag: str | None) -> list[str]:
         found.append(f"{page} is missing: why this version exists and what it can do.")
     elif f"({ver}.md)" not in (ROOT / "docs/releases/README.md").read_text(encoding="utf-8"):
         found.append(f"docs/releases/README.md doesn't list {ver}.")
+    elif MADE_OF not in (ROOT / page).read_text(encoding="utf-8"):
+        found.append(f"{page} has no '{MADE_OF}' section.")
+
+    # What it was made of, written by scripts/release_record.py.
+    record_path = ROOT / f"docs/releases/{ver}.json"
+    if not record_path.is_file():
+        found.append(f"docs/releases/{ver}.json is missing: run scripts/release_record.py write.")
+    else:
+        record = json.loads(record_path.read_text(encoding="utf-8"))
+        if record.get("version") != ver:
+            found.append(f"docs/releases/{ver}.json is for version {record.get('version')!r}.")
+        if not record.get("evals", {}).get("passed"):
+            found.append(f"docs/releases/{ver}.json has no passed evals (write --evals).")
 
     if tag is not None and tag != f"v{ver}":
         found.append(f"The tag is {tag!r}, but VERSION says v{ver}.")
@@ -102,7 +116,7 @@ def main() -> int:
     for problem in found:
         print(f"::error::{problem}")
     if not found:
-        print(f"Version {version()}: VERSION, frontend and CHANGELOG agree.")
+        print(f"Version {version()}: VERSION, frontend, CHANGELOG and its record agree.")
     return 1 if found else 0
 
 

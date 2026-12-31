@@ -1,11 +1,20 @@
-"""Which prompts and models produced an answer.
+"""What produced an answer: the release, prompts, models and settings.
 
-Every stored answer keeps a small version record (AnswerDetails.versions),
-and every Langfuse trace carries the same record, so a change in answer
-quality can be traced to the prompt or model change behind it:
+Every stored answer keeps a version record (AnswerDetails.versions), so a
+change in answer quality can be traced to the change behind it:
 
-    {"prompts": "3f9c1a2b7d4e",                  # the prompt set
-     "models": {"supervisor": "qwen3:8b@500a1f067a9f", ...}}
+    {"app": "1.1.0",
+     "prompts": "3f9c1a2b7d4e",                  # the prompt set
+     "models": {"supervisor": "qwen3:8b@500a1f067a9f", ...},  # chosen
+     "used": {"supervisor": ["qwen3:8b@500a1f067a9f"], ...},  # replied
+     "search": {"embedding": ..., "reranker": ..., "chunker": ...},
+     "settings": {"temperature": 0.0, ...}}
+
+"models" is what the settings ask for; "used" is what really replied, so
+it shows when a backup model stood in (app.llm.answer_models). Answers
+stored before 1.1.0 have only "prompts" and "models". Langfuse traces
+carry the release, the prompt set and the models. What each release was
+made of is in docs/releases (scripts/release_record.py).
 
 Prompt versions are content hashes of the prompt text, computed from the
 code: editing a prompt changes its hash with no version number to bump.
@@ -83,16 +92,78 @@ def prompt_versions() -> dict[str, str]:
 def model_versions() -> dict[str, str]:
     """Each serving role's model, with its digest when known."""
 
+    return {role: _with_digest(model) for role, model in serving_models().items()}
+
+
+def _with_digest(model: str) -> str:
+    return f"{model}@{_model_digests[model]}" if model in _model_digests else model
+
+
+def search_versions() -> dict[str, str]:
+    """What finds the documents: the models, and how they are cut up."""
+
+    from app.rag.embeddings import MODEL_NAME
+    from app.rag.ingestion.chunker import CHUNKER_VERSION
+    from app.rag.retrieval.reranker import reranker_name
+
+    return {"embedding": MODEL_NAME, "reranker": reranker_name(), "chunker": CHUNKER_VERSION}
+
+
+def model_settings() -> dict[str, Any]:
+    """The settings that can change an answer from the same model."""
+
+    record: dict[str, Any] = {
+        "provider": settings.LLM_PROVIDER,
+        "temperature": settings.LLM_TEMPERATURE,
+    }
+    if settings.LLM_PROVIDER == "ollama":
+        from app.llm.factory import num_ctx_for
+
+        record |= {
+            "reasoning": settings.OLLAMA_REASONING,
+            "agent_context": settings.AGENT_NUM_CTX,
+            "document_context": num_ctx_for("rag", serving_models()["rag"]),
+        }
+    return record
+
+
+def config_versions() -> dict[str, Any]:
+    """The prompts, models and settings this process answers with."""
+
     return {
-        role: f"{model}@{_model_digests[model]}" if model in _model_digests else model
-        for role, model in serving_models().items()
+        "prompts": prompt_versions()["set"],
+        "models": model_versions(),
+        "search": search_versions(),
+        "settings": model_settings(),
     }
 
 
-def answer_versions() -> dict[str, Any]:
-    """The version record stored with an answer."""
+def answer_versions(used: dict[str, list[str]] | None = None) -> dict[str, Any]:
+    """The version record stored with an answer.
 
-    return {"prompts": prompt_versions()["set"], "models": model_versions()}
+    used: the models that replied (AnswerModels.used). Empty for an
+    answer no model wrote, such as a reply to a greeting.
+    """
+
+    return {
+        "app": settings.APP_VERSION,
+        **config_versions(),
+        "used": {role: [_with_digest(m) for m in models] for role, models in (used or {}).items()},
+    }
+
+
+def merge_used(record: dict[str, Any], earlier: dict[str, Any] | None) -> dict[str, Any]:
+    """`record` with the models of the part of the answer that ran before
+    it paused for the user's choice."""
+
+    if not earlier:
+        return record
+    used = {role: list(models) for role, models in (earlier.get("used") or {}).items()}
+    for role, models in record["used"].items():
+        kept = used.setdefault(role, [])
+        kept += [model for model in models if model not in kept]
+    # The words were written then, not when the user chose.
+    return {**earlier, "used": used}
 
 
 def trace_versions() -> dict[str, str]:
@@ -100,24 +171,28 @@ def trace_versions() -> dict[str, str]:
 
     Langfuse keeps only short string values (200 characters) on a whole
     trace, so this is the prompt set and the distinct models; the full
-    record, by role, is stored with the answer.
+    record, by role, is stored with the answer. The trace's own release
+    field holds the NEXORA version.
     """
 
+    search = search_versions()
     return {
         "prompt_set": prompt_versions()["set"],
         "models": ",".join(sorted(set(model_versions().values()))),
+        "embedding": search["embedding"],
+        "reranker": search["reranker"],
     }
 
 
 def current_versions() -> dict[str, Any]:
-    """The version record with freshly read model digests.
+    """config_versions with freshly read model digests.
 
     For command-line tools (eval reports, the release gate); not for
     code already running in an event loop.
     """
 
     asyncio.run(load_model_digests())
-    return answer_versions()
+    return config_versions()
 
 
 async def installed_model_digests() -> dict[str, str]:

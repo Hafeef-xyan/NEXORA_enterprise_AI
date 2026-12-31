@@ -132,6 +132,12 @@ def version_mismatches(
                 f"{suite}: measured {role} model {measured_models.get(role)}, "
                 f"current is {model}; re-run the evaluator"
             )
+    for part in ("search", "settings"):
+        if part in expected and measured.get(part) != expected[part]:
+            problems.append(
+                f"{suite}: measured {part} {measured.get(part)}, "
+                f"current is {expected[part]}; re-run the evaluator"
+            )
     return problems
 
 
