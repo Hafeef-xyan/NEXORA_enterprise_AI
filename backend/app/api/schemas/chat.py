@@ -119,12 +119,19 @@ class FeedbackEntry(BaseModel):
 
 
 class AnswerVersions(BaseModel):
-    """Which prompts and models produced an answer (app.llm.versions)."""
+    """What produced an answer (app.llm.versions). The parts that can be
+    None were not recorded before NEXORA 1.1.0."""
 
     # Hash of the whole prompt set.
     prompts: str
     # Each role's model, as name@digest when the digest is known.
     models: dict[str, str]
+    # The NEXORA version.
+    app: str | None = None
+    # Each role's models that replied: a backup model shows up here.
+    used: dict[str, list[str]] | None = None
+    search: dict[str, str] | None = None
+    settings: dict[str, str | float | bool | None] | None = None
 
 
 class AnswerDetails(BaseModel):

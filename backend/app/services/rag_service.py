@@ -79,6 +79,7 @@ class RAGService:
             "grounding": grounding,
             "retrieved_count": len(documents),
             "sources": _unique_sources(retrieved["sources"]),
+            "skipped": retrieved["skipped"],
         }
 
     def query(

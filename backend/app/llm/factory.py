@@ -14,6 +14,7 @@ from ollama import ResponseError as OllamaResponseError
 from pydantic import BaseModel, SecretStr, ValidationError
 
 from app.core.config import settings
+from app.llm.answer_models import model_metadata
 from app.llm.metrics import LLMMetricsCallback
 from app.llm.strict_schema import parser, response_format
 
@@ -86,6 +87,7 @@ def _build_groq(model_name: str, role: str, max_retries: int) -> ChatGroq:
         timeout=settings.LLM_TIMEOUT_SECONDS,
         max_retries=max_retries,
         callbacks=[LLMMetricsCallback(role, "groq", model_name)],
+        metadata=model_metadata(role, model_name),
         **reasoning,
     )
 
@@ -126,6 +128,7 @@ def _build_gemini(model_name: str, role: str):
         # tries keeps someone waiting for minutes when Gemini is overloaded.
         max_retries=2,
         callbacks=[LLMMetricsCallback(role, "gemini", model_name)],
+        metadata=model_metadata(role, model_name),
     )
 
 
@@ -151,6 +154,7 @@ def _build_ollama(model_name: str, num_ctx: int, role: str):
     return ChatOllama(
         model=model_name,
         callbacks=[LLMMetricsCallback(role, "ollama", model_name)],
+        metadata=model_metadata(role, model_name),
         base_url=settings.OLLAMA_BASE_URL,
         temperature=settings.LLM_TEMPERATURE,
         # Always set the context window explicitly: Ollama's default is

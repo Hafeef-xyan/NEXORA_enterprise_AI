@@ -69,6 +69,9 @@ class Conversation(Base):
     # turn adds it to its own time, so the saved duration is the whole
     # answer's. None when nothing is waiting.
     paused_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # And what wrote that answer (app.llm.versions): resuming runs no
+    # model, and may happen after an update.
+    paused_versions: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
 
     __table_args__ = (
         Index(
@@ -326,7 +329,8 @@ class AnswerDetails(Base):
     # The answer's Langfuse trace (app.core.tracing). None when tracing
     # was off.
     trace_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
-    # The prompt set and models that wrote it (app.llm.versions). None
+    # The release, prompts, models and settings that wrote it
+    # (app.llm.versions). None
     # on answers stored before 0012.
     versions: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     created_at: Mapped[datetime] = mapped_column(

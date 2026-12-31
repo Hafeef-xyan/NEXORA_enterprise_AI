@@ -57,7 +57,12 @@ async def runtime_lifespan(app: FastAPI) -> AsyncIterator[None]:
     from app.core.metrics import LLM_VERSIONS
     from app.core.shared_store import check_shared_store
     from app.database.migrations import check_schema_current
-    from app.llm.versions import load_model_digests, model_versions, prompt_versions
+    from app.llm.versions import (
+        load_model_digests,
+        model_versions,
+        prompt_versions,
+        search_versions,
+    )
     from app.mcp.client import MCPClient
     from app.orchestration.checkpointer import create_checkpointer
     from app.orchestration.supervisor_graph import build_supervisor_graph
@@ -74,7 +79,9 @@ async def runtime_lifespan(app: FastAPI) -> AsyncIterator[None]:
     configure_tracing()
     # The model digests every answer records (app.llm.versions).
     await load_model_digests()
-    LLM_VERSIONS.info({"prompts": prompt_versions()["set"], **model_versions()})
+    LLM_VERSIONS.info(
+        {"prompts": prompt_versions()["set"], **model_versions(), **search_versions()}
+    )
     # With REDIS_URL set, refuse to start without Redis (see shared_store).
     check_shared_store()
 

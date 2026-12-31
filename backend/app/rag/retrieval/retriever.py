@@ -157,7 +157,9 @@ class DocumentRetriever:
 
         return [_row_to_document(row) for row in rows]
 
-    def candidates(self, query: str, permissions: Iterable[str]) -> list[Document]:
+    def candidates(
+        self, query: str, permissions: Iterable[str], skipped: list[str] | None = None
+    ) -> list[Document]:
         """Fused vector and keyword candidates, best first."""
 
         allowed = sorted(set(permissions))
@@ -170,6 +172,8 @@ class DocumentRetriever:
             dense = self.dense_search(query, access_filter)
         except CohereError as error:
             logger.warning("Searching by keywords only: %s", error)
+            if skipped is not None:
+                skipped.append("embedding")
             dense = []
 
         return reciprocal_rank_fusion(dense, self.keyword_search(query, allowed))
@@ -189,11 +193,13 @@ class DocumentRetriever:
         self,
         query: str,
         permissions: Iterable[str],
+        skipped: list[str] | None = None,
     ) -> list[Document]:
         """Hybrid search, then rerank, over the chunks the user may read.
 
         permissions is required on purpose: there is no unfiltered
-        search.
+        search. skipped: gets the name of each model ("embedding",
+        "reranker") that couldn't be used.
         """
 
         if not query.strip():
@@ -205,13 +211,15 @@ class DocumentRetriever:
             RAG_DURATION.time(),
             observe("document_search", "retriever", {"query": query}) as found,
         ):
-            candidates = self.candidates(query, permissions)[: self.rerank_k]
+            candidates = self.candidates(query, permissions, skipped)[: self.rerank_k]
 
             with observe("rerank", "span", {"candidates": _describe(candidates)}) as ranked:
                 try:
                     scored = self.reranker.rerank_with_scores(query=query, documents=candidates)
                 except CohereError as error:
                     logger.warning("Documents were not ranked: %s", error)
+                    if skipped is not None:
+                        skipped.append("reranker")
                     # Best guess first already; no scores to select by.
                     selected = candidates[: self.top_k]
                     ranked({"not_ranked": str(error)})

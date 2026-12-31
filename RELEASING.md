@@ -31,6 +31,19 @@ every backup's manifest.
      it solves and how, and what NEXORA can do now. Copy the newest page's
      headings, and add it to the list in
      [docs/releases/README.md](docs/releases/README.md).
+   - Run the evals, then write the version's record,
+     `docs/releases/X.Y.Z.json`: its prompts, models, settings, packages,
+     images and scores, read from the code. From the repository's root,
+     with the backend's Python:
+
+     ```sh
+     (cd backend && python -m app.cli.llmops evals --out-dir eval-reports)
+     python scripts/release_record.py write --evals backend/eval-reports/summary.json
+     ```
+
+     Anything changed after that needs `write` again. It refuses scores
+     measured with other prompts, models or search settings, and the
+     release gate compares the record with the code.
    - `python scripts/release.py check` passes. Open the pull request and
      merge it once CI is green.
 3. **Tag** the merge commit on `main`:

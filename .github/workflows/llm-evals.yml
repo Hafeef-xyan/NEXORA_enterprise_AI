@@ -57,6 +57,12 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
+      # docs/releases/<version>.json is what people will rely on later.
+      # Between releases the code is ahead of the last version's record.
+      - name: The version's record matches the code
+        if: startsWith(github.ref, 'refs/tags/')
+        run: python ../scripts/release_record.py check
+
       - name: Evals and release gate
         env:
           LANGFUSE_ENABLED: ${{ inputs.push_to_langfuse && 'true' || 'false' }}

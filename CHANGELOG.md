@@ -12,17 +12,24 @@ rolled back ([deploy/README.md](deploy/README.md#roll-back)).
 
 ## [Unreleased]
 
-## [1.1.0] - 2026-12-30
+## [1.1.0] - 2026-12-31
 
 NEXORA runs without a graphics card, and records staff changes and sales.
 Why, and what it can do now: [docs/releases/1.1.0.md](https://github.com/Hafeef-xyan/NEXORA_enterprise_AI/blob/main/docs/releases/1.1.0.md).
 
-**Migrations:** 0014 to 0016, applied by the setup job. Production now
+**Migrations:** 0014 to 0017, applied by the setup job. Production now
 needs the `GROQ_API_KEY` and `COHERE_API_KEY` secrets, unless it is set to
 local models.
 
 ### Added
 
+- **A full version record with every answer** (database migration 0017):
+  NEXORA's version, the prompts, the models chosen and the ones that really
+  replied, the document search models and the settings. The Feedback screen
+  shows the version and the models.
+- **A record of what each version is made of**, `docs/releases/X.Y.Z.json`,
+  written from the code by `scripts/release_record.py` and checked before a
+  release.
 - **Backups off the server**: `deploy/backup-to-s3.sh` copies them to a
   private S3 bucket every day.
 - **Cancelling and refunding a sale** (database migration 0016). The sales

@@ -1315,7 +1315,8 @@ export interface components {
         };
         /**
          * AnswerVersions
-         * @description Which prompts and models produced an answer (app.llm.versions).
+         * @description What produced an answer (app.llm.versions). The parts that can be
+         *     None were not recorded before NEXORA 1.1.0.
          */
         AnswerVersions: {
             /** Prompts */
@@ -1324,6 +1325,20 @@ export interface components {
             models: {
                 [key: string]: string;
             };
+            /** App */
+            app?: string | null;
+            /** Used */
+            used?: {
+                [key: string]: string[];
+            } | null;
+            /** Search */
+            search?: {
+                [key: string]: string;
+            } | null;
+            /** Settings */
+            settings?: {
+                [key: string]: string | number | boolean | null;
+            } | null;
         };
         /**
          * AuditActor

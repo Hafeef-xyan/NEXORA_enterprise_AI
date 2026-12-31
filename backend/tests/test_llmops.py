@@ -364,3 +364,66 @@ def test_trace_versions_fit_langfuse_metadata_limits():
 
     assert record["prompt_set"] == versions.prompt_versions()["set"]
     assert all(isinstance(value, str) and len(value) <= 200 for value in record.values())
+
+
+# --- The models an answer really used --------------------------------------
+
+
+def test_every_model_the_factory_builds_says_its_role_and_name(monkeypatch):
+    from app.llm import factory
+    from app.llm.answer_models import model_metadata
+
+    monkeypatch.setattr(factory.settings, "GEMINI_API_KEY", "not-a-real-key")
+    built = {
+        "llama": factory._build_ollama("llama", 4096, "sales"),
+        "gpt": factory._build_groq("gpt", "sales", 0),
+        "gemini-x": factory._build_gemini("gemini-x", "sales"),
+    }
+    for name, model in built.items():
+        assert model_metadata("sales", name).items() <= model.metadata.items()
+
+
+def test_the_knowledge_agent_reports_the_search_models_that_ran():
+    import asyncio
+
+    from app.agents import knowledge_agent
+    from app.llm.answer_models import AnswerModels
+
+    class Service:
+        async def aquery(self, *args, **kwargs):
+            return {
+                "answer": "18 days.",
+                "grounding": {"grounded": True},
+                "retrieved_count": 1,
+                "sources": [],
+                "skipped": ["reranker"],
+            }
+
+    models = AnswerModels()
+    agent = knowledge_agent.build_knowledge_agent(Service())
+    asyncio.run(
+        agent.ainvoke(
+            {"messages": [("user", "leave?")], "task": "leave", "permissions": []},
+            config={"callbacks": [models]},
+        )
+    )
+    # Ranking was skipped, so it isn't claimed.
+    assert models.used == {"embedding": [versions.search_versions()["embedding"]]}
+
+
+def test_the_record_holds_the_release_search_and_settings(monkeypatch):
+    monkeypatch.setitem(versions._model_digests, "qwen3:8b", "500a1f067a9f")
+    record = versions.answer_versions({"sales": ["qwen3:8b", "gemini"]})
+
+    assert record["app"] == versions.settings.APP_VERSION
+    assert record["used"] == {"sales": ["qwen3:8b@500a1f067a9f", "gemini"]}
+    assert set(record["search"]) == {"embedding", "reranker", "chunker"}
+    assert record["settings"]["temperature"] == versions.settings.LLM_TEMPERATURE
+
+
+@pytest.mark.parametrize("part", ["search", "settings"])
+def test_the_gate_refuses_reports_of_other_search_models_or_settings(part):
+    current = {**VERSIONS, "search": {"embedding": "a"}, "settings": {"temperature": 0.0}}
+    assert llmops.version_mismatches("rag", current, current) == []
+    [problem] = llmops.version_mismatches("rag", {**current, part: {"other": 1}}, current)
+    assert part in problem
